@@ -29,6 +29,7 @@ pub fn all() -> List(Migration) {
     Migration(9, "settings_is_account_wide", settings_is_account_wide),
     Migration(10, "nullable_parameters", nullable_parameters),
     Migration(11, "review_modes", review_modes),
+    Migration(12, "api_tokens", api_tokens),
   ]
 }
 
@@ -237,6 +238,23 @@ const recall_reviews: List(String) = [
 const review_modes: List(String) = [
   "alter table reviews add column mode text not null default 'free'
      check (mode in ('free', 'line'))",
+]
+
+/// Personal API tokens: long-lived bearer tokens a user creates for a script
+/// or a desktop widget, and revokes one at a time. Like sessions, only the
+/// SHA-256 of a token is stored. `scope` is 'read' (GET only) or 'write'
+/// (everything an API token may do); `web.require_user` enforces it.
+const api_tokens: List(String) = [
+  "create table api_tokens (
+     id           uuid primary key default gen_random_uuid(),
+     user_id      uuid not null references users(id) on delete cascade,
+     name         text not null,
+     scope        text not null check (scope in ('read', 'write')),
+     token_hash   bytea not null unique,
+     created_at   timestamptz not null default now(),
+     last_used_at timestamptz
+   )",
+  "create index api_tokens_user_id_idx on api_tokens (user_id)",
 ]
 
 /// A note the user leaves themselves on a problem -- what they missed, what

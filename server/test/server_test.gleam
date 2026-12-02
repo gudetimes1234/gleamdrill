@@ -160,6 +160,53 @@ pub fn bearer_token_absent_header_is_an_error_test() {
   |> should.equal(Error(Nil))
 }
 
+// --- auth.token_allows -----------------------------------------------------
+
+fn allows(scope, method, path) -> Bool {
+  auth.token_allows(scope, method, string.split(path, "/") |> list.drop(1))
+}
+
+/// A read token reads, and does nothing else.
+pub fn a_read_token_makes_get_requests_only_test() {
+  allows(wire.ReadOnly, http.Get, "/api/state") |> should.be_true
+  allows(wire.ReadOnly, http.Get, "/api/stats") |> should.be_true
+  allows(wire.ReadOnly, http.Get, "/api/me") |> should.be_true
+  allows(wire.ReadOnly, http.Post, "/api/reviews") |> should.be_false
+  allows(wire.ReadOnly, http.Delete, "/api/reviews") |> should.be_false
+  allows(wire.ReadOnly, http.Put, "/api/settings") |> should.be_false
+  allows(wire.ReadOnly, http.Patch, "/api/cards") |> should.be_false
+  allows(wire.ReadOnly, http.Post, "/api/run") |> should.be_false
+}
+
+pub fn a_write_token_may_study_test() {
+  allows(wire.ReadWrite, http.Get, "/api/state") |> should.be_true
+  allows(wire.ReadWrite, http.Post, "/api/reviews") |> should.be_true
+  allows(wire.ReadWrite, http.Delete, "/api/reviews") |> should.be_true
+  allows(wire.ReadWrite, http.Put, "/api/settings") |> should.be_true
+  allows(wire.ReadWrite, http.Post, "/api/run") |> should.be_true
+}
+
+/// Replacing everything, and managing tokens or the account, need a person
+/// signed in, whatever the token's scope or the method.
+pub fn no_token_may_restore_import_or_manage_tokens_test() {
+  [wire.ReadOnly, wire.ReadWrite]
+  |> list.each(fn(scope) {
+    [http.Get, http.Post, http.Put, http.Delete]
+    |> list.each(fn(method) {
+      allows(scope, method, "/api/restore") |> should.be_false
+      allows(scope, method, "/api/import") |> should.be_false
+      allows(scope, method, "/api/tokens") |> should.be_false
+      allows(scope, method, "/api/auth/logout") |> should.be_false
+    })
+  })
+}
+
+pub fn api_tokens_are_told_apart_by_prefix_test() {
+  auth.is_api_token("gdt_abc") |> should.be_true
+  auth.is_api_token("abc_gdt_") |> should.be_false
+  auth.is_api_token("") |> should.be_false
+}
+
 // --- web.client_ip ---------------------------------------------------------
 //
 // Only ever used to key login throttling, but if it collapsed to a constant

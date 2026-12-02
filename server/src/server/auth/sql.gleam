@@ -5,6 +5,7 @@
 ////
 
 import gleam/dynamic/decode
+import gleam/option.{type Option}
 import pog
 import youid/uuid.{type Uuid}
 
@@ -56,6 +57,51 @@ select u.id, u.email
   |> pog.execute(db)
 }
 
+/// A row you get from running the `authenticate_api_token` query
+/// defined in `./src/server/auth/sql/authenticate_api_token.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type AuthenticateApiTokenRow {
+  AuthenticateApiTokenRow(id: Uuid, email: String, scope: String)
+}
+
+/// Resolves a personal API token's hash to its user and scope, stamping
+/// last_used_at in the same statement. A revoked token matches nothing.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn authenticate_api_token(
+  db: pog.Connection,
+  token_hash: BitArray,
+) -> Result(pog.Returned(AuthenticateApiTokenRow), pog.QueryError) {
+  let decoder = {
+    use id <- decode.field(0, uuid_decoder())
+    use email <- decode.field(1, decode.string)
+    use scope <- decode.field(2, decode.string)
+    decode.success(AuthenticateApiTokenRow(id:, email:, scope:))
+  }
+
+  "-- Resolves a personal API token's hash to its user and scope, stamping
+-- last_used_at in the same statement. A revoked token matches nothing.
+with touched as (
+  update api_tokens
+     set last_used_at = now()
+   where token_hash = $1
+  returning user_id, scope
+)
+select u.id, u.email, t.scope
+  from users u
+  join touched t on t.user_id = u.id
+"
+  |> pog.query
+  |> pog.parameter(pog.bytea(token_hash))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// Forgets a throttling key's attempts, after a successful sign-in.
 ///
 /// > 🐿️ This function was generated automatically using v4.7.0 of
@@ -73,6 +119,67 @@ delete from login_attempts
 "
   |> pog.query
   |> pog.parameter(pog.text(key))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// A row you get from running the `create_api_token` query
+/// defined in `./src/server/auth/sql/create_api_token.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type CreateApiTokenRow {
+  CreateApiTokenRow(
+    id: Uuid,
+    name: String,
+    scope: String,
+    created_at: Float,
+    last_used_at: Option(Float),
+  )
+}
+
+/// Stores a new personal API token by the SHA-256 of its secret, answering
+/// with its row. created_at is epoch seconds.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn create_api_token(
+  db: pog.Connection,
+  arg_1: Uuid,
+  arg_2: String,
+  arg_3: String,
+  arg_4: BitArray,
+) -> Result(pog.Returned(CreateApiTokenRow), pog.QueryError) {
+  let decoder = {
+    use id <- decode.field(0, uuid_decoder())
+    use name <- decode.field(1, decode.string)
+    use scope <- decode.field(2, decode.string)
+    use created_at <- decode.field(3, decode.float)
+    use last_used_at <- decode.field(4, decode.optional(decode.float))
+    decode.success(CreateApiTokenRow(
+      id:,
+      name:,
+      scope:,
+      created_at:,
+      last_used_at:,
+    ))
+  }
+
+  "-- Stores a new personal API token by the SHA-256 of its secret, answering
+-- with its row. created_at is epoch seconds.
+insert into api_tokens (user_id, name, scope, token_hash)
+values ($1, $2, $3, $4)
+returning id, name, scope,
+       extract(epoch from created_at)::float8 as created_at,
+       extract(epoch from last_used_at)::float8 as \"last_used_at?\"
+"
+  |> pog.query
+  |> pog.parameter(pog.text(uuid.to_string(arg_1)))
+  |> pog.parameter(pog.text(arg_2))
+  |> pog.parameter(pog.text(arg_3))
+  |> pog.parameter(pog.bytea(arg_4))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }
@@ -98,6 +205,46 @@ values ($1, $2, now() + make_interval(days => $3))
   |> pog.parameter(pog.bytea(arg_1))
   |> pog.parameter(pog.text(uuid.to_string(arg_2)))
   |> pog.parameter(pog.int(arg_3))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// A row you get from running the `delete_api_token` query
+/// defined in `./src/server/auth/sql/delete_api_token.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type DeleteApiTokenRow {
+  DeleteApiTokenRow(id: Uuid)
+}
+
+/// Revokes one of a user's personal API tokens. Answers with the id when a
+/// row went, so revoking someone else's token reads as not found.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn delete_api_token(
+  db: pog.Connection,
+  id: Uuid,
+  user_id: Uuid,
+) -> Result(pog.Returned(DeleteApiTokenRow), pog.QueryError) {
+  let decoder = {
+    use id <- decode.field(0, uuid_decoder())
+    decode.success(DeleteApiTokenRow(id:))
+  }
+
+  "-- Revokes one of a user's personal API tokens. Answers with the id when a
+-- row went, so revoking someone else's token reads as not found.
+delete from api_tokens
+ where id = $1
+   and user_id = $2
+returning id
+"
+  |> pog.query
+  |> pog.parameter(pog.text(uuid.to_string(id)))
+  |> pog.parameter(pog.text(uuid.to_string(user_id)))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }
@@ -221,6 +368,62 @@ returning id, email
   |> pog.query
   |> pog.parameter(pog.text(arg_1))
   |> pog.parameter(pog.text(arg_2))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// A row you get from running the `list_api_tokens` query
+/// defined in `./src/server/auth/sql/list_api_tokens.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type ListApiTokensRow {
+  ListApiTokensRow(
+    id: Uuid,
+    name: String,
+    scope: String,
+    created_at: Float,
+    last_used_at: Option(Float),
+  )
+}
+
+/// A user's personal API tokens, newest first. Times are epoch seconds; a
+/// token never used has no last_used_at.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn list_api_tokens(
+  db: pog.Connection,
+  user_id: Uuid,
+) -> Result(pog.Returned(ListApiTokensRow), pog.QueryError) {
+  let decoder = {
+    use id <- decode.field(0, uuid_decoder())
+    use name <- decode.field(1, decode.string)
+    use scope <- decode.field(2, decode.string)
+    use created_at <- decode.field(3, decode.float)
+    use last_used_at <- decode.field(4, decode.optional(decode.float))
+    decode.success(ListApiTokensRow(
+      id:,
+      name:,
+      scope:,
+      created_at:,
+      last_used_at:,
+    ))
+  }
+
+  "-- A user's personal API tokens, newest first. Times are epoch seconds; a
+-- token never used has no last_used_at.
+select id, name, scope,
+       extract(epoch from created_at)::float8 as created_at,
+       extract(epoch from last_used_at)::float8 as \"last_used_at?\"
+  from api_tokens
+ where user_id = $1
+ order by created_at desc, id
+"
+  |> pog.query
+  |> pog.parameter(pog.text(uuid.to_string(user_id)))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }

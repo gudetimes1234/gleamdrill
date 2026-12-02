@@ -74,6 +74,19 @@ pub fn auth_error(failure: AuthError) -> wisp.Response {
       error(401, "invalid_credentials", "Incorrect email or password.")
     auth.SessionExpired ->
       error(401, "session_expired", "Your session has expired. Sign in again.")
+    auth.TokenScopeDenied ->
+      error(
+        403,
+        "token_scope",
+        "This API token is not allowed to do that. Use a read+write token, or sign in.",
+      )
+    auth.InvalidTokenName ->
+      error(
+        422,
+        "invalid_token_name",
+        "Give the token a name, up to 80 characters.",
+      )
+    auth.TokenNotFound -> error(404, "not_found", "No such token.")
     auth.EmailTaken ->
       error(409, "email_taken", "That email is already registered.")
     auth.InvalidEmail ->
@@ -97,20 +110,72 @@ pub fn auth_error(failure: AuthError) -> wisp.Response {
 
 // --- authentication --------------------------------------------------------
 
-/// Runs `next` only for a request carrying a valid bearer token.
+/// Runs `next` only for a request carrying a valid bearer token: a session
+/// token, or a personal API token whose scope allows this method and path
+/// (`auth.token_allows`). Every handler reads its user through here, so this
+/// one check covers every route.
 pub fn require_user(
   request: wisp.Request,
   context: Context,
   next: fn(auth.User) -> wisp.Response,
 ) -> wisp.Response {
+  use principal <- require_principal(request, context)
+  case principal {
+    auth.SessionUser(user) -> next(user)
+    auth.TokenUser(user, scope) ->
+      case
+        auth.token_allows(scope, request.method, wisp.path_segments(request))
+      {
+        True -> next(user)
+        False -> auth_error(auth.TokenScopeDenied)
+      }
+  }
+}
+
+/// Like `require_user`, but for a signed-in session only: an API token is
+/// refused outright. Token management uses it, so a leaked token can never
+/// mint another or revoke the owner's.
+pub fn require_session(
+  request: wisp.Request,
+  context: Context,
+  next: fn(auth.User) -> wisp.Response,
+) -> wisp.Response {
+  use principal <- require_principal(request, context)
+  case principal {
+    auth.SessionUser(user) -> next(user)
+    auth.TokenUser(..) -> auth_error(auth.TokenScopeDenied)
+  }
+}
+
+fn require_principal(
+  request: wisp.Request,
+  context: Context,
+  next: fn(auth.Principal) -> wisp.Response,
+) -> wisp.Response {
   case bearer_token(request) {
     Error(Nil) ->
       error(401, "not_authenticated", "This endpoint requires a bearer token.")
     Ok(token) ->
-      case auth.authenticate(context.db, token, context.config.session_days) {
-        Ok(user) -> next(user)
+      case authenticate(context, token) {
+        Ok(principal) -> next(principal)
         Error(failure) -> auth_error(failure)
       }
+  }
+}
+
+/// The token's prefix says which table holds it, so either kind costs one
+/// query.
+fn authenticate(
+  context: Context,
+  token: String,
+) -> Result(auth.Principal, AuthError) {
+  case auth.is_api_token(token) {
+    True ->
+      auth.authenticate_api_token(context.db, token)
+      |> result.map(fn(found) { auth.TokenUser(found.0, found.1) })
+    False ->
+      auth.authenticate(context.db, token, context.config.session_days)
+      |> result.map(auth.SessionUser)
   }
 }
 

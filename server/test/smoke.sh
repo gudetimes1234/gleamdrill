@@ -542,6 +542,58 @@ check "and every track's queues" "True" "$(echo "$X2" | j "len(d['queues']) >= 1
 check "restoring it is 204" 204 "$(status -X POST "$B/api/restore" -H "$TA" -H "$CT" -d "$X2")"
 check "with that track's limit intact" 9 "$(curl -s "$B/api/settings?track=NeetCode%20150" -H "$TA" | j "['settings']['newPerDay']")"
 
+echo "== personal API tokens"
+# Tokens are made with a signed-in session and act within their scope: read
+# makes GET requests only, write may study too, and neither may restore,
+# import or manage tokens.
+mk_token() { curl -s -X POST "$B/api/tokens" -H "$AUTH" -H "$CT" -d "{\"name\":\"$1\",\"scope\":\"$2\"}"; }
+check "creating a token is 201" 201 "$(status -X POST "$B/api/tokens" -H "$AUTH" -H "$CT" -d '{"name":"probe","scope":"read"}')"
+RT_BODY=$(mk_token chief read)
+RT=$(echo "$RT_BODY" | j "['secret']")
+RT_ID=$(echo "$RT_BODY" | j "['token']['id']")
+WT_BODY=$(mk_token widget write)
+WT=$(echo "$WT_BODY" | j "['secret']")
+WT_ID=$(echo "$WT_BODY" | j "['token']['id']")
+RA="authorization: Bearer $RT"
+WA="authorization: Bearer $WT"
+check "a token's secret carries the gdt_ prefix" "True" "$(echo "$RT_BODY" | j "d['secret'].startswith('gdt_')")"
+check "and comes back with its scope" "read" "$(echo "$RT_BODY" | j "['token']['scope']")"
+check "an unknown scope is refused" 422 "$(status -X POST "$B/api/tokens" -H "$AUTH" -H "$CT" -d '{"name":"x","scope":"admin"}')"
+check "a blank name is refused" 422 "$(status -X POST "$B/api/tokens" -H "$AUTH" -H "$CT" -d '{"name":"  ","scope":"read"}')"
+L=$(curl -s "$B/api/tokens" -H "$AUTH")
+check "the list shows every token" 3 "$(echo "$L" | j "len(d['tokens'])")"
+check "and never a secret" "False" "$(echo "$L" | j "any('secret' in t for t in d['tokens'])")"
+check "a token never used has no lastUsedAt" None "$(echo "$L" | j "next(t['lastUsedAt'] for t in d['tokens'] if t['name'] == 'chief')")"
+
+check "a read token reads the state" 200 "$(status "$B/api/state" -H "$RA")"
+check "and the stats" 200 "$(status "$B/api/stats" -H "$RA")"
+check "and who it belongs to" "$EMAIL" "$(curl -s "$B/api/me" -H "$RA" | j "['user']['email']")"
+check "HEAD counts as a read" 200 "$(status -I "$B/api/state" -H "$RA")"
+check "a read token cannot review" 403 "$(status -X POST "$B/api/reviews" -H "$RA" -H "$CT" -d "{$REF,\"rating\":3}")"
+check "with the token_scope code" "token_scope" "$(curl -s -X POST "$B/api/reviews" -H "$RA" -H "$CT" -d "{$REF,\"rating\":3}" | j "['error']")"
+check "a read token cannot change settings" 403 "$(status -X PUT "$B/api/settings" -H "$RA" -H "$CT" -d '{}')"
+check "using a token stamps lastUsedAt" "True" \
+  "$(curl -s "$B/api/tokens" -H "$AUTH" | j "next(t['lastUsedAt'] for t in d['tokens'] if t['name'] == 'chief') is not None")"
+
+check "a write token reviews" 200 "$(status -X POST "$B/api/reviews" -H "$WA" -H "$CT" -d "{$REF,\"rating\":3}")"
+check "and undoes" 200 "$(status -X DELETE "$B/api/reviews" -H "$WA")"
+check "and exports" 200 "$(status "$B/api/export" -H "$WA")"
+check "a write token cannot restore" 403 "$(status -X POST "$B/api/restore" -H "$WA" -H "$CT" -d '{}')"
+check "or import" 403 "$(status -X POST "$B/api/import" -H "$WA" -H "$CT" -d '{}')"
+check "or list tokens" 403 "$(status "$B/api/tokens" -H "$WA")"
+check "or mint one" 403 "$(status -X POST "$B/api/tokens" -H "$WA" -H "$CT" -d '{"name":"x","scope":"write"}')"
+check "or revoke one" 403 "$(status -X DELETE "$B/api/tokens?id=$RT_ID" -H "$WA")"
+
+OT=$(curl -s -X POST "$B/api/auth/signup" -H "$CT" -d "{\"email\":\"tok-$RANDOM$RANDOM@example.com\",\"password\":\"$PW\"}" | j "['token']")
+check "another account cannot revoke your token" 404 "$(status -X DELETE "$B/api/tokens?id=$WT_ID" -H "authorization: Bearer $OT")"
+check "another account lists none of yours" 0 "$(curl -s "$B/api/tokens" -H "authorization: Bearer $OT" | j "len(d['tokens'])")"
+check "a malformed id is 422" 422 "$(status -X DELETE "$B/api/tokens?id=nope" -H "$AUTH")"
+check "revoking is 204" 204 "$(status -X DELETE "$B/api/tokens?id=$RT_ID" -H "$AUTH")"
+check "a revoked token is 401" 401 "$(status "$B/api/state" -H "$RA")"
+check "revoking it again is 404" 404 "$(status -X DELETE "$B/api/tokens?id=$RT_ID" -H "$AUTH")"
+check "an unknown gdt_ token is 401" 401 "$(status "$B/api/state" -H "authorization: Bearer gdt_nope")"
+check "the write token still works" 200 "$(status "$B/api/me" -H "$WA")"
+
 echo "== isolation and routing"
 T2=$(curl -s -X POST "$B/api/auth/signup" -H "$CT" -d "{\"email\":\"other-$RANDOM$RANDOM@example.com\",\"password\":\"$PW\"}" | j "['token']")
 check "a second account sees none of the first's cards" 0 "$(curl -s "$B/api/state" -H "authorization: Bearer $T2" | j "len(d['cards'])")"
