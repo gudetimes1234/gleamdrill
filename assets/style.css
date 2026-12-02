@@ -3642,6 +3642,34 @@ gleam-compare .cm-mergeSpacer {
     outline-offset: 1px;
 }
 
+/* API tokens: a name, a scope and a button on one line; the secret, once. */
+.settings-token-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+}
+
+.settings-token-name {
+    width: 180px;
+    text-align: left;
+}
+
+.settings-token-scope {
+    width: auto;
+    text-align: left;
+}
+
+.settings-token-secret {
+    width: 100%;
+    max-width: 46ch;
+    margin-top: 6px;
+    text-align: left;
+    font-family: var(--font-mono);
+    font-size: 12px;
+}
+
 .settings-timezone {
     display: flex;
     align-items: center;

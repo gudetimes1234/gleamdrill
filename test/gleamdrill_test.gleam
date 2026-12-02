@@ -90,6 +90,23 @@ pub fn session_decodes_test() -> Nil {
   assert session.user.email == "drills@example.com"
 }
 
+/// The settings page's token list: one token used once, one never.
+pub fn api_tokens_decode_test() -> Nil {
+  let tokens =
+    decode(
+      "tokens",
+      decode.at(["tokens"], decode.list(wire.api_token_decoder())),
+    )
+  assert list.length(tokens) == 2
+  let assert Ok(widget) =
+    list.find(tokens, fn(t) { t.name == "desktop widget" })
+  assert widget.scope == wire.ReadOnly
+  assert widget.last_used_at != None
+  let assert Ok(script) = list.find(tokens, fn(t) { t.name == "review script" })
+  assert script.scope == wire.ReadWrite
+  assert script.last_used_at == None
+}
+
 pub fn boot_state_decodes_test() -> Nil {
   let state = decode("state", wire.boot_state_decoder())
 

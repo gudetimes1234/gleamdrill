@@ -19,4 +19,15 @@ pub type Msg {
   CacheMeasured(Int)
   UserClickedBack
   UserToggledHelp
+  TokensLoaded(Result(List(wire.ApiToken), ApiError))
+  UserChangedTokenName(String)
+  /// "read" or "write", from the scope select.
+  UserChangedTokenScope(String)
+  UserClickedCreateToken
+  TokenCreated(Result(wire.CreatedApiToken, ApiError))
+  UserClickedCopyToken
+  UserClickedDismissToken
+  /// The token's id.
+  UserClickedRevokeToken(String)
+  TokenRevoked(id: String, result: Result(Nil, ApiError))
 }

@@ -173,6 +173,45 @@ pub fn export_archive(
   }
 }
 
+/// Personal API tokens belong to an account: a guest has no server to
+/// call, so these answer a guest with a refusal rather than an empty list.
+pub fn load_tokens(
+  m: Model,
+  to: fn(Result(List(wire.ApiToken), remote.ApiError)) -> msg,
+) -> Effect(msg) {
+  case m.mode {
+    Account(token) -> api.fetch_tokens(base(), token, to)
+    Guest -> refuse_guest(to)
+  }
+}
+
+pub fn create_token(
+  m: Model,
+  request: wire.ApiTokenRequest,
+  to: fn(Result(wire.CreatedApiToken, remote.ApiError)) -> msg,
+) -> Effect(msg) {
+  case m.mode {
+    Account(token) -> api.post_token(base(), token, request, to)
+    Guest -> refuse_guest(to)
+  }
+}
+
+pub fn revoke_token(
+  m: Model,
+  id: String,
+  to: fn(Result(Nil, remote.ApiError)) -> msg,
+) -> Effect(msg) {
+  case m.mode {
+    Account(token) -> api.delete_token(base(), token, id, to)
+    Guest -> refuse_guest(to)
+  }
+}
+
+fn refuse_guest(to: fn(Result(value, remote.ApiError)) -> msg) -> Effect(msg) {
+  use dispatch <- effect.from
+  dispatch(to(Error(remote.Rejected("Sign in to use API tokens."))))
+}
+
 /// Replaces everything the user has with an archive. The caller reloads
 /// the boot state afterwards; nothing here touches the model.
 pub fn restore_archive(

@@ -42,6 +42,16 @@ curl -sf -X POST "$B/api/cards" -H "$AUTH" -H "$CT" \
 STATE=$(curl -sf "$B/api/state" -H "$AUTH")
 STATS=$(curl -sf "$B/api/stats" -H "$AUTH")
 
+# Two personal API tokens, one used once and one never, so the list carries
+# lastUsedAt both set and null. The list never holds a secret.
+USED=$(curl -sf -X POST "$B/api/tokens" -H "$AUTH" -H "$CT" \
+  -d '{"name":"desktop widget","scope":"read"}' \
+  | python3 -c 'import sys,json; print(json.load(sys.stdin)["secret"])')
+curl -sf "$B/api/me" -H "authorization: Bearer $USED" > /dev/null
+curl -sf -X POST "$B/api/tokens" -H "$AUTH" -H "$CT" \
+  -d '{"name":"review script","scope":"write"}' > /dev/null
+TOKENS=$(curl -sf "$B/api/tokens" -H "$AUTH")
+
 # A second account with a richer log, so the insight fixtures carry every
 # shape: clean solves, a reveal, and calibration pairs. Kept separate so the
 # first account's exact numbers (which the contract tests assert) stay put.
@@ -60,7 +70,7 @@ INSIGHTS=$(curl -sf "$B/api/insights" -H "$AUTH2")
 HISTORY=$(curl -sf "$B/api/history?category=NeetCode%20150&subcategory=Arrays%20%26%20Hashing&title=Contains%20Duplicate" -H "$AUTH2")
 
 mkdir -p "$HERE/fixtures"
-python3 - "$HERE/fixtures" "$SIGNUP" "$STATE" "$REVIEW" "$STATS" "$INSIGHTS" "$HISTORY" <<'PY'
+python3 - "$HERE/fixtures" "$SIGNUP" "$STATE" "$REVIEW" "$STATS" "$INSIGHTS" "$HISTORY" "$TOKENS" <<'PY'
 import sys, json
 
 out = sys.argv[1]
@@ -77,7 +87,7 @@ def scrub(node):
     return node
 
 for name, raw in zip(
-    ["session", "state", "review", "stats", "insights", "history"],
+    ["session", "state", "review", "stats", "insights", "history", "tokens"],
     sys.argv[2:],
 ):
     path = f"{out}/{name}.json"

@@ -13,7 +13,10 @@
 import gleam/float
 import gleam/int
 import gleam/list
-import gleam/option.{None, Some}
+import gleam/option.{type Option, None, Some}
+import gleam/string
+import gleam/time/calendar
+import gleam/time/timestamp.{type Timestamp}
 import gleamdrill/model as shared_model
 import gleamdrill/page/settings/model.{
   type Model, DayStartHour, DesiredRetention, NewPerDay, ReminderHour,
@@ -21,7 +24,9 @@ import gleamdrill/page/settings/model.{
 }
 import gleamdrill/page/settings/msg.{
   type Msg, ImportConfirmed, UserChangedKeymap, UserChangedSetting,
-  UserClickedDeviceTimezone, UserClickedExport, UserClickedImport,
+  UserChangedTokenName, UserChangedTokenScope, UserClickedCopyToken,
+  UserClickedCreateToken, UserClickedDeviceTimezone, UserClickedDismissToken,
+  UserClickedExport, UserClickedImport, UserClickedRevokeToken,
   UserClickedWarmCache,
 }
 import gleamdrill/shared.{type Shared}
@@ -30,6 +35,7 @@ import lustre/attribute
 import lustre/element.{type Element}
 import lustre/element/html
 import lustre/event
+import wire
 
 pub fn view(shared: Shared, page: Model) -> Document(Msg) {
   let settings = shared.settings
@@ -134,9 +140,170 @@ pub fn view(shared: Shared, page: Model) -> Document(Msg) {
           ),
         ],
       ),
+      tokens_section(shared, page),
       import_prompt(page),
     ],
   )
+}
+
+/// Personal API tokens, for a script or a desktop widget to act for you.
+/// Only an account has them: a guest has no server for a token to open.
+fn tokens_section(shared: Shared, page: Model) -> Element(Msg) {
+  case shared.mode {
+    shared_model.Guest -> element.none()
+    shared_model.Account(_) ->
+      section(
+        "API tokens",
+        "For a script or a desktop widget to use your account. A read token "
+          <> "can look but not change anything; a read+write token can also "
+          <> "record reviews. Neither can restore, import or make tokens.",
+        list.flatten([
+          case page.new_token {
+            Some(created) -> [new_token_row(created)]
+            None -> []
+          },
+          [create_token_row(page)],
+          list.map(option.unwrap(page.tokens, []), token_row),
+        ]),
+      )
+  }
+}
+
+/// The secret, once. Read-only and selectable, in case the clipboard
+/// refuses.
+fn new_token_row(created: wire.CreatedApiToken) -> Element(Msg) {
+  html.div([attribute.class("settings-row settings-new-token")], [
+    html.div([attribute.class("settings-label")], [
+      html.span([attribute.class("settings-label-text")], [
+        html.text("\u{201C}" <> created.token.name <> "\u{201D} is ready"),
+      ]),
+      html.span([attribute.class("settings-help")], [
+        html.text(
+          "Copy it now: this is the only time it is shown. Send it as "
+          <> "Authorization: Bearer <token>.",
+        ),
+      ]),
+      html.input([
+        attribute.class("settings-input settings-token-secret"),
+        attribute.type_("text"),
+        attribute.readonly(True),
+        attribute.value(created.secret),
+        attribute.attribute("aria-label", "New API token"),
+      ]),
+    ]),
+    html.div([attribute.class("settings-token-actions")], [
+      html.button(
+        [
+          attribute.class("btn-primary settings-token-copy"),
+          attribute.type_("button"),
+          event.on_click(UserClickedCopyToken),
+        ],
+        [html.text("Copy")],
+      ),
+      html.button(
+        [
+          attribute.class("btn-secondary"),
+          attribute.type_("button"),
+          event.on_click(UserClickedDismissToken),
+        ],
+        [html.text("Done")],
+      ),
+    ]),
+  ])
+}
+
+fn create_token_row(page: Model) -> Element(Msg) {
+  let scope = wire.token_scope_to_string(page.token_scope)
+  html.div([attribute.class("settings-row")], [
+    html.div([attribute.class("settings-label")], [
+      html.span([attribute.class("settings-label-text")], [
+        html.text("New token"),
+      ]),
+      html.span([attribute.class("settings-help")], [
+        html.text("Name it after what will use it, so you know what to revoke."),
+      ]),
+    ]),
+    html.div([attribute.class("settings-token-actions")], [
+      html.input([
+        attribute.class("settings-input settings-token-name"),
+        attribute.type_("text"),
+        attribute.placeholder("e.g. desktop widget"),
+        attribute.attribute("maxlength", "80"),
+        attribute.attribute("aria-label", "Token name"),
+        attribute.value(page.token_name),
+        event.on_input(UserChangedTokenName),
+      ]),
+      html.select(
+        [
+          attribute.class("settings-input settings-select settings-token-scope"),
+          attribute.attribute("aria-label", "Token scope"),
+          event.on_change(UserChangedTokenScope),
+        ],
+        [
+          html.option(
+            [attribute.value("read"), attribute.selected(scope == "read")],
+            "Read",
+          ),
+          html.option(
+            [attribute.value("write"), attribute.selected(scope == "write")],
+            "Read + write",
+          ),
+        ],
+      ),
+      html.button(
+        [
+          attribute.class("btn-secondary settings-token-create"),
+          attribute.type_("button"),
+          event.on_click(UserClickedCreateToken),
+        ],
+        [html.text("Create")],
+      ),
+    ]),
+  ])
+}
+
+fn token_row(token: wire.ApiToken) -> Element(Msg) {
+  let scope = case token.scope {
+    wire.ReadOnly -> "Read"
+    wire.ReadWrite -> "Read + write"
+  }
+  html.div([attribute.class("settings-row settings-token")], [
+    html.div([attribute.class("settings-label")], [
+      html.span([attribute.class("settings-label-text")], [
+        html.text(token.name),
+      ]),
+      html.span([attribute.class("settings-help")], [
+        html.text(
+          scope
+          <> " \u{00B7} made "
+          <> day(token.created_at)
+          <> " \u{00B7} "
+          <> last_used(token.last_used_at),
+        ),
+      ]),
+    ]),
+    html.button(
+      [
+        attribute.class("btn-secondary settings-token-revoke"),
+        attribute.type_("button"),
+        event.on_click(UserClickedRevokeToken(token.id)),
+      ],
+      [html.text("Revoke")],
+    ),
+  ])
+}
+
+fn last_used(at: Option(Timestamp)) -> String {
+  case at {
+    Some(moment) -> "last used " <> day(moment)
+    None -> "never used"
+  }
+}
+
+/// The calendar day, as YYYY-MM-DD in UTC: close enough for "when did I make
+/// this", and the same everywhere.
+fn day(moment: Timestamp) -> String {
+  timestamp.to_rfc3339(moment, calendar.utc_offset) |> string.slice(0, 10)
 }
 
 /// The offline cache: how much of the runtimes this browser already holds,
