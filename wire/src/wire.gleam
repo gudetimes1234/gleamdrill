@@ -46,6 +46,54 @@ pub type Session {
   Session(token: String, user: User)
 }
 
+/// What a personal API token may do. `ReadOnly` makes GET requests only;
+/// `ReadWrite` may also record reviews, edit settings and run code. Neither
+/// may restore or import an archive, or manage tokens: those need a signed-in
+/// session.
+pub type TokenScope {
+  ReadOnly
+  ReadWrite
+}
+
+pub fn token_scope_to_string(scope: TokenScope) -> String {
+  case scope {
+    ReadOnly -> "read"
+    ReadWrite -> "write"
+  }
+}
+
+/// Strict, unlike `review_mode_from_string`: an unknown scope is refused
+/// rather than guessed, because guessing wrong would widen a token.
+pub fn token_scope_from_string(text: String) -> Result(TokenScope, Nil) {
+  case text {
+    "read" -> Ok(ReadOnly)
+    "write" -> Ok(ReadWrite)
+    _ -> Error(Nil)
+  }
+}
+
+/// A personal API token as the settings page lists it. The secret is not
+/// here: the server stores only its hash, so it cannot send it twice.
+pub type ApiToken {
+  ApiToken(
+    id: String,
+    name: String,
+    scope: TokenScope,
+    created_at: Timestamp,
+    last_used_at: Option(Timestamp),
+  )
+}
+
+/// The answer to creating a token: the only time its secret crosses the wire.
+pub type CreatedApiToken {
+  CreatedApiToken(secret: String, token: ApiToken)
+}
+
+/// What the client sends to create a token.
+pub type ApiTokenRequest {
+  ApiTokenRequest(name: String, scope: TokenScope)
+}
+
 /// A card as it crosses the wire. The server's `CardRecord` is this plus a
 /// database id, which is why that type stays where it is.
 pub type CardState {
@@ -433,6 +481,30 @@ pub fn session_to_json(session: Session) -> Json {
   ])
 }
 
+pub fn api_token_to_json(token: ApiToken) -> Json {
+  json.object([
+    #("id", json.string(token.id)),
+    #("name", json.string(token.name)),
+    #("scope", json.string(token_scope_to_string(token.scope))),
+    #("createdAt", json.float(fsrs.to_epoch(token.created_at))),
+    #("lastUsedAt", nullable_epoch(token.last_used_at)),
+  ])
+}
+
+pub fn created_api_token_to_json(created: CreatedApiToken) -> Json {
+  json.object([
+    #("secret", json.string(created.secret)),
+    #("token", api_token_to_json(created.token)),
+  ])
+}
+
+pub fn api_token_request_to_json(request: ApiTokenRequest) -> Json {
+  json.object([
+    #("name", json.string(request.name)),
+    #("scope", json.string(token_scope_to_string(request.scope))),
+  ])
+}
+
 /// The wire format for a card, shared by four callers: the server's responses,
 /// guest-mode local storage, the upgrade payload, and the contract fixtures.
 /// One format means `card_decoder` round-trips all four.
@@ -797,6 +869,35 @@ pub fn session_decoder() -> Decoder(Session) {
   use token <- decode.field("token", decode.string)
   use user <- decode.field("user", user_decoder())
   decode.success(Session(token:, user:))
+}
+
+pub fn token_scope_decoder() -> Decoder(TokenScope) {
+  use text <- decode.then(decode.string)
+  case token_scope_from_string(text) {
+    Ok(scope) -> decode.success(scope)
+    Error(Nil) -> decode.failure(ReadOnly, "TokenScope")
+  }
+}
+
+pub fn api_token_decoder() -> Decoder(ApiToken) {
+  use id <- decode.field("id", decode.string)
+  use name <- decode.field("name", decode.string)
+  use scope <- decode.field("scope", token_scope_decoder())
+  use created_at <- decode.field("createdAt", moment())
+  use last_used_at <- decode.field("lastUsedAt", decode.optional(moment()))
+  decode.success(ApiToken(id:, name:, scope:, created_at:, last_used_at:))
+}
+
+pub fn created_api_token_decoder() -> Decoder(CreatedApiToken) {
+  use secret <- decode.field("secret", decode.string)
+  use token <- decode.field("token", api_token_decoder())
+  decode.success(CreatedApiToken(secret:, token:))
+}
+
+pub fn api_token_request_decoder() -> Decoder(ApiTokenRequest) {
+  use name <- decode.field("name", decode.string)
+  use scope <- decode.field("scope", token_scope_decoder())
+  decode.success(ApiTokenRequest(name:, scope:))
 }
 
 pub fn card_decoder() -> Decoder(CardState) {

@@ -9,15 +9,21 @@
 ////     and an unknown email still pays the cost of a hash verification, so
 ////     response time does not reveal whether an account exists.
 ////   * Login attempts are throttled per IP *and* per email.
+////   * Personal API tokens are hashed the same way. They carry a `gdt_`
+////     prefix so a request names which table it is checked against, and a
+////     scope (`wire.TokenScope`) that `web.require_user` enforces.
 ////
 //// The SQL lives in `auth/sql/*.sql`; `gleam run -m squirrel` generates
 //// `auth/sql.gleam` from it, typed against the live schema.
 
 import antigone
+import fsrs
 import gleam/bit_array
 import gleam/bool
 import gleam/crypto
+import gleam/http
 import gleam/list
+import gleam/option.{type Option}
 import gleam/result
 import gleam/string
 import pog
@@ -43,7 +49,20 @@ pub type AuthError {
   WeakPassword(reason: String)
   TooManyAttempts
   SessionExpired
+  /// An API token reached a route its scope does not allow.
+  TokenScopeDenied
+  /// An API token name that is empty or too long.
+  InvalidTokenName
+  /// Revoking a token that is not the user's, or is already gone.
+  TokenNotFound
   DatabaseError(String)
+}
+
+/// Who a request is from, and how it proved it. A session is a person signed
+/// in to the app; an API token is a script acting for them, within its scope.
+pub type Principal {
+  SessionUser(user: User)
+  TokenUser(user: User, scope: wire.TokenScope)
 }
 
 /// Passwords shorter than this are rejected outright. Length beats
@@ -100,6 +119,16 @@ fn generate_token() -> String {
 /// once and never persisted.
 fn token_digest(token: String) -> BitArray {
   crypto.hash(crypto.Sha256, <<token:utf8>>)
+}
+
+/// Every personal API token starts with this, so `require_user` can tell one
+/// from a session token without a second query. A session token starts with
+/// `gdt_` about once in 64^4 logins; it would then fail as an API token and
+/// that one sign-in would have to be repeated.
+pub const api_token_prefix = "gdt_"
+
+pub fn is_api_token(token: String) -> Bool {
+  string.starts_with(token, api_token_prefix)
 }
 
 // --- signup ----------------------------------------------------------------
@@ -313,6 +342,140 @@ pub fn prune_sessions(db: pog.Connection) -> Result(Nil, AuthError) {
   sql.prune_sessions(db)
   |> result.replace(Nil)
   |> result.map_error(database_error)
+}
+
+// --- personal API tokens ---------------------------------------------------
+
+const max_token_name_length = 80
+
+/// Creates a token for `user`, answering with its secret -- shown to the
+/// client this once and never stored -- and its listing row.
+pub fn create_api_token(
+  db: pog.Connection,
+  user: User,
+  name: String,
+  scope: wire.TokenScope,
+) -> Result(wire.CreatedApiToken, AuthError) {
+  let name = string.trim(name)
+  use <- bool.guard(
+    name == "" || string.length(name) > max_token_name_length,
+    Error(InvalidTokenName),
+  )
+  let secret = api_token_prefix <> generate_token()
+  sql.create_api_token(
+    db,
+    user.id,
+    name,
+    wire.token_scope_to_string(scope),
+    token_digest(secret),
+  )
+  |> result.map_error(database_error)
+  |> result.try(first_row(_, DatabaseError("insert returned no token")))
+  |> result.map(fn(row: sql.CreateApiTokenRow) {
+    wire.CreatedApiToken(
+      secret:,
+      token: api_token_wire(
+        row.id,
+        row.name,
+        row.scope,
+        row.created_at,
+        row.last_used_at,
+      ),
+    )
+  })
+}
+
+/// Resolves an API token to its user and scope, stamping when it was last
+/// used. A revoked token, or a scope the database should never hold, is
+/// `SessionExpired`: the client's answer to both is the same -- get a new one.
+pub fn authenticate_api_token(
+  db: pog.Connection,
+  token: String,
+) -> Result(#(User, wire.TokenScope), AuthError) {
+  use row <- result.try(
+    sql.authenticate_api_token(db, token_digest(token))
+    |> result.map_error(database_error)
+    |> result.try(first_row(_, SessionExpired)),
+  )
+  use scope <- result.map(
+    wire.token_scope_from_string(row.scope)
+    |> result.replace_error(SessionExpired),
+  )
+  #(User(id: row.id, email: row.email), scope)
+}
+
+pub fn list_api_tokens(
+  db: pog.Connection,
+  user: User,
+) -> Result(List(wire.ApiToken), AuthError) {
+  sql.list_api_tokens(db, user.id)
+  |> result.map_error(database_error)
+  |> result.map(fn(returned) {
+    list.map(returned.rows, fn(row: sql.ListApiTokensRow) {
+      api_token_wire(
+        row.id,
+        row.name,
+        row.scope,
+        row.created_at,
+        row.last_used_at,
+      )
+    })
+  })
+}
+
+pub fn revoke_api_token(
+  db: pog.Connection,
+  user: User,
+  id: Uuid,
+) -> Result(Nil, AuthError) {
+  sql.delete_api_token(db, id, user.id)
+  |> result.map_error(database_error)
+  |> result.try(first_row(_, TokenNotFound))
+  |> result.replace(Nil)
+}
+
+fn api_token_wire(
+  id: Uuid,
+  name: String,
+  scope: String,
+  created_at: Float,
+  last_used_at: Option(Float),
+) -> wire.ApiToken {
+  wire.ApiToken(
+    id: uuid.to_string(id),
+    name:,
+    // The column's check constraint admits only the two; read is the
+    // narrower answer if that ever stops being true.
+    scope: wire.token_scope_from_string(scope)
+      |> result.unwrap(wire.ReadOnly),
+    created_at: fsrs.from_epoch(created_at),
+    last_used_at: option.map(last_used_at, fsrs.from_epoch),
+  )
+}
+
+/// Whether an API token of `scope` may make this request. Pure, so the
+/// whole method-by-path table is unit-tested without a database.
+///
+/// No token may restore or import an archive (either replaces everything),
+/// manage tokens (a leaked token must not mint more), or touch the account
+/// routes. A read token makes GET requests only; `wisp.handle_head` has
+/// already turned HEAD into GET by the time this runs.
+pub fn token_allows(
+  scope: wire.TokenScope,
+  method: http.Method,
+  segments: List(String),
+) -> Bool {
+  let reserved = case segments {
+    ["api", "restore", ..] | ["api", "import", ..] -> True
+    ["api", "tokens", ..] | ["api", "auth", ..] -> True
+    _ -> False
+  }
+  case reserved, scope, method {
+    True, _, _ -> False
+    False, wire.ReadWrite, _ -> True
+    False, wire.ReadOnly, http.Get -> True
+    False, wire.ReadOnly, _ -> False
+  }
 }
 
 // --- shared plumbing -------------------------------------------------------

@@ -96,6 +96,10 @@ export function studyDayIndexAt(epochSeconds, dayStartHour) {
 // Hands the browser a file to save. An anchor with a download attribute is
 // the one way to do this without a permission prompt; the object URL is
 // released once the click has been dispatched.
+export function copyText(text) {
+  navigator.clipboard?.writeText(text).catch(() => {});
+}
+
 export function downloadText(filename, text) {
   const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
   const anchor = document.createElement("a");

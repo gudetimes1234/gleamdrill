@@ -5,6 +5,7 @@ import gleam/json
 import server/routes/accounts
 import server/routes/run
 import server/routes/study
+import server/routes/tokens
 import server/web.{type Context}
 import wisp
 
@@ -18,6 +19,7 @@ pub fn handle(request: wisp.Request, context: Context) -> wisp.Response {
     ["api", "auth", "login"] -> accounts.login(request, context)
     ["api", "auth", "logout"] -> accounts.logout(request, context)
     ["api", "me"] -> accounts.me(request, context)
+    ["api", "tokens"] -> tokens.tokens(request, context)
 
     ["api", "state"] -> study.state(request, context)
     // One path, three verbs: PATCH parks a card, POST puts problems into the

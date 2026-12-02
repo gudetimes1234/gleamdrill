@@ -19,6 +19,7 @@ import gleam/json.{type Json}
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
+import gleam/uri
 import gleamdrill/content/problem.{type ProblemRef}
 import gleamdrill/platform/browser
 import gleamdrill/store/remote.{Offline, Rejected, ServerFault, Unauthorised}
@@ -460,6 +461,59 @@ pub fn fetch_stats(
     Some(token),
     None,
     wire.stats_decoder(),
+    handler,
+  )
+}
+
+/// GET /api/tokens: the account's personal API tokens, without secrets.
+pub fn fetch_tokens(
+  base: String,
+  token: String,
+  handler: fn(Result(List(wire.ApiToken), remote.ApiError)) -> message,
+) -> Effect(message) {
+  send(
+    base,
+    http.Get,
+    "/api/tokens",
+    Some(token),
+    None,
+    decode.at(["tokens"], decode.list(wire.api_token_decoder())),
+    handler,
+  )
+}
+
+/// POST /api/tokens: answers with the new token's secret, the only time the
+/// server will ever send it.
+pub fn post_token(
+  base: String,
+  token: String,
+  request: wire.ApiTokenRequest,
+  handler: fn(Result(wire.CreatedApiToken, remote.ApiError)) -> message,
+) -> Effect(message) {
+  send(
+    base,
+    http.Post,
+    "/api/tokens",
+    Some(token),
+    Some(wire.api_token_request_to_json(request)),
+    wire.created_api_token_decoder(),
+    handler,
+  )
+}
+
+/// DELETE /api/tokens?id=: revokes one token at once.
+pub fn delete_token(
+  base: String,
+  token: String,
+  id: String,
+  handler: fn(Result(Nil, remote.ApiError)) -> message,
+) -> Effect(message) {
+  send_expecting_nothing(
+    base,
+    http.Delete,
+    "/api/tokens?id=" <> uri.percent_encode(id),
+    Some(token),
+    None,
     handler,
   )
 }

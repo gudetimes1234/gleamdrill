@@ -62,6 +62,11 @@ pub fn runtime_cache_size(callback: fn(Int) -> Nil) -> Nil
 @external(javascript, "./ffi.mjs", "studyDayIndexAt")
 pub fn study_day_index_at(epoch_seconds: Int, day_start_hour: Int) -> Int
 
+/// Puts text on the clipboard. Best effort: a browser that refuses (no
+/// focus, no permission) leaves the text selectable on screen instead.
+@external(javascript, "./ffi.mjs", "copyText")
+pub fn copy_text(text: String) -> Nil
+
 /// Hands the browser a text file to save.
 @external(javascript, "./ffi.mjs", "downloadText")
 pub fn download_text(filename: String, text: String) -> Nil

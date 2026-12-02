@@ -302,6 +302,40 @@ test_name: settings_screen_test
       </div>
     </div>
   </section>
+  <section class="settings-section">
+    <h2 class="study-section-title">
+      API tokens
+    </h2>
+    <p class="settings-section-note">
+      For a script or a desktop widget to use your account. A read token can look but not change anything; a read+write token can also record reviews. Neither can restore, import or make tokens.
+    </p>
+    <div class="settings-rows">
+      <div class="settings-row">
+        <div class="settings-label">
+          <span class="settings-label-text">
+            New token
+          </span>
+          <span class="settings-help">
+            Name it after what will use it, so you know what to revoke.
+          </span>
+        </div>
+        <div class="settings-token-actions">
+          <input aria-label="Token name" class="settings-input settings-token-name" maxlength="80" placeholder="e.g. desktop widget" type="text" value>
+          <select aria-label="Token scope" class="settings-input settings-select settings-token-scope">
+            <option selected value="read">
+              Read
+            </option>
+            <option value="write">
+              Read + write
+            </option>
+          </select>
+          <button class="btn-secondary settings-token-create" type="button">
+            Create
+          </button>
+        </div>
+      </div>
+    </div>
+  </section>
 
 </div>
 <div class="statusbar">

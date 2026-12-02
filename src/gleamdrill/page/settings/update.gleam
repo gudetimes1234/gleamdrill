@@ -1,5 +1,5 @@
 //// The settings page: the scheduler knobs, the device's keymap and offline
-//// cache, and export / import of the whole account.
+//// cache, export / import of the whole account, and personal API tokens.
 ////
 //// Every input saves immediately. The settings themselves are shared state,
 //// so each edit goes up as a `ProfileChanged` (shown at once) and is saved;
@@ -9,7 +9,9 @@ import fsrs
 import gleam/float
 import gleam/int
 import gleam/json
+import gleam/list
 import gleam/option.{None, Some}
+import gleam/result
 import gleam/string
 import gleam/time/calendar
 import gleam/time/timestamp
@@ -26,9 +28,14 @@ import gleamdrill/store/remote
 import lustre/effect.{type Effect}
 import wire
 
-/// Opening the page measures the offline cache.
-pub fn init(_shared: Shared) -> #(Model, Effect(Msg), List(Change)) {
-  #(model.init(), measure_cache(), [])
+/// Opening the page measures the offline cache and, signed in, lists the
+/// account's API tokens.
+pub fn init(shared: Shared) -> #(Model, Effect(Msg), List(Change)) {
+  let tokens = case shared.mode {
+    shared_model.Account(_) -> store.load_tokens(shared, msg.TokensLoaded)
+    shared_model.Guest -> effect.none()
+  }
+  #(model.init(), effect.batch([measure_cache(), tokens]), [])
 }
 
 pub fn update(
@@ -127,6 +134,93 @@ pub fn update(
       shared.Navigate(shared_model.StudyRoute),
     ])
     msg.UserToggledHelp -> #(page, effect.none(), [shared.ToggleHelp])
+    msg.TokensLoaded(Ok(tokens)) -> #(
+      Model(..page, tokens: Some(tokens)),
+      effect.none(),
+      [],
+    )
+    msg.TokensLoaded(Error(error)) -> #(page, effect.none(), [
+      shared.Notice(remote.error_message(error)),
+    ])
+    msg.UserChangedTokenName(name) -> #(
+      Model(..page, token_name: name),
+      effect.none(),
+      [],
+    )
+    msg.UserChangedTokenScope(raw) -> #(
+      Model(
+        ..page,
+        token_scope: wire.token_scope_from_string(raw)
+          |> result.unwrap(wire.ReadOnly),
+      ),
+      effect.none(),
+      [],
+    )
+    msg.UserClickedCreateToken ->
+      case string.trim(page.token_name) {
+        "" -> #(page, effect.none(), [
+          shared.Notice("Name the token first, after what will use it."),
+        ])
+        name -> #(
+          page,
+          store.create_token(
+            shared,
+            wire.ApiTokenRequest(name:, scope: page.token_scope),
+            msg.TokenCreated,
+          ),
+          [],
+        )
+      }
+    msg.TokenCreated(Ok(created)) -> #(
+      Model(
+        ..page,
+        new_token: Some(created),
+        token_name: "",
+        tokens: Some([created.token, ..option.unwrap(page.tokens, [])]),
+      ),
+      effect.none(),
+      [],
+    )
+    msg.TokenCreated(Error(error)) -> #(page, effect.none(), [
+      shared.Notice(remote.error_message(error)),
+    ])
+    msg.UserClickedCopyToken ->
+      case page.new_token {
+        Some(created) -> #(
+          page,
+          effect.from(fn(_dispatch) { browser.copy_text(created.secret) }),
+          [shared.Notice("Copied. It will not be shown again.")],
+        )
+        None -> #(page, effect.none(), [])
+      }
+    msg.UserClickedDismissToken -> #(
+      Model(..page, new_token: None),
+      effect.none(),
+      [],
+    )
+    msg.UserClickedRevokeToken(id) -> #(
+      page,
+      store.revoke_token(shared, id, msg.TokenRevoked(id, _)),
+      [],
+    )
+    msg.TokenRevoked(id, Ok(Nil)) -> #(
+      Model(
+        ..page,
+        tokens: option.map(
+          page.tokens,
+          list.filter(_, fn(token) { token.id != id }),
+        ),
+        new_token: case page.new_token {
+          Some(created) if created.token.id == id -> None
+          other -> other
+        },
+      ),
+      effect.none(),
+      [shared.Notice("Revoked. Anything using that token is signed out.")],
+    )
+    msg.TokenRevoked(_, Error(error)) -> #(page, effect.none(), [
+      shared.Notice(remote.error_message(error)),
+    ])
   }
 }
 

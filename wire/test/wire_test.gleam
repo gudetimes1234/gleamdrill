@@ -101,6 +101,54 @@ pub fn session_round_trips_test() {
   )
 }
 
+fn an_api_token(last_used_at) -> wire.ApiToken {
+  wire.ApiToken(
+    id: "0b6f1c1e-6d0a-4a57-9a51-3d2f0e0c9a11",
+    name: "chief",
+    scope: wire.ReadOnly,
+    created_at: fsrs.from_epoch(1_787_788_818.0),
+    last_used_at:,
+  )
+}
+
+pub fn an_api_token_round_trips_test() {
+  round_trip(
+    an_api_token(Some(fsrs.from_epoch(1_787_790_000.5))),
+    wire.api_token_to_json,
+    wire.api_token_decoder(),
+  )
+  round_trip(
+    an_api_token(None),
+    wire.api_token_to_json,
+    wire.api_token_decoder(),
+  )
+}
+
+pub fn a_created_api_token_round_trips_test() {
+  round_trip(
+    wire.CreatedApiToken(secret: "gdt_abc", token: an_api_token(None)),
+    wire.created_api_token_to_json,
+    wire.created_api_token_decoder(),
+  )
+}
+
+pub fn an_api_token_request_round_trips_test() {
+  round_trip(
+    wire.ApiTokenRequest(name: "chief", scope: wire.ReadWrite),
+    wire.api_token_request_to_json,
+    wire.api_token_request_decoder(),
+  )
+}
+
+/// An unknown scope is refused, never widened to something that decodes.
+pub fn an_unknown_token_scope_is_refused_test() {
+  json.parse(
+    "{\"name\":\"x\",\"scope\":\"admin\"}",
+    wire.api_token_request_decoder(),
+  )
+  |> should.be_error
+}
+
 pub fn a_reviewed_card_round_trips_test() {
   round_trip(a_card(), wire.card_to_json, wire.card_decoder())
 }
