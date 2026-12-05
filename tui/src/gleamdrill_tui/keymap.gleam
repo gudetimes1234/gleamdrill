@@ -1,0 +1,791 @@
+//// Every key the terminal app answers to, by context, with the words the
+//// footer, the pane borders and the `?` overlay show for it.
+////
+//// One table feeds all of them. `app.keypressed` resolves a key to an
+//// `Action` here and `app.perform` runs it; `view` draws its hints and its
+//// help from the same rows. So a key that works is listed, and a key that
+//// is listed works.
+
+import fsrs
+import gleam/int
+import gleam/list
+import gleam/result
+import gleamdrill/ui/tmux/command.{type Command}
+import gleamdrill/ui/tmux/prefix
+import gleamdrill_tui/keys
+
+// --- the types --------------------------------------------------------------------
+
+pub type Motion {
+  Down
+  Up
+  Top
+  Bottom
+  PageDown
+  PageUp
+}
+
+/// One thing a key can do. `app.perform` has an arm for each.
+pub type Action {
+  /// The prefix key: the next key is the prefix table's.
+  Arm
+  Disarm
+  /// The prefix twice: the key goes on to whatever is under it.
+  PassPrefix
+  Quit
+  Run(Command)
+  OpenHelp
+  /// A window's number without the prefix: say how it's done.
+  WindowHint(Int)
+  /// The cursor of a list, or the scroll of a pane.
+  Move(Motion)
+
+  PromptCancel
+  PromptSubmit
+  PromptComplete
+  PromptOlder
+  PromptNewer
+  PromptErase
+
+  LoginCancel
+  LoginSwitch
+  LoginSubmit
+  LoginErase
+
+  ChooserPick
+  ChooserNumber(Int)
+  ChooserClose
+
+  StartSitting
+  StarterSet
+  StudyMore
+
+  FilterOpen
+  FilterClose
+  FilterErase
+  FilterClear
+  PractiseShown
+  Add
+  AddAll
+
+  PractiseQueued
+  Remove
+
+  Reload
+
+  SignIn
+  SignOut
+  NewPerDay(Int)
+  NoNewLimit
+  ReviewsPerDay(Int)
+
+  FinishSitting
+  EndWaiting
+  LeaveDrill
+  EditorClose
+  EditorSolution
+  EditorRun
+  EditExternal
+  EditBuiltIn
+  RunCheck
+  ToggleSolution
+  ShowAnswer
+  StepSolution(Int)
+  Skip
+  Answer(Int)
+  Grade(fsrs.Rating)
+  NextPane
+  PickPane(Int)
+}
+
+/// Where a row's hint is drawn. Its help is in the `?` overlay whenever it
+/// has any.
+pub type Place {
+  /// The status line.
+  Footer
+  /// The bottom border of the panel the keys act on.
+  Border
+  Unlisted
+}
+
+/// One line of help: the keys as written (`j/k`), what they do in a word or
+/// two (`hint`) and in a sentence (`help`), and each key with its action. A
+/// row with no keys documents keys a text field handles itself.
+pub type Row {
+  Row(
+    label: String,
+    hint: String,
+    help: String,
+    place: Place,
+    keys: List(#(String, Action)),
+  )
+}
+
+pub type Group {
+  Group(title: String, rows: List(Row))
+}
+
+/// What has the keys. Each has one layer of rows, so a key means one thing.
+pub type Context {
+  Prompt
+  Prefixed
+  LoginForm
+  LoginBusy
+  ChooserList
+  HelpOverlay
+  StudyList
+  BrowseList
+  BrowseFilter
+  QueueList
+  StatsPage
+  TourPage
+  SettingsPage(signed_in: Bool)
+  /// The drill window with no sitting in it.
+  DrillEmpty
+  DrillDone
+  DrillWaiting
+  /// The built-in editor is typing.
+  DrillEditor
+  /// A solution is up over the built-in editor, which waits behind it.
+  DrillSolutionOverEditor(has_check: Bool)
+  /// The built-in editor is open and another pane has the focus.
+  DrillEditorAside
+  /// The panes are numbered: the next digit picks one.
+  DrillNumbered
+  DrillCode(has_check: Bool, revealed: Bool)
+  DrillQuiz
+}
+
+/// What a key outside the layer does.
+pub type Fallback {
+  Ignore
+  /// It is typed into the field.
+  TypeText
+  /// It closes the overlay.
+  Dismiss
+  /// It is the page's, as if no prefix had come before it.
+  ToPage
+  /// It closes the built-in editor, then is the drill's.
+  CloseEditorFirst
+  /// It takes the numbers off the panes.
+  Unnumber
+}
+
+/// One of each, for the tests.
+pub fn all() -> List(Context) {
+  [
+    Prompt,
+    Prefixed,
+    LoginForm,
+    LoginBusy,
+    ChooserList,
+    HelpOverlay,
+    StudyList,
+    BrowseList,
+    BrowseFilter,
+    QueueList,
+    StatsPage,
+    TourPage,
+    SettingsPage(False),
+    SettingsPage(True),
+    DrillEmpty,
+    DrillDone,
+    DrillWaiting,
+    DrillEditor,
+    DrillSolutionOverEditor(True),
+    DrillEditorAside,
+    DrillNumbered,
+    DrillCode(True, False),
+    DrillCode(True, True),
+    DrillCode(False, False),
+    DrillQuiz,
+  ]
+}
+
+// --- reading the table ------------------------------------------------------------
+
+/// A context's rows: its own, then the ones every context has.
+pub fn rows(ctx: Context, prefix_key: String) -> List(Row) {
+  list.append(layer(ctx, prefix_key), global(ctx, prefix_key))
+}
+
+/// What `raw` does in `ctx`. The keys every context has come first, as
+/// nothing may take the prefix or Ctrl-C from them.
+pub fn resolve(
+  ctx: Context,
+  prefix_key: String,
+  raw: String,
+) -> Result(Action, Nil) {
+  find(global(ctx, prefix_key), raw)
+  |> result.lazy_or(fn() { resolve_local(ctx, prefix_key, raw) })
+}
+
+/// What `raw` does in `ctx`'s own layer, with the prefix and Ctrl-C left out:
+/// for a key the prefix passes on.
+pub fn resolve_local(
+  ctx: Context,
+  prefix_key: String,
+  raw: String,
+) -> Result(Action, Nil) {
+  find(layer(ctx, prefix_key), raw)
+}
+
+fn find(from: List(Row), raw: String) -> Result(Action, Nil) {
+  list.find_map(from, fn(row) { list.key_find(row.keys, raw) })
+}
+
+pub fn fallback(ctx: Context) -> Fallback {
+  case ctx {
+    Prompt | LoginForm | BrowseFilter | DrillEditor -> TypeText
+    HelpOverlay -> Dismiss
+    Prefixed -> ToPage
+    DrillSolutionOverEditor(_) | DrillEditorAside -> CloseEditorFirst
+    DrillNumbered -> Unnumber
+    LoginBusy
+    | ChooserList
+    | StudyList
+    | BrowseList
+    | QueueList
+    | StatsPage
+    | TourPage
+    | SettingsPage(_)
+    | DrillEmpty
+    | DrillDone
+    | DrillWaiting
+    | DrillCode(_, _)
+    | DrillQuiz -> Ignore
+  }
+}
+
+/// The rows to hint at in one place, in the order to show them.
+pub fn hints(ctx: Context, prefix_key: String, place: Place) -> List(Row) {
+  // Over the editor, the rest of the drill's keys still work (they close
+  // the editor first), so the grades are still worth showing.
+  let from = case ctx, place {
+    DrillSolutionOverEditor(has_check), Footer -> DrillCode(has_check, True)
+    _, _ -> ctx
+  }
+  rows(from, prefix_key)
+  |> list.filter(fn(row) { row.place == place && row.hint != "" })
+}
+
+/// The `?` overlay: this context's keys, then what the prefix does.
+pub fn help(ctx: Context, prefix_key: String) -> List(Group) {
+  let listed = list.filter(_, fn(row: Row) { row.help != "" })
+  let then = " · " <> keys.tmux_name(prefix_key) <> " then"
+  [
+    Group("here · " <> name(ctx), listed(rows(ctx, prefix_key))),
+    ..list.map(prefix_groups(prefix_key), fn(group) {
+      Group(group.title <> then, listed(group.rows))
+    })
+  ]
+}
+
+/// The key that does `action` in `ctx`, as written for a reader, or "" when
+/// none does. For a sentence that has to name a key.
+pub fn key_for(ctx: Context, prefix_key: String, action: Action) -> String {
+  rows(ctx, prefix_key)
+  |> list.flat_map(fn(row) { row.keys })
+  |> list.find(fn(pair) { pair.1 == action })
+  |> result.map(fn(pair) { written(pair.0) })
+  |> result.unwrap("")
+}
+
+fn written(raw: String) -> String {
+  case raw {
+    "enter" -> "↵"
+    other -> other
+  }
+}
+
+pub fn name(ctx: Context) -> String {
+  case ctx {
+    Prompt -> "command line"
+    Prefixed -> "prefix"
+    LoginForm | LoginBusy -> "sign in"
+    ChooserList -> "chooser"
+    HelpOverlay -> "keys"
+    StudyList -> "study"
+    BrowseList -> "browse"
+    BrowseFilter -> "filter"
+    QueueList -> "queue"
+    StatsPage -> "stats"
+    TourPage -> "tour"
+    SettingsPage(_) -> "settings"
+    DrillDone -> "done"
+    DrillWaiting -> "waiting"
+    DrillEditor -> "editor"
+    DrillSolutionOverEditor(_) -> "solution"
+    DrillEmpty
+    | DrillEditorAside
+    | DrillNumbered
+    | DrillCode(_, _)
+    | DrillQuiz -> "drill"
+  }
+}
+
+// --- the rows every context has ---------------------------------------------------
+
+fn global(ctx: Context, prefix_key: String) -> List(Row) {
+  let quit = Row("ctrl+c", "", "quit", Unlisted, [#("ctrl+c", Quit)])
+  case ctx {
+    // A line being typed keeps the prefix key; the prefix's own layer has
+    // its Ctrl-C.
+    Prompt -> [quit]
+    Prefixed -> []
+    _ -> [unlisted([prefix_key], Arm), quit]
+  }
+}
+
+// --- the layers -------------------------------------------------------------------
+
+fn layer(ctx: Context, prefix_key: String) -> List(Row) {
+  case ctx {
+    Prompt -> [
+      Row("↵", "run", "run the command", Unlisted, [#("enter", PromptSubmit)]),
+      Row("tab", "complete", "complete the command's name", Unlisted, [
+        #("tab", PromptComplete),
+      ]),
+      Row("↑/↓", "history", "earlier / later lines", Unlisted, [
+        #("up", PromptOlder),
+        #("down", PromptNewer),
+      ]),
+      Row("esc", "cancel", "cancel", Unlisted, [#("esc", PromptCancel)]),
+      unlisted(["backspace"], PromptErase),
+    ]
+
+    Prefixed ->
+      list.flatten([
+        [unlisted(["esc"], Disarm), unlisted(["ctrl+c"], Quit)],
+        list.flat_map(prefix_groups(prefix_key), fn(group) { group.rows }),
+      ])
+
+    LoginForm -> [
+      Row("tab", "switch", "the other field", Border, [
+        #("tab", LoginSwitch),
+        #("up", LoginSwitch),
+        #("down", LoginSwitch),
+      ]),
+      Row("↵", "sign in", "sign in", Border, [#("enter", LoginSubmit)]),
+      Row("esc", "cancel", "cancel", Border, [#("esc", LoginCancel)]),
+      unlisted(["backspace"], LoginErase),
+    ]
+
+    LoginBusy -> []
+
+    ChooserList -> [
+      Row("j/k", "move", "move", Border, [
+        #("j", Move(Down)),
+        #("down", Move(Down)),
+        #("k", Move(Up)),
+        #("up", Move(Up)),
+      ]),
+      Row("↵", "pick", "pick", Border, [#("enter", ChooserPick)]),
+      Row("0-9", "", "pick by number", Unlisted, digits(ChooserNumber)),
+      Row("esc", "close", "close", Border, [
+        #("esc", ChooserClose),
+        #("q", ChooserClose),
+      ]),
+    ]
+
+    HelpOverlay -> [
+      Row("j/k", "scroll", "scroll", Border, [
+        #("j", Move(Down)),
+        #("down", Move(Down)),
+        #("k", Move(Up)),
+        #("up", Move(Up)),
+      ]),
+      unlisted(["ctrl+d", "pagedown"], Move(PageDown)),
+      unlisted(["ctrl+u", "pageup"], Move(PageUp)),
+      Row("", "any other key closes", "", Border, []),
+    ]
+
+    StudyList ->
+      list.flatten([
+        [
+          Row("↵", "start", "start today's sitting", Border, [
+            #("enter", StartSitting),
+          ]),
+        ],
+        list_moves(),
+        [
+          Row("s", "starter set", "queue a starter set", Border, [
+            #("s", StarterSet),
+          ]),
+          Row("m", "more", "study more past today's limit", Border, [
+            #("m", StudyMore),
+          ]),
+          Row("q", "quit", "quit", Border, [#("q", Quit)]),
+        ],
+        page_rows(),
+      ])
+
+    BrowseList ->
+      list.flatten([
+        [
+          Row("/", "filter", "filter", Border, [#("/", FilterOpen)]),
+          Row("a", "add", "add to the queue", Border, [#("a", Add)]),
+          Row(
+            "A",
+            "add all",
+            "add every drill shown (all the filter matches)",
+            Border,
+            [#("A", AddAll)],
+          ),
+          Row("↵", "practise", "practise this one", Border, [
+            #("enter", PractiseShown),
+          ]),
+          Row("esc", "clear", "clear the filter", Border, [
+            #("esc", FilterClear),
+          ]),
+        ],
+        list_moves(),
+        page_rows(),
+      ])
+
+    BrowseFilter -> [
+      Row("↵", "done", "keep the filter and go back to the list", Border, [
+        #("enter", FilterClose),
+        #("esc", FilterClose),
+      ]),
+      unlisted(["backspace"], FilterErase),
+    ]
+
+    QueueList ->
+      list.flatten([
+        [
+          Row("↵", "practise", "practise this one", Border, [
+            #("enter", PractiseQueued),
+          ]),
+          Row("x", "remove", "remove a new card", Border, [#("x", Remove)]),
+        ],
+        list_moves(),
+        page_rows(),
+      ])
+
+    StatsPage -> [
+      Row("g", "reload", "reload", Border, [#("g", Reload)]),
+      ..page_rows()
+    ]
+
+    TourPage -> page_rows()
+
+    SettingsPage(signed_in) -> {
+      // Signed in, the limits are the server's: the keys only say so.
+      let limits = case signed_in {
+        True -> Unlisted
+        False -> Border
+      }
+      list.flatten([
+        case signed_in {
+          True -> [Row("o", "sign out", "sign out", Border, [#("o", SignOut)])]
+          False -> [Row("l", "sign in", "sign in", Border, [#("l", SignIn)])]
+        },
+        [
+          Row("n/N", "new a day", "5 more / fewer new a day", limits, [
+            #("n", NewPerDay(5)),
+            #("N", NewPerDay(-5)),
+          ]),
+          Row("u", "no limit", "no limit on new", limits, [#("u", NoNewLimit)]),
+          Row("r/R", "reviews a day", "50 more / fewer reviews a day", limits, [
+            #("r", ReviewsPerDay(50)),
+            #("R", ReviewsPerDay(-50)),
+          ]),
+        ],
+        page_rows(),
+      ])
+    }
+
+    DrillEmpty -> [help_row()]
+
+    DrillDone -> [
+      Row("↵", "back to study", "back to study", Border, [
+        #("enter", FinishSitting),
+        #("esc", FinishSitting),
+        #("q", FinishSitting),
+      ]),
+      help_row(),
+    ]
+
+    DrillWaiting -> [
+      Row("n", "end the sitting", "stop waiting and end the sitting", Border, [
+        #("n", EndWaiting),
+      ]),
+      Row("esc", "study", "study window; the countdown carries on", Border, [
+        #("esc", LeaveDrill),
+      ]),
+      help_row(),
+    ]
+
+    DrillEditor -> [
+      Row("esc", "done", "close; the draft is kept", Border, [
+        #("esc", EditorClose),
+      ]),
+      Row("ctrl+r", "run", "save and run", Border, [#("ctrl+r", EditorRun)]),
+      Row("ctrl+s", "solution", "look at the solutions", Border, [
+        #("ctrl+s", EditorSolution),
+      ]),
+      Row("tab", "", "indent; shift+tab dedents", Unlisted, []),
+      Row("ctrl+k", "", "cut to the end of the line", Unlisted, []),
+      Row("home/end", "", "start / end of the line", Unlisted, []),
+      Row("?", "", "types a ?; the prefix then ? lists the keys", Unlisted, []),
+    ]
+
+    DrillSolutionOverEditor(_) -> [
+      Row("s", "back to the editor", "back to the editor", Border, [
+        #("s", ToggleSolution),
+      ]),
+      Row("[ ]", "other solutions", "previous / next solution", Border, [
+        #("[", StepSolution(-1)),
+        #("]", StepSolution(1)),
+      ]),
+      Row("j/k", "", "scroll the pane", Unlisted, [
+        #("j", Move(Down)),
+        #("down", Move(Down)),
+        #("k", Move(Up)),
+        #("up", Move(Up)),
+      ]),
+      unlisted(["pagedown"], Move(PageDown)),
+      unlisted(["pageup"], Move(PageUp)),
+      Row(
+        "",
+        "",
+        "any other key closes the editor first, then does its job",
+        Unlisted,
+        [],
+      ),
+      help_row(),
+    ]
+
+    DrillEditorAside -> [help_row()]
+
+    DrillNumbered -> [
+      Row("0-9", "pick a pane", "go to the pane with that number", Border, {
+        digits(PickPane)
+      }),
+      Row("", "any other key cancels", "", Border, []),
+      help_row(),
+    ]
+
+    DrillCode(has_check:, revealed:) -> {
+      let checked = case has_check && !revealed {
+        True -> Border
+        False -> Unlisted
+      }
+      let stepping = case revealed {
+        True -> Border
+        False -> Unlisted
+      }
+      list.flatten([
+        [
+          Row("e", "edit", "edit in $EDITOR", checked, [#("e", EditExternal)]),
+          Row("E", "", "edit in the built-in editor", Unlisted, [
+            #("E", EditBuiltIn),
+          ]),
+          Row("r", "run", "run the check", checked, [#("r", RunCheck)]),
+          Row(
+            "s",
+            case revealed {
+              True -> "your code"
+              False -> "solution"
+            },
+            "solution / your code",
+            Border,
+            [#("s", ToggleSolution)],
+          ),
+          Row("[ ]", "other solutions", "previous / next solution", stepping, [
+            #("[", StepSolution(-1)),
+            #("]", StepSolution(1)),
+          ]),
+        ],
+        drill_rows(),
+      ])
+    }
+
+    DrillQuiz ->
+      list.flatten([
+        [
+          Row("a-d", "answer", "answer", Border, [
+            #("a", Answer(0)),
+            #("b", Answer(1)),
+            #("c", Answer(2)),
+            #("d", Answer(3)),
+          ]),
+          Row("s", "explanation", "show the explanation", Border, [
+            #("s", ShowAnswer),
+          ]),
+        ],
+        drill_rows(),
+      ])
+  }
+}
+
+/// A list's cursor.
+fn list_moves() -> List(Row) {
+  [
+    Row("j/k", "move", "move", Border, [
+      #("j", Move(Down)),
+      #("down", Move(Down)),
+      #("k", Move(Up)),
+      #("up", Move(Up)),
+    ]),
+    Row("g/G", "", "first / last", Unlisted, [
+      #("g", Move(Top)),
+      #("home", Move(Top)),
+      #("G", Move(Bottom)),
+      #("end", Move(Bottom)),
+    ]),
+    Row("^d/^u", "", "ten down / up", Unlisted, [
+      #("ctrl+d", Move(PageDown)),
+      #("pagedown", Move(PageDown)),
+      #("ctrl+u", Move(PageUp)),
+      #("pageup", Move(PageUp)),
+    ]),
+  ]
+}
+
+/// What every window but the drill has: a digit alone says how windows are
+/// reached, and `?` lists the keys.
+fn page_rows() -> List(Row) {
+  [Row("", "", "", Unlisted, digits(WindowHint)), help_row()]
+}
+
+fn help_row() -> Row {
+  Row("?", "help", "", Footer, [#("?", OpenHelp)])
+}
+
+/// What a drill and a quiz share: skipping, grading, the panes, leaving.
+fn drill_rows() -> List(Row) {
+  [
+    Row("n", "skip", "skip", Border, [#("n", Skip)]),
+    Row("1", "again", "grade: again", Footer, [#("1", Grade(fsrs.Again))]),
+    Row("2", "hard", "grade: hard", Footer, [#("2", Grade(fsrs.Hard))]),
+    Row("3", "good", "grade: good", Footer, [#("3", Grade(fsrs.Good))]),
+    Row("4", "easy", "grade: easy", Footer, [#("4", Grade(fsrs.Easy))]),
+    Row("j/k", "", "scroll the pane", Unlisted, [
+      #("j", Move(Down)),
+      #("down", Move(Down)),
+      #("k", Move(Up)),
+      #("up", Move(Up)),
+    ]),
+    Row("^d/^u", "", "scroll ten down / up", Unlisted, [
+      #("ctrl+d", Move(PageDown)),
+      #("pagedown", Move(PageDown)),
+      #("ctrl+u", Move(PageUp)),
+      #("pageup", Move(PageUp)),
+    ]),
+    Row("tab", "", "next pane", Unlisted, [#("tab", NextPane)]),
+    Row("esc", "", "back to study (the sitting waits)", Unlisted, [
+      #("esc", LeaveDrill),
+    ]),
+    help_row(),
+  ]
+}
+
+fn unlisted(names: List(String), action: Action) -> Row {
+  Row("", "", "", Unlisted, list.map(names, fn(name) { #(name, action) }))
+}
+
+fn digits(action: fn(Int) -> Action) -> List(#(String, Action)) {
+  list.map([0, 1, 2, 3, 4, 5, 6, 7, 8, 9], fn(n) {
+    #(int.to_string(n), action(n))
+  })
+}
+
+// --- the prefix table -------------------------------------------------------------
+
+type Kind {
+  WindowNumber
+  Windows
+  Tracks
+  PaneArrow
+  Panes
+  More
+}
+
+fn kind(cmd: Command) -> Kind {
+  case cmd {
+    command.SelectWindow(command.Index(_)) -> WindowNumber
+    command.SelectWindow(_) | command.ChooseWindow | command.KillWindow ->
+      Windows
+    command.SwitchClient(_) | command.ChooseSession -> Tracks
+    command.SelectPane(command.Toward(_)) -> PaneArrow
+    command.SelectPane(_)
+    | command.DisplayPanes
+    | command.ZoomPane
+    | command.KillPane -> Panes
+    command.DetachClient
+    | command.CommandPrompt
+    | command.ListKeys
+    | command.SendPrefix
+    | command.SendKeys(_)
+    | command.DisplayMessage(_) -> More
+  }
+}
+
+/// The web app's prefix table (`gleamdrill/ui/tmux/prefix`), as rows, in
+/// the groups the help shows. The key that is the prefix itself passes it
+/// on, so the table's own binding for that key gives way.
+fn prefix_groups(prefix_key: String) -> List(Group) {
+  let binds =
+    prefix.table() |> list.filter(fn(bind) { raw_of(bind) != prefix_key })
+  let of = fn(wanted: Kind) {
+    list.filter(binds, fn(bind) { kind(bind.command) == wanted })
+  }
+  let each = fn(binds: List(prefix.Bind)) {
+    list.map(binds, fn(bind) {
+      Row(prefix.key_name(bind), "", note(bind), Unlisted, [
+        #(raw_of(bind), Run(bind.command)),
+      ])
+    })
+  }
+  let together = fn(label: String, help: String, binds: List(prefix.Bind)) {
+    Row(
+      label,
+      "",
+      help,
+      Unlisted,
+      list.map(binds, fn(bind) { #(raw_of(bind), Run(bind.command)) }),
+    )
+  }
+  let name = keys.tmux_name(prefix_key)
+  [
+    Group("windows", [
+      together("0…9", "Window by number", of(WindowNumber)),
+      ..each(of(Windows))
+    ]),
+    Group("tracks", each(of(Tracks))),
+    Group("panes", [
+      together("arrows", "Pane in that direction", of(PaneArrow)),
+      ..each(of(Panes))
+    ]),
+    Group(
+      "more",
+      list.append(each(of(More)), [
+        Row(name, "", "Send " <> name <> " through", Unlisted, [
+          #(prefix_key, PassPrefix),
+        ]),
+      ]),
+    ),
+  ]
+}
+
+/// The table's note, in this app's words where the web's don't fit.
+fn note(bind: prefix.Bind) -> String {
+  case bind.command {
+    command.DetachClient -> "Quit"
+    command.CommandPrompt -> "Command line (tmux commands)"
+    command.ListKeys -> "This help (? alone works too)"
+    // tmux's own prefix, which nothing here takes.
+    command.SendPrefix -> ""
+    _ -> bind.note
+  }
+}
+
+/// A table key, etui-spelled.
+fn raw_of(bind: prefix.Bind) -> String {
+  case bind.ctrl {
+    True -> "ctrl+" <> bind.key
+    False -> keys.from_web(bind.key)
+  }
+}

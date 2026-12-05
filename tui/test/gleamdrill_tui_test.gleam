@@ -16,6 +16,7 @@ import gleamdrill_tui/app
 import gleamdrill_tui/editor
 import gleamdrill_tui/keys
 import gleamdrill_tui/run
+import gleamdrill_tui/screen
 import gleamdrill_tui/store
 import gleamdrill_tui/sys
 import gleeunit
@@ -77,11 +78,11 @@ fn gleam_string_pop(text: String) -> Result(#(String, String), Nil)
 
 pub fn the_prefix_picks_a_window_test() -> Nil {
   let m = press(fresh(), ["ctrl+b", "2"])
-  assert m.window == 2
+  assert m.screen == screen.Queue
   assert !m.armed
   let m = press(m, ["ctrl+b", "l"])
-  assert m.window == 0
-  assert m.last_window == Some(2)
+  assert m.screen == screen.Study
+  assert m.last_screen == Some(screen.Queue)
 }
 
 pub fn the_prefix_is_not_tmux_s_test() -> Nil {
@@ -99,12 +100,12 @@ pub fn the_prefix_twice_reaches_the_editor_test() -> Nil {
     |> press(["s", "enter", "E", "end", "ctrl+a", "ctrl+a", "z"])
   let assert Some(s) = m.sitting
   assert string.starts_with(editor_text(s), "z")
-  assert m.window == 6
+  assert m.screen == screen.Drill
 }
 
 pub fn escape_disarms_the_prefix_test() -> Nil {
   let m = press(fresh(), ["ctrl+b", "esc", "2"])
-  assert m.window == 0
+  assert m.screen == screen.Study
 }
 
 pub fn the_prefix_key_can_be_moved_test() -> Nil {
@@ -114,15 +115,15 @@ pub fn the_prefix_key_can_be_moved_test() -> Nil {
       False,
       "ctrl+a",
     )
-  assert press(m, ["ctrl+b", "2"]).window == 0
-  assert press(m, ["ctrl+a", "2"]).window == 2
+  assert press(m, ["ctrl+b", "2"]).screen == screen.Study
+  assert press(m, ["ctrl+a", "2"]).screen == screen.Queue
 }
 
 pub fn the_command_line_runs_tmux_commands_test() -> Nil {
   let m = press(fresh(), ["ctrl+b"]) |> typed("selectw -t sta")
   assert m.prompt == Some("selectw -t sta")
   let m = press(m, ["enter"])
-  assert m.window == 3
+  assert m.screen == screen.Stats
   assert m.prompt == None
   // A bad line says why, and Up brings it back.
   let m = press(m, ["ctrl+b"]) |> typed("frob") |> press(["enter"])
@@ -151,14 +152,14 @@ pub fn the_window_chooser_picks_by_number_test() -> Nil {
   let m = press(fresh(), ["ctrl+b", "w"])
   assert m.chooser == Some(app.Chooser(False, 0))
   let m = press(m, ["4"])
-  assert m.window == 4
+  assert m.screen == screen.Tour
   assert m.chooser == None
 }
 
 pub fn send_keys_types_into_the_app_test() -> Nil {
   let m =
     press(fresh(), ["ctrl+b"]) |> typed("send-keys C-b 5") |> press(["enter"])
-  assert m.window == 5
+  assert m.screen == screen.Settings
 }
 
 // --- the built-in editor ----------------------------------------------------------
@@ -212,13 +213,13 @@ fn drilling() -> app.Model {
 
 pub fn the_built_in_editor_saves_the_draft_test() -> Nil {
   let m = press(drilling(), ["s", "enter"])
-  assert m.window == 6
+  assert m.screen == screen.Drill
   let assert Some(s) = m.sitting
   let starter = s.draft
   let m = press(m, ["E", "x", "1"])
   let assert Some(app.Sitting(editing: Some(_), ..)) = m.sitting
   // Typed keys are the editor's, not grades, until Esc.
-  assert m.window == 6
+  assert m.screen == screen.Drill
   let m = press(m, ["esc"])
   let assert Some(s) = m.sitting
   assert s.editing == None
@@ -254,7 +255,7 @@ pub fn question_mark_alone_opens_the_help_test() -> Nil {
 
 pub fn a_window_number_alone_says_to_use_the_prefix_test() -> Nil {
   let m = press(fresh(), ["1"])
-  assert m.window == 0
+  assert m.screen == screen.Study
   assert m.message == Some("C-b 1 opens browse")
 }
 

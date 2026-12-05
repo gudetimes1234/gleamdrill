@@ -1,6 +1,6 @@
-//// The terminal app's state and everything that changes it: the windows,
+//// The terminal app's state and everything that changes it: the screens,
 //// tmux's prefix and command line, a sitting and its panes, grading, and
-//// the two stores. Drawing is `view`.
+//// the two stores. Which key does what is `keymap`; drawing is `view`.
 ////
 //// Scheduling is the web's own code throughout. The shared `Model` is kept
 //// filled for the active track exactly as the web fills it, so
@@ -23,12 +23,13 @@ import gleamdrill/domain/track
 import gleamdrill/model as web
 import gleamdrill/shared/common
 import gleamdrill/ui/tmux/command.{type Command}
-import gleamdrill/ui/tmux/prefix
 import gleamdrill/ui/tmux/windows
 import gleamdrill_tui/editor.{type Editor}
+import gleamdrill_tui/keymap.{type Action, type Context, type Motion}
 import gleamdrill_tui/keys
 import gleamdrill_tui/run
 import gleamdrill_tui/runtime.{type Effect}
+import gleamdrill_tui/screen.{type Screen}
 import gleamdrill_tui/store
 import gleamdrill_tui/sys
 import wire.{type ProblemRef}
@@ -45,8 +46,8 @@ pub type Model {
     /// False when the guest file exists but didn't read: never overwrite it.
     guest_writable: Bool,
     loading: Bool,
-    window: Int,
-    last_window: Option(Int),
+    screen: Screen,
+    last_screen: Option(Screen),
     last_track: Option(String),
     /// The prefix key, etui-spelled: `ctrl+b`, or `GLEAMDRILL_PREFIX`.
     prefix_key: String,
@@ -104,7 +105,7 @@ pub type Sitting {
     pane: Pane,
     last_pane: Pane,
     zoomed: Bool,
-    /// After `C-b q`: the next digit picks a pane.
+    /// After the prefix and `q`: the next digit picks a pane.
     numbered: Bool,
     /// The reference solution is up in the code pane.
     revealed: Bool,
@@ -192,8 +193,8 @@ pub fn new(guest: store.Guest, writable: Bool, prefix_key: String) -> Model {
     guest:,
     guest_writable: writable,
     loading: False,
-    window: 0,
-    last_window: None,
+    screen: screen.Study,
+    last_screen: None,
     last_track: None,
     prefix_key:,
     armed: False,
@@ -282,9 +283,10 @@ fn switch_track(m: Model, name: String) -> Step {
       queue_cursor: 0,
       browse: Browse(0, "", False),
       sitting: None,
-      window: case m.window >= 6 {
-        True -> 0
-        False -> m.window
+      // The drill went with its sitting.
+      screen: case m.screen {
+        screen.Drill -> screen.Study
+        other -> other
       },
     )
   let #(m, effects) = case m.shared.mode {
@@ -292,8 +294,8 @@ fn switch_track(m: Model, name: String) -> Step {
     web.Guest -> #(open_guest(m, name), [])
   }
   // The stats on screen were the old track's.
-  case m.window {
-    3 -> {
+  case m.screen {
+    screen.Stats -> {
       let #(m, more) = load_stats(m)
       #(m, list.append(effects, more))
     }
@@ -398,14 +400,19 @@ pub fn queued(m: Model) -> List(wire.CardState) {
   })
 }
 
-pub fn window_names(m: Model) -> List(String) {
+/// The windows open now, in the web app's order: number, name and screen.
+/// The drill is one of them only while a sitting is up.
+pub fn screens(m: Model) -> List(#(Int, String, Screen)) {
   windows.all(
     web.Model(..m.shared, route: case m.sitting {
       Some(_) -> web.DrillRoute
       None -> web.StudyRoute
     }),
   )
-  |> list.map(fn(window) { window.name })
+  |> list.filter_map(fn(window) {
+    use to <- result.map(screen.of_route(window.route))
+    #(window.index, window.name, to)
+  })
 }
 
 // --- the loop's callbacks ---------------------------------------------------------
@@ -518,16 +525,12 @@ pub fn received(m: Model, message: Msg) -> Step {
 }
 
 pub fn keypressed(m: Model, raw: String) -> Step {
-  let m = Model(..m, message: None)
-  case m.prompt, m.armed, m.login, m.chooser, m.help {
-    Some(text), _, _, _, _ -> prompt_key(m, text, raw)
-    None, True, _, _, _ -> prefixed(Model(..m, armed: False), raw)
-    None, False, _, _, _ if raw == m.prefix_key -> #(Model(..m, armed: True), [])
-    None, False, _, _, _ if raw == "ctrl+c" -> quitting(m)
-    None, False, Some(login), _, _ -> login_key(m, login, raw)
-    None, False, None, Some(chooser), _ -> chooser_key(m, chooser, raw)
-    None, False, None, None, Some(scroll) -> help_key(m, scroll, raw)
-    None, False, None, None, None -> page_key(m, raw)
+  let ctx = context(m)
+  // A message lasts until the next key, and the prefix is spent by it.
+  let m = Model(..m, message: None, armed: False)
+  case keymap.resolve(ctx, m.prefix_key, raw) {
+    Ok(action) -> perform(m, ctx, action)
+    Error(Nil) -> unbound(m, ctx, raw)
   }
 }
 
@@ -558,7 +561,7 @@ pub fn pasted(m: Model, text: String) -> Step {
       [],
     )
     None, None, Some(Sitting(editing: Some(e), pane: CodePane, ..))
-      if m.window == 6
+      if m.screen == screen.Drill
     -> #(
       with_sitting(m, fn(s) {
         Sitting(..s, editing: Some(editor.paste(e, text)))
@@ -572,7 +575,7 @@ pub fn pasted(m: Model, text: String) -> Step {
 /// A spinner is on screen.
 pub fn animating(m: Model) -> Bool {
   m.loading
-  || { m.window == 3 && m.stats == None }
+  || { m.screen == screen.Stats && m.stats == None }
   || case m.sitting, m.login {
     Some(Sitting(run: web.Running(_, _), ..)), _ -> True
     _, Some(Login(busy: True, ..)) -> True
@@ -580,60 +583,7 @@ pub fn animating(m: Model) -> Bool {
   }
 }
 
-// --- the prefix and the command line ----------------------------------------------
-
-fn prefixed(m: Model, raw: String) -> Step {
-  case raw {
-    "esc" -> #(m, [])
-    // Twice sends it on: in the editor, C-a C-a is the start of the line.
-    _ if raw == m.prefix_key -> page_key(m, raw)
-    _ ->
-      case prefix.lookup(keys.to_web(raw)) {
-        Ok(cmd) -> run_command(m, cmd)
-        // As in the web: a key the prefix table lacks is the page's.
-        Error(Nil) -> page_key(m, raw)
-      }
-  }
-}
-
-fn prompt_key(m: Model, text: String, raw: String) -> Step {
-  case raw {
-    "esc" -> #(Model(..m, prompt: None, history_at: -1), [])
-    "enter" -> {
-      let m =
-        Model(
-          ..m,
-          prompt: None,
-          history_at: -1,
-          history: case string.trim(text) {
-            "" -> m.history
-            line -> [line, ..list.filter(m.history, fn(h) { h != line })]
-          },
-        )
-      case string.trim(text) {
-        "" -> #(m, [])
-        line ->
-          case command.parse(line) {
-            Ok(cmd) -> run_command(m, cmd)
-            Error(reason) -> #(say(m, reason), [])
-          }
-      }
-    }
-    "tab" ->
-      case command.complete(text) {
-        Ok(name) -> #(Model(..m, prompt: Some(name <> " ")), [])
-        Error(Nil) -> #(m, [])
-      }
-    "up" -> recall(m, m.history_at + 1)
-    "down" -> recall(m, m.history_at - 1)
-    "backspace" -> #(Model(..m, prompt: Some(string.drop_end(text, 1))), [])
-    _ ->
-      case keys.printable(raw) {
-        Ok(char) -> #(Model(..m, prompt: Some(text <> char)), [])
-        Error(Nil) -> #(m, [])
-      }
-  }
-}
+// --- the command line -------------------------------------------------------------
 
 fn recall(m: Model, at: Int) -> Step {
   case at < 0, list.drop(m.history, at) {
@@ -646,12 +596,12 @@ fn recall(m: Model, at: Int) -> Step {
 pub fn run_command(m: Model, cmd: Command) -> Step {
   case cmd {
     command.SelectWindow(target) ->
-      case window_index(m, target) {
-        Ok(n) -> go_to_window(m, n)
+      case screen_target(m, target) {
+        Ok(to) -> go_to(m, to)
         Error(reason) -> #(say(m, reason), [])
       }
     command.ChooseWindow -> #(
-      Model(..m, chooser: Some(Chooser(False, m.window))),
+      Model(..m, chooser: Some(Chooser(False, number_of(m, m.screen)))),
       [],
     )
     command.ChooseSession -> #(
@@ -662,12 +612,12 @@ pub fn run_command(m: Model, cmd: Command) -> Step {
       [],
     )
     command.KillWindow ->
-      case m.window, m.sitting {
-        6, Some(_) -> {
+      case m.screen, m.sitting {
+        screen.Drill, Some(_) -> {
           let #(m, effects) = close_editor(m)
-          #(Model(..m, sitting: None, window: 0), effects)
+          #(Model(..m, sitting: None, screen: screen.Study), effects)
         }
-        _, _ -> go_to_window(m, 0)
+        _, _ -> go_to(m, screen.Study)
       }
     command.SwitchClient(target) ->
       case track_target(m, target) {
@@ -694,11 +644,10 @@ pub fn run_command(m: Model, cmd: Command) -> Step {
     command.ZoomPane -> on_drill(m, fn(s) { Sitting(..s, zoomed: !s.zoomed) })
     command.KillPane ->
       case m.sitting {
-        Some(s) if m.window == 6 && s.pane == CodePane && s.revealed -> #(
-          with_sitting(m, fn(s) { Sitting(..s, revealed: False) }),
-          [],
-        )
-        Some(s) if m.window == 6 -> #(
+        Some(s)
+          if m.screen == screen.Drill && s.pane == CodePane && s.revealed
+        -> #(with_sitting(m, fn(s) { Sitting(..s, revealed: False) }), [])
+        Some(s) if m.screen == screen.Drill -> #(
           say(m, "can't kill the " <> pane_name(s.pane) <> " pane"),
           [],
         )
@@ -708,7 +657,7 @@ pub fn run_command(m: Model, cmd: Command) -> Step {
 }
 
 fn on_drill(m: Model, change: fn(Sitting) -> Sitting) -> Step {
-  case m.window == 6 && option.is_some(m.sitting) {
+  case m.screen == screen.Drill && option.is_some(m.sitting) {
     True -> #(with_sitting(m, change), [])
     False -> #(say(m, "panes are on the drill window"), [])
   }
@@ -718,38 +667,54 @@ fn with_sitting(m: Model, change: fn(Sitting) -> Sitting) -> Model {
   Model(..m, sitting: option.map(m.sitting, change))
 }
 
-fn go_to_window(m: Model, n: Int) -> Step {
-  case n == m.window {
+fn go_to(m: Model, to: Screen) -> Step {
+  case to == m.screen {
     True -> #(m, [])
     False -> {
-      let m = Model(..m, window: n, last_window: Some(m.window), chooser: None)
-      case n {
-        3 -> load_stats(m)
+      let m = Model(..m, screen: to, last_screen: Some(m.screen), chooser: None)
+      case to {
+        screen.Stats -> load_stats(m)
         _ -> #(m, [])
       }
     }
   }
 }
 
-fn window_index(m: Model, target: command.Target) -> Result(Int, String) {
-  let names = window_names(m)
-  let count = list.length(names)
+/// A screen's window number, or 0 for one that isn't open.
+fn number_of(m: Model, of: Screen) -> Int {
+  list.find(screens(m), fn(open) { open.2 == of })
+  |> result.map(fn(open) { open.0 })
+  |> result.unwrap(0)
+}
+
+/// The screen a target names, or tmux's complaint.
+fn screen_target(m: Model, target: command.Target) -> Result(Screen, String) {
+  let open = screens(m)
+  let count = list.length(open)
+  let here = number_of(m, m.screen)
+  let at = fn(n: Int) {
+    list.find(open, fn(window) { window.0 == n })
+    |> result.map(fn(window) { window.2 })
+    |> result.replace_error("can't find window: " <> int.to_string(n))
+  }
   case target {
-    command.Index(n) if n >= 0 && n < count -> Ok(n)
-    command.Index(n) -> Error("can't find window: " <> int.to_string(n))
-    command.Next -> Ok({ m.window + 1 } % count)
-    command.Previous -> Ok({ m.window - 1 + count } % count)
+    command.Index(n) -> at(n)
+    command.Next -> at({ here + 1 } % count)
+    command.Previous -> at({ here - 1 + count } % count)
     command.Last ->
-      case m.last_window {
-        Some(n) if n < count -> Ok(n)
-        _ -> Error("no last window")
+      case m.last_screen {
+        Some(to) ->
+          case list.any(open, fn(window) { window.2 == to }) {
+            True -> Ok(to)
+            False -> Error("no last window")
+          }
+        None -> Error("no last window")
       }
     command.Named(name) ->
       case
-        list.index_map(names, fn(window, i) { #(window, i) })
-        |> list.filter(fn(pair) { string.starts_with(pair.0, name) })
+        list.filter(open, fn(window) { string.starts_with(window.1, name) })
       {
-        [#(_, i)] -> Ok(i)
+        [#(_, _, to)] -> Ok(to)
         _ -> Error("can't find window: " <> name)
       }
   }
@@ -789,66 +754,480 @@ fn track_target(m: Model, target: command.Target) -> Result(String, String) {
   }
 }
 
-// --- the overlays -----------------------------------------------------------------
+// --- keys -------------------------------------------------------------------------
+//
+// `keymap` says what each key does in each context. Here: which context the
+// model is in, and what each action does to it.
 
-fn chooser_key(m: Model, chooser: Chooser, raw: String) -> Step {
-  let count = case chooser.sessions {
-    True -> list.length(track.all())
-    False -> list.length(window_names(m))
+/// What has the keys: the command line, the prefix, an overlay, or the page.
+pub fn context(m: Model) -> Context {
+  case m.prompt, m.armed, m.login, m.chooser, m.help {
+    Some(_), _, _, _, _ -> keymap.Prompt
+    None, True, _, _, _ -> keymap.Prefixed
+    None, False, Some(Login(busy: True, ..)), _, _ -> keymap.LoginBusy
+    None, False, Some(_), _, _ -> keymap.LoginForm
+    None, False, None, Some(_), _ -> keymap.ChooserList
+    None, False, None, None, Some(_) -> keymap.HelpOverlay
+    None, False, None, None, None -> page_context(m)
   }
-  let move = fn(by) {
-    #(
-      Model(
-        ..m,
-        chooser: Some(
-          Chooser(..chooser, cursor: { chooser.cursor + by + count } % count),
-        ),
-      ),
-      [],
-    )
-  }
-  let pick = fn(n) {
-    let m = Model(..m, chooser: None)
-    case chooser.sessions {
-      True -> run_command(m, command.SwitchClient(command.Index(n)))
-      False -> run_command(m, command.SelectWindow(command.Index(n)))
-    }
-  }
-  case raw {
-    "j" | "down" -> move(1)
-    "k" | "up" -> move(-1)
-    "enter" -> pick(chooser.cursor)
-    "esc" | "q" -> #(Model(..m, chooser: None), [])
-    _ ->
-      case int.parse(raw) {
-        Ok(n) if n < count -> pick(n)
-        _ -> #(m, [])
+}
+
+/// The page's own context, whatever is drawn over it.
+pub fn page_context(m: Model) -> Context {
+  case m.screen {
+    screen.Study -> keymap.StudyList
+    screen.Browse ->
+      case m.browse.typing {
+        True -> keymap.BrowseFilter
+        False -> keymap.BrowseList
+      }
+    screen.Queue -> keymap.QueueList
+    screen.Stats -> keymap.StatsPage
+    screen.Tour -> keymap.TourPage
+    screen.Settings ->
+      keymap.SettingsPage(signed_in: case m.shared.mode {
+        web.Account(_) -> True
+        web.Guest -> False
+      })
+    screen.Drill ->
+      case m.sitting {
+        None -> keymap.DrillEmpty
+        Some(s) -> drill_context(s)
       }
   }
 }
 
-fn help_key(m: Model, scroll: Int, raw: String) -> Step {
-  case raw {
-    "j" | "down" -> #(Model(..m, help: Some(scroll + 1)), [])
-    "k" | "up" -> #(Model(..m, help: Some(int.max(0, scroll - 1))), [])
-    "ctrl+d" | "pagedown" -> #(Model(..m, help: Some(scroll + 10)), [])
-    "ctrl+u" | "pageup" -> #(
-      Model(..m, help: Some(int.max(0, scroll - 10))),
-      [],
-    )
-    _ -> #(Model(..m, help: None), [])
+fn drill_context(s: Sitting) -> Context {
+  case s {
+    Sitting(done: True, ..) -> keymap.DrillDone
+    // Counting down to a card coming back.
+    Sitting(waiting: True, ..) -> keymap.DrillWaiting
+    Sitting(editing: Some(_), pane: CodePane, revealed: False, ..) ->
+      keymap.DrillEditor
+    // The editor waits behind a solution while the solutions are looked
+    // through.
+    Sitting(editing: Some(_), pane: CodePane, ..) ->
+      keymap.DrillSolutionOverEditor(has_check: option.is_some(s.problem.check))
+    Sitting(editing: Some(_), ..) -> keymap.DrillEditorAside
+    Sitting(numbered: True, ..) -> keymap.DrillNumbered
+    _ -> open_drill(s)
   }
 }
 
-fn login_key(m: Model, login: Login, raw: String) -> Step {
-  case login.busy, raw {
-    True, _ -> #(m, [])
-    False, "esc" -> #(Model(..m, login: None), [])
-    False, "tab" | False, "up" | False, "down" -> #(
-      Model(..m, login: Some(Login(..login, on_password: !login.on_password))),
+/// A drill with nothing between it and its keys.
+fn open_drill(s: Sitting) -> Context {
+  case s.problem.quiz {
+    Some(_) -> keymap.DrillQuiz
+    None ->
+      keymap.DrillCode(
+        has_check: option.is_some(s.problem.check),
+        revealed: s.revealed,
+      )
+  }
+}
+
+/// The context whose keys are worth showing: the page's. With the editor
+/// left open behind another pane, that is the drill's, as any of its keys
+/// closes the editor and then does its job.
+pub fn hint_context(m: Model) -> Context {
+  case page_context(m), m.sitting {
+    keymap.DrillEditorAside, Some(s) -> open_drill(s)
+    ctx, _ -> ctx
+  }
+}
+
+/// A key for the page itself, with the prefix and Ctrl-C meaning nothing
+/// special: what the prefix passes on.
+fn page_key(m: Model, raw: String) -> Step {
+  let ctx = page_context(m)
+  case keymap.resolve_local(ctx, m.prefix_key, raw) {
+    Ok(action) -> perform(m, ctx, action)
+    Error(Nil) -> unbound(m, ctx, raw)
+  }
+}
+
+/// A key the context's layer doesn't have.
+fn unbound(m: Model, ctx: Context, raw: String) -> Step {
+  case keymap.fallback(ctx) {
+    keymap.Ignore -> #(m, [])
+    keymap.TypeText -> #(typed(m, ctx, raw), [])
+    keymap.Dismiss -> #(Model(..m, help: None), [])
+    // As in the web: a key the prefix table lacks is the page's.
+    keymap.ToPage -> page_key(m, raw)
+    // So a grade or a skip never loses what was typed.
+    keymap.CloseEditorFirst -> {
+      let #(m, effects) = close_editor(m)
+      let #(m, more) = page_key(m, raw)
+      #(m, list.append(effects, more))
+    }
+    keymap.Unnumber -> #(
+      with_sitting(m, fn(s) { Sitting(..s, numbered: False) }),
       [],
     )
-    False, "enter" ->
+  }
+}
+
+/// `raw` typed into the field that has the keys.
+fn typed(m: Model, ctx: Context, raw: String) -> Model {
+  case ctx, keys.printable(raw), m.sitting {
+    // Everything is the editor's: it knows its own keys.
+    keymap.DrillEditor, _, Some(Sitting(editing: Some(e), ..) as s) ->
+      Model(..m, sitting: Some(Sitting(..s, editing: Some(editor.key(e, raw)))))
+    keymap.Prompt, Ok(char), _ ->
+      Model(..m, prompt: option.map(m.prompt, fn(text) { text <> char }))
+    keymap.LoginForm, Ok(char), _ ->
+      Model(
+        ..m,
+        login: option.map(m.login, fn(login) {
+          case login.on_password {
+            True -> Login(..login, password: login.password <> char)
+            False -> Login(..login, email: login.email <> char)
+          }
+        }),
+      )
+    keymap.BrowseFilter, Ok(char), _ ->
+      Model(
+        ..m,
+        browse: Browse(..m.browse, cursor: 0, filter: m.browse.filter <> char),
+      )
+    _, _, _ -> m
+  }
+}
+
+/// What an action does. Every action has an arm, so a new one cannot
+/// compile unhandled.
+fn perform(m: Model, ctx: Context, action: Action) -> Step {
+  case action {
+    keymap.Arm -> #(Model(..m, armed: True), [])
+    keymap.Disarm -> #(m, [])
+    // Twice sends it on: in the editor, C-a C-a is the start of the line.
+    keymap.PassPrefix -> page_key(m, m.prefix_key)
+    keymap.Quit -> quitting(m)
+    keymap.Run(cmd) -> run_command(m, cmd)
+    keymap.OpenHelp -> #(Model(..m, help: Some(0)), [])
+    keymap.WindowHint(n) -> #(say(m, window_hint(m, n)), [])
+    keymap.Move(motion) -> #(move(m, ctx, motion), [])
+
+    keymap.PromptCancel -> #(Model(..m, prompt: None, history_at: -1), [])
+    keymap.PromptSubmit -> submit_prompt(m)
+    keymap.PromptComplete ->
+      case command.complete(option.unwrap(m.prompt, "")) {
+        Ok(name) -> #(Model(..m, prompt: Some(name <> " ")), [])
+        Error(Nil) -> #(m, [])
+      }
+    keymap.PromptOlder -> recall(m, m.history_at + 1)
+    keymap.PromptNewer -> recall(m, m.history_at - 1)
+    keymap.PromptErase -> #(
+      Model(..m, prompt: option.map(m.prompt, string.drop_end(_, 1))),
+      [],
+    )
+
+    keymap.LoginCancel -> #(Model(..m, login: None), [])
+    keymap.LoginSwitch -> #(
+      Model(
+        ..m,
+        login: option.map(m.login, fn(login) {
+          Login(..login, on_password: !login.on_password)
+        }),
+      ),
+      [],
+    )
+    keymap.LoginSubmit -> submit_login(m)
+    keymap.LoginErase -> #(
+      Model(
+        ..m,
+        login: option.map(m.login, fn(login) {
+          case login.on_password {
+            True -> Login(..login, password: string.drop_end(login.password, 1))
+            False -> Login(..login, email: string.drop_end(login.email, 1))
+          }
+        }),
+      ),
+      [],
+    )
+
+    keymap.ChooserPick ->
+      case m.chooser {
+        Some(chooser) -> choose(m, chooser, chooser.cursor)
+        None -> #(m, [])
+      }
+    keymap.ChooserNumber(n) ->
+      case m.chooser {
+        Some(chooser) ->
+          case n < chooser_count(m, chooser) {
+            True -> choose(m, chooser, n)
+            False -> #(m, [])
+          }
+        None -> #(m, [])
+      }
+    keymap.ChooserClose -> #(Model(..m, chooser: None), [])
+
+    keymap.StartSitting ->
+      case today(m) {
+        [] -> #(
+          say(
+            m,
+            "nothing due: "
+              <> window_keys(m, screen.Browse)
+              <> " to browse and add drills, or "
+              <> keymap.key_for(
+              keymap.StudyList,
+              m.prefix_key,
+              keymap.StarterSet,
+            )
+              <> " for a starter set",
+          ),
+          [],
+        )
+        refs -> #(start_sitting(m, refs, True), [])
+      }
+    keymap.StarterSet ->
+      enqueue(m, common.starter_refs(m.shared, m.shared.active_track))
+    keymap.StudyMore ->
+      case held_back(m) {
+        0 -> #(say(m, "nothing past today's limit: add drills in browse"), [])
+        _ -> #(start_sitting(m, today_plus(m, study_more), True), [])
+      }
+
+    keymap.FilterOpen -> #(
+      Model(..m, browse: Browse(..m.browse, typing: True)),
+      [],
+    )
+    keymap.FilterClose -> #(
+      Model(..m, browse: Browse(..m.browse, typing: False)),
+      [],
+    )
+    keymap.FilterErase -> #(
+      Model(
+        ..m,
+        browse: Browse(
+          ..m.browse,
+          cursor: 0,
+          filter: string.drop_end(m.browse.filter, 1),
+        ),
+      ),
+      [],
+    )
+    keymap.FilterClear -> #(Model(..m, browse: Browse(0, "", False)), [])
+    keymap.PractiseShown ->
+      case shown(m) {
+        Ok(ref) -> #(start_sitting(m, [ref], False), [])
+        Error(Nil) -> #(m, [])
+      }
+    keymap.Add ->
+      case shown(m) {
+        Ok(ref) ->
+          case web.is_queued(m.shared, ref) {
+            True -> #(say(m, ref.title <> " is already queued"), [])
+            False -> enqueue(m, [ref])
+          }
+        Error(Nil) -> #(m, [])
+      }
+    // Everything listed, so with a `/` filter, everything it matches.
+    keymap.AddAll ->
+      enqueue(
+        m,
+        list.filter(browse_refs(m), fn(ref) { !web.is_queued(m.shared, ref) }),
+      )
+
+    keymap.PractiseQueued ->
+      case queued_here(m) {
+        Ok(card) -> #(start_sitting(m, [card.problem], False), [])
+        Error(Nil) -> #(m, [])
+      }
+    keymap.Remove ->
+      case queued_here(m) {
+        Ok(card) -> dequeue(m, card.problem)
+        Error(Nil) -> #(m, [])
+      }
+
+    keymap.Reload -> load_stats(m)
+
+    keymap.SignIn ->
+      case m.shared.mode {
+        web.Guest -> #(Model(..m, login: Some(Login("", "", False, False))), [])
+        web.Account(_) -> #(m, [])
+      }
+    keymap.SignOut ->
+      case m.shared.mode {
+        web.Account(token) -> {
+          store.clear_token()
+          let m = open_guest(m, m.shared.active_track) |> say("signed out")
+          #(m, [
+            runtime.from_promise(fn() { store.logout(token) }, fn(_) {
+              LoggedOut
+            }),
+          ])
+        }
+        web.Guest -> #(m, [])
+      }
+    keymap.NewPerDay(by) -> set_limits(m, step_new(_, by))
+    keymap.NoNewLimit ->
+      set_limits(m, fn(s) { wire.Settings(..s, new_per_day: no_limit) })
+    keymap.ReviewsPerDay(by) ->
+      set_limits(m, fn(s) { reviews_per_day(s, s.reviews_per_day + by) })
+
+    keymap.FinishSitting -> #(
+      Model(..m, sitting: None, screen: screen.Study, last_screen: None),
+      [],
+    )
+    // The card stays due in the study window.
+    keymap.EndWaiting -> #(
+      with_sitting(m, fn(s) {
+        Sitting(..s, waiting: False, returning: [], done: True)
+      }),
+      [],
+    )
+    keymap.LeaveDrill -> go_to(m, screen.Study)
+
+    keymap.EditorClose -> close_editor(m)
+    // The draft is kept and the editor waits behind the solution.
+    keymap.EditorSolution ->
+      case m.sitting {
+        Some(Sitting(editing: Some(e), ..)) -> {
+          let #(m, effects) = edited(m, editor.text(e))
+          #(with_sitting(m, reveal(_, True)), effects)
+        }
+        _ -> #(m, [])
+      }
+    // Kept and run, with the editor still open.
+    keymap.EditorRun ->
+      case m.sitting {
+        Some(Sitting(editing: Some(e), ..)) -> {
+          let #(m, effects) = edited(m, editor.text(e))
+          let #(m, more) = in_sitting(m, start_run(m, _))
+          #(m, list.append(effects, more))
+        }
+        _ -> #(m, [])
+      }
+
+    keymap.EditExternal -> in_sitting(m, edit(m, _))
+    keymap.EditBuiltIn -> in_sitting(m, fn(s) { #(open_editor(m, s), []) })
+    keymap.RunCheck -> in_sitting(m, start_run(m, _))
+    keymap.ToggleSolution -> #(
+      with_sitting(m, fn(s) { reveal(s, !s.revealed) }),
+      [],
+    )
+    keymap.ShowAnswer -> #(
+      with_sitting(m, fn(s) {
+        Sitting(..s, revealed: True, peeked: True, pane: OutputPane)
+      }),
+      [],
+    )
+    keymap.StepSolution(by) -> #(with_sitting(m, step_solution(_, by)), [])
+    keymap.Skip -> #(advance(m, None), [])
+    keymap.Answer(n) -> #(
+      with_sitting(m, fn(s) { Sitting(..s, chosen: Some(n), pane: OutputPane) }),
+      [],
+    )
+    keymap.Grade(rating) -> in_sitting(m, grade(m, _, rating))
+    keymap.NextPane -> #(
+      with_sitting(m, fn(s) { select_pane(s, command.PaneNext) }),
+      [],
+    )
+    keymap.PickPane(n) -> #(
+      with_sitting(m, fn(s) { select_pane(s, command.PaneIndex(n)) }),
+      [],
+    )
+  }
+}
+
+fn in_sitting(m: Model, then: fn(Sitting) -> Step) -> Step {
+  case m.sitting {
+    Some(s) -> then(s)
+    None -> #(m, [])
+  }
+}
+
+/// A list's cursor, the chooser's, or the scroll of the help or a pane:
+/// whichever the context has.
+fn move(m: Model, ctx: Context, motion: Motion) -> Model {
+  case ctx {
+    keymap.StudyList ->
+      Model(
+        ..m,
+        study_cursor: moved(m.study_cursor, list.length(today(m)), motion),
+      )
+    keymap.BrowseList ->
+      Model(
+        ..m,
+        browse: Browse(
+          ..m.browse,
+          cursor: moved(m.browse.cursor, list.length(browse_refs(m)), motion),
+        ),
+      )
+    keymap.QueueList ->
+      Model(
+        ..m,
+        queue_cursor: moved(m.queue_cursor, list.length(queued(m)), motion),
+      )
+    keymap.ChooserList ->
+      Model(
+        ..m,
+        chooser: option.map(m.chooser, fn(chooser) {
+          let count = chooser_count(m, chooser)
+          Chooser(
+            ..chooser,
+            cursor: { chooser.cursor + rows_of(motion) + count } % count,
+          )
+        }),
+      )
+    keymap.HelpOverlay ->
+      Model(
+        ..m,
+        help: option.map(m.help, fn(at) { int.max(0, at + rows_of(motion)) }),
+      )
+    keymap.DrillCode(_, _)
+    | keymap.DrillQuiz
+    | keymap.DrillSolutionOverEditor(_) -> scroll(m, rows_of(motion))
+    _ -> m
+  }
+}
+
+fn moved(cursor: Int, count: Int, motion: Motion) -> Int {
+  let last = int.max(0, count - 1)
+  case motion {
+    keymap.Down -> int.min(last, cursor + 1)
+    keymap.Up -> int.max(0, cursor - 1)
+    keymap.Top -> 0
+    keymap.Bottom -> last
+    keymap.PageDown -> int.min(last, cursor + 10)
+    keymap.PageUp -> int.max(0, cursor - 10)
+  }
+}
+
+/// How far a motion scrolls.
+fn rows_of(motion: Motion) -> Int {
+  case motion {
+    keymap.Down -> 1
+    keymap.Up -> -1
+    keymap.PageDown -> 10
+    keymap.PageUp -> -10
+    keymap.Top | keymap.Bottom -> 0
+  }
+}
+
+fn submit_prompt(m: Model) -> Step {
+  let line = string.trim(option.unwrap(m.prompt, ""))
+  let m =
+    Model(..m, prompt: None, history_at: -1, history: case line {
+      "" -> m.history
+      _ -> [line, ..list.filter(m.history, fn(h) { h != line })]
+    })
+  case line {
+    "" -> #(m, [])
+    _ ->
+      case command.parse(line) {
+        Ok(cmd) -> run_command(m, cmd)
+        Error(reason) -> #(say(m, reason), [])
+      }
+  }
+}
+
+fn submit_login(m: Model) -> Step {
+  case m.login {
+    None -> #(m, [])
+    Some(login) ->
       case login.on_password, login.email, login.password {
         False, _, _ -> #(
           Model(..m, login: Some(Login(..login, on_password: True))),
@@ -865,212 +1244,55 @@ fn login_key(m: Model, login: Login, raw: String) -> Step {
           ],
         )
       }
-    False, "backspace" -> #(
-      Model(
-        ..m,
-        login: Some(case login.on_password {
-          True -> Login(..login, password: string.drop_end(login.password, 1))
-          False -> Login(..login, email: string.drop_end(login.email, 1))
-        }),
-      ),
-      [],
-    )
-    False, _ ->
-      case keys.printable(raw) {
-        Ok(char) -> #(
-          Model(
-            ..m,
-            login: Some(case login.on_password {
-              True -> Login(..login, password: login.password <> char)
-              False -> Login(..login, email: login.email <> char)
-            }),
-          ),
-          [],
-        )
-        Error(Nil) -> #(m, [])
-      }
   }
 }
 
-// --- the windows' own keys --------------------------------------------------------
-
-fn page_key(m: Model, raw: String) -> Step {
-  case raw, m.window {
-    // Where keys are text, `?` is a `?`.
-    "?", 6 -> drill_key(m, raw)
-    "?", 1 if m.browse.typing -> browse_key(m, raw)
-    "?", _ -> #(Model(..m, help: Some(0)), [])
-    // A window number without the prefix: say how it's done, as the status
-    // line lists the windows by number.
-    _, window if window != 6 && !m.browse.typing ->
-      case int.parse(raw) {
-        Ok(n) if n >= 0 && n <= 9 -> #(say(m, window_hint(m, n)), [])
-        _ -> window_key(m, raw)
-      }
-    _, _ -> window_key(m, raw)
+fn chooser_count(m: Model, chooser: Chooser) -> Int {
+  case chooser.sessions {
+    True -> list.length(track.all())
+    False -> list.length(screens(m))
   }
 }
 
+fn choose(m: Model, chooser: Chooser, n: Int) -> Step {
+  let m = Model(..m, chooser: None)
+  case chooser.sessions {
+    True -> run_command(m, command.SwitchClient(command.Index(n)))
+    False -> run_command(m, command.SelectWindow(command.Index(n)))
+  }
+}
+
+/// The drill under the browse window's cursor.
+fn shown(m: Model) -> Result(ProblemRef, Nil) {
+  list.drop(browse_refs(m), m.browse.cursor) |> list.first
+}
+
+/// The card under the queue window's cursor.
+fn queued_here(m: Model) -> Result(wire.CardState, Nil) {
+  list.drop(queued(m), m.queue_cursor) |> list.first
+}
+
+/// A window number without the prefix: say how it's done, as the status
+/// line lists the windows by number.
 fn window_hint(m: Model, n: Int) -> String {
-  let prefix = keys.tmux_name(m.prefix_key)
-  case list.drop(window_names(m), n) {
-    [name, ..] if n == m.window -> "this is " <> name
-    [name, ..] -> prefix <> " " <> int.to_string(n) <> " opens " <> name
-    [] -> "no window " <> int.to_string(n) <> ": " <> prefix <> " w lists them"
+  case list.find(screens(m), fn(open) { open.0 == n }) {
+    Ok(#(_, name, to)) if to == m.screen -> "this is " <> name
+    Ok(#(_, name, to)) -> window_keys(m, to) <> " opens " <> name
+    Error(Nil) ->
+      "no window "
+      <> int.to_string(n)
+      <> ": "
+      <> keys.tmux_name(m.prefix_key)
+      <> " w lists them"
   }
 }
 
-fn window_key(m: Model, raw: String) -> Step {
-  case m.window {
-    0 -> study_key(m, raw)
-    1 -> browse_key(m, raw)
-    2 -> queue_key(m, raw)
-    3 ->
-      case raw {
-        "g" -> load_stats(m)
-        _ -> #(m, [])
-      }
-    5 -> settings_key(m, raw)
-    6 -> drill_key(m, raw)
-    _ -> #(m, [])
-  }
-}
-
-fn cursor_move(cursor: Int, count: Int, raw: String) -> Result(Int, Nil) {
-  let last = int.max(0, count - 1)
-  case raw {
-    "j" | "down" -> Ok(int.min(last, cursor + 1))
-    "k" | "up" -> Ok(int.max(0, cursor - 1))
-    "g" | "home" -> Ok(0)
-    "G" | "end" -> Ok(last)
-    "ctrl+d" | "pagedown" -> Ok(int.min(last, cursor + 10))
-    "ctrl+u" | "pageup" -> Ok(int.max(0, cursor - 10))
-    _ -> Error(Nil)
-  }
-}
-
-fn study_key(m: Model, raw: String) -> Step {
-  let refs = today(m)
-  case cursor_move(m.study_cursor, list.length(refs), raw), raw {
-    Ok(cursor), _ -> #(Model(..m, study_cursor: cursor), [])
-    _, "enter" ->
-      case refs {
-        [] -> #(
-          say(
-            m,
-            "nothing due: "
-              <> keys.tmux_name(m.prefix_key)
-              <> " 1 to browse and add drills, or s for a starter set",
-          ),
-          [],
-        )
-        _ -> #(start_sitting(m, refs, True), [])
-      }
-    _, "s" -> enqueue(m, common.starter_refs(m.shared, m.shared.active_track))
-    _, "m" ->
-      case held_back(m) {
-        0 -> #(say(m, "nothing past today's limit: add drills in browse"), [])
-        _ -> #(start_sitting(m, today_plus(m, study_more), True), [])
-      }
-    _, "q" -> quitting(m)
-    _, _ -> #(m, [])
-  }
-}
-
-fn browse_key(m: Model, raw: String) -> Step {
-  let browse = m.browse
-  case browse.typing {
-    True ->
-      case raw {
-        "enter" | "esc" -> #(
-          Model(..m, browse: Browse(..browse, typing: False)),
-          [],
-        )
-        "backspace" -> #(
-          Model(
-            ..m,
-            browse: Browse(
-              ..browse,
-              cursor: 0,
-              filter: string.drop_end(browse.filter, 1),
-            ),
-          ),
-          [],
-        )
-        _ ->
-          case keys.printable(raw) {
-            Ok(char) -> #(
-              Model(
-                ..m,
-                browse: Browse(
-                  ..browse,
-                  cursor: 0,
-                  filter: browse.filter <> char,
-                ),
-              ),
-              [],
-            )
-            Error(Nil) -> #(m, [])
-          }
-      }
-    False -> {
-      let refs = browse_refs(m)
-      let here = list.drop(refs, browse.cursor) |> list.first
-      case cursor_move(browse.cursor, list.length(refs), raw), raw, here {
-        Ok(cursor), _, _ -> #(Model(..m, browse: Browse(..browse, cursor:)), [])
-        _, "/", _ -> #(Model(..m, browse: Browse(..browse, typing: True)), [])
-        _, "esc", _ -> #(Model(..m, browse: Browse(0, "", False)), [])
-        _, "enter", Ok(ref) -> #(start_sitting(m, [ref], False), [])
-        _, "a", Ok(ref) ->
-          case web.is_queued(m.shared, ref) {
-            True -> #(say(m, ref.title <> " is already queued"), [])
-            False -> enqueue(m, [ref])
-          }
-        // Everything listed, so with a `/` filter, everything it matches.
-        _, "A", _ ->
-          enqueue(
-            m,
-            list.filter(refs, fn(ref) { !web.is_queued(m.shared, ref) }),
-          )
-        _, _, _ -> #(m, [])
-      }
-    }
-  }
-}
-
-fn queue_key(m: Model, raw: String) -> Step {
-  let cards = queued(m)
-  let here = list.drop(cards, m.queue_cursor) |> list.first
-  case cursor_move(m.queue_cursor, list.length(cards), raw), raw, here {
-    Ok(cursor), _, _ -> #(Model(..m, queue_cursor: cursor), [])
-    _, "enter", Ok(card) -> #(start_sitting(m, [card.problem], False), [])
-    _, "x", Ok(card) -> dequeue(m, card.problem)
-    _, _, _ -> #(m, [])
-  }
-}
-
-fn settings_key(m: Model, raw: String) -> Step {
-  case raw, m.shared.mode {
-    "l", web.Guest -> #(
-      Model(..m, login: Some(Login("", "", False, False))),
-      [],
-    )
-    "o", web.Account(token) -> {
-      store.clear_token()
-      let m = open_guest(m, m.shared.active_track) |> say("signed out")
-      #(m, [
-        runtime.from_promise(fn() { store.logout(token) }, fn(_) { LoggedOut }),
-      ])
-    }
-    "n", _ -> set_limits(m, step_new(_, 5))
-    "N", _ -> set_limits(m, step_new(_, -5))
-    // Not `0`: a digit on its own names a window.
-    "u", _ -> set_limits(m, fn(s) { wire.Settings(..s, new_per_day: no_limit) })
-    "r", _ ->
-      set_limits(m, fn(s) { reviews_per_day(s, s.reviews_per_day + 50) })
-    "R", _ ->
-      set_limits(m, fn(s) { reviews_per_day(s, s.reviews_per_day - 50) })
-    _, _ -> #(m, [])
+/// The keys that reach a screen, as the status line reads: `C-a 1`.
+pub fn window_keys(m: Model, to: Screen) -> String {
+  keys.tmux_name(m.prefix_key)
+  <> case list.find(screens(m), fn(open) { open.2 == to }) {
+    Ok(#(n, _, _)) -> " " <> int.to_string(n)
+    Error(Nil) -> ""
   }
 }
 
@@ -1232,8 +1454,8 @@ fn start_sitting(m: Model, refs: List(ProblemRef), studying: Bool) -> Model {
               returning: [],
               waiting: False,
             )),
-            last_window: Some(m.window),
-            window: 6,
+            last_screen: Some(m.screen),
+            screen: screen.Drill,
           )
         Error(Nil) -> say(m, "can't find " <> first.title)
       }
@@ -1374,10 +1596,9 @@ pub fn tick(m: Model, now_ms: Int) -> Model {
         Some(#(_, 0)) -> {
           let m = advance_at(m, None, now_ms)
           // The card opened is on the drill window, wherever the user was.
-          case m.window == 6 {
-            True -> m
-            False ->
-              say(m, "a card is back: " <> keys.tmux_name(m.prefix_key) <> " 6")
+          case m.screen {
+            screen.Drill -> m
+            _ -> say(m, "a card is back: " <> window_keys(m, screen.Drill))
           }
         }
         _ -> m
@@ -1390,127 +1611,10 @@ pub fn tick(m: Model, now_ms: Int) -> Model {
 /// clock: a waiting sitting's countdown each second, the study and queue
 /// windows' due counts each minute.
 pub fn refresh_ms(m: Model) -> Option(Int) {
-  case m.sitting, m.window {
+  case m.sitting, m.screen {
     Some(Sitting(waiting: True, ..)), _ -> Some(1000)
-    _, 0 | _, 2 -> Some(60_000)
+    _, screen.Study | _, screen.Queue -> Some(60_000)
     _, _ -> None
-  }
-}
-
-fn drill_key(m: Model, raw: String) -> Step {
-  case raw == "?" && !editor_has_keys(m) {
-    True -> #(Model(..m, help: Some(0)), [])
-    False -> drill_key_of(m, raw)
-  }
-}
-
-fn drill_key_of(m: Model, raw: String) -> Step {
-  case m.sitting {
-    None -> #(m, [])
-    Some(s) if s.done ->
-      case raw {
-        "enter" | "esc" | "q" -> #(
-          Model(..m, sitting: None, window: 0, last_window: None),
-          [],
-        )
-        _ -> #(m, [])
-      }
-    // Counting down to a card coming back: `n` stops waiting and ends the
-    // sitting; the card stays due in the study window.
-    Some(s) if s.waiting ->
-      case raw {
-        "n" -> #(
-          with_sitting(m, fn(s) {
-            Sitting(..s, waiting: False, returning: [], done: True)
-          }),
-          [],
-        )
-        "esc" -> go_to_window(m, 0)
-        _ -> #(m, [])
-      }
-    Some(Sitting(editing: Some(e), pane: CodePane, revealed: False, ..) as s) ->
-      editor_key(m, s, e, raw)
-    // The editor waits behind a solution while the solutions are looked
-    // through; `s` brings it back as it was.
-    Some(Sitting(editing: Some(_), pane: CodePane, revealed: True, ..) as s)
-      if raw == "s"
-      || raw == "["
-      || raw == "]"
-      || raw == "j"
-      || raw == "k"
-      || raw == "up"
-      || raw == "down"
-      || raw == "pageup"
-      || raw == "pagedown"
-    -> sitting_key(m, s, raw)
-    // A key for another pane closes the editor first, so a grade or a skip
-    // never loses what was typed.
-    Some(Sitting(editing: Some(_), ..)) -> {
-      let #(m, effects) = close_editor(m)
-      let #(m, more) = drill_key(m, raw)
-      #(m, list.append(effects, more))
-    }
-    Some(s) if s.numbered ->
-      case int.parse(raw) {
-        Ok(n) -> #(
-          with_sitting(m, fn(s) { select_pane(s, command.PaneIndex(n)) }),
-          [],
-        )
-        Error(Nil) -> #(
-          with_sitting(m, fn(s) { Sitting(..s, numbered: False) }),
-          [],
-        )
-      }
-    Some(s) -> sitting_key(m, s, raw)
-  }
-}
-
-/// The built-in editor is up and typing goes into it.
-pub fn editor_has_keys(m: Model) -> Bool {
-  case m.window, m.sitting {
-    6, Some(Sitting(editing: Some(_), pane: CodePane, revealed: False, ..)) ->
-      True
-    _, _ -> False
-  }
-}
-
-/// A drill's own keys, with no editor taking them.
-fn sitting_key(m: Model, s: Sitting, raw: String) -> Step {
-  let quiz = s.problem.quiz
-  case raw, quiz {
-    "j", _ | "down", _ -> #(scroll(m, 1), [])
-    "k", _ | "up", _ -> #(scroll(m, -1), [])
-    "ctrl+d", _ | "pagedown", _ -> #(scroll(m, 10), [])
-    "ctrl+u", _ | "pageup", _ -> #(scroll(m, -10), [])
-    "tab", _ -> #(
-      with_sitting(m, fn(s) { select_pane(s, command.PaneNext) }),
-      [],
-    )
-    "esc", _ -> go_to_window(m, 0)
-    "e", None -> edit(m, s)
-    "E", None -> #(open_editor(m, s), [])
-    "r", None -> start_run(m, s)
-    "s", Some(_) -> #(
-      with_sitting(m, fn(s) {
-        Sitting(..s, revealed: True, peeked: True, pane: OutputPane)
-      }),
-      [],
-    )
-    "s", None -> #(with_sitting(m, fn(s) { reveal(s, !s.revealed) }), [])
-    "]", None -> #(with_sitting(m, step_solution(_, 1)), [])
-    "[", None -> #(with_sitting(m, step_solution(_, -1)), [])
-    "n", _ -> #(advance(m, None), [])
-    "a", Some(_) | "b", Some(_) | "c", Some(_) | "d", Some(_) -> #(
-      with_sitting(m, fn(s) {
-        Sitting(..s, chosen: Some(letter_index(raw)), pane: OutputPane)
-      }),
-      [],
-    )
-    "1", _ -> grade(m, s, fsrs.Again)
-    "2", _ -> grade(m, s, fsrs.Hard)
-    "3", _ -> grade(m, s, fsrs.Good)
-    "4", _ -> grade(m, s, fsrs.Easy)
-    _, _ -> #(m, [])
   }
 }
 
@@ -1532,15 +1636,6 @@ fn step_solution(s: Sitting, by: Int) -> Sitting {
   }
   let #(prompt, _, output) = s.scroll
   Sitting(..reveal(s, True), solution:, scroll: #(prompt, 0, output))
-}
-
-fn letter_index(raw: String) -> Int {
-  case raw {
-    "a" -> 0
-    "b" -> 1
-    "c" -> 2
-    _ -> 3
-  }
 }
 
 fn scroll(m: Model, by: Int) -> Model {
@@ -1675,31 +1770,6 @@ fn open_editor(m: Model, s: Sitting) -> Model {
   })
 }
 
-/// Esc closes the editor and keeps the draft; Ctrl-R keeps it and runs it,
-/// with the editor still open. Everything else is the editor's.
-fn editor_key(m: Model, s: Sitting, e: Editor, raw: String) -> Step {
-  case raw {
-    "esc" -> close_editor(m)
-    // The draft is kept and the editor waits behind the solution.
-    "ctrl+s" -> {
-      let #(m, effects) = edited(m, editor.text(e))
-      #(with_sitting(m, reveal(_, True)), effects)
-    }
-    "ctrl+r" -> {
-      let #(m, effects) = edited(m, editor.text(e))
-      let #(m, more) = case m.sitting {
-        Some(s) -> start_run(m, s)
-        None -> #(m, [])
-      }
-      #(m, list.append(effects, more))
-    }
-    _ -> #(
-      Model(..m, sitting: Some(Sitting(..s, editing: Some(editor.key(e, raw))))),
-      [],
-    )
-  }
-}
-
 /// Closes the built-in editor, if open, and saves what it holds as the draft.
 fn close_editor(m: Model) -> Step {
   case m.sitting {
@@ -1747,7 +1817,19 @@ fn start_run(m: Model, s: Sitting) -> Step {
   case s.problem.check, s.run {
     // One at a time: Gleam runs share one project directory.
     _, web.Running(_, _) -> #(say(m, "still running"), [])
-    None, _ -> #(say(m, "nothing to run: s shows the solution"), [])
+    None, _ -> #(
+      say(
+        m,
+        "nothing to run: "
+          <> keymap.key_for(
+          keymap.DrillCode(False, False),
+          m.prefix_key,
+          keymap.ToggleSolution,
+        )
+          <> " shows the solution",
+      ),
+      [],
+    )
     Some(check), _ -> {
       let id = s.run_id + 1
       let stdout = case s.run {

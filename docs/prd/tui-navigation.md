@@ -65,9 +65,10 @@ Each is one sitting and ends in something visible.
 
 1. **Keymap, `Screen` type, generated footer and help.** Behaviour stays the
    same, prefix included, so the existing tests keep checking the rewrite.
-   The footer and `?` help always match the keys that work, and no pane
-   carries key hints. One fix rides along: `ctrl+c` quits from the command
-   line and after the prefix.
+   The hints and the `?` help always match the keys that work, and no pane
+   carries key hints in its text: a screen's keys sit on its panel's bottom
+   border, the grades and `? help` in the status line. One fix rides along:
+   `ctrl+c` quits from the command line and after the prefix.
 2. **Direct keys.** Digits change screen. The prefix, `armed`, the
    `GLEAMDRILL_PREFIX` variable and the "press the prefix first" hint go.
    `:` and `?` are direct. Esc leaves a drill. Overlays close when the

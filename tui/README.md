@@ -90,8 +90,10 @@ web.
 src/gleamdrill_tui.gleam  main: the game loop over app and view
 src/gleamdrill_tui/
   runtime.gleam  a LÖVE-shaped loop on etui's terminal: load, keypressed, received, update, draw, plus effects
-  app.gleam      the model, every key, tmux's commands, a sitting and grading
-  view.gleam     drawing: windows, panes, overlays, the status line
+  app.gleam      the model, what each action does, tmux's commands, a sitting and grading
+  screen.gleam   the screens, by name
+  keymap.gleam   every key, by context, with its hint and its help
+  view.gleam     drawing: screens, panes, overlays, the status line
   store.gleam    the guest file and the server's API
   run.gleam      the local runners (python3, Node, gleam) and /api/run
   editor.gleam   the built-in editor: lines, a cursor, auto-indent, paste
@@ -102,5 +104,5 @@ dev/runners_check.gleam  every reference solution and every starter through the 
 
 ## Tests
 
-- `make tui-test` runs the unit tests: keys, the prefix and command line on a model, the built-in editor, run reports, and the guest file round trip.
+- `make tui-test` runs the unit tests: keys, the prefix and command line on a model, the keymap as a table, the built-in editor, run reports, and the guest file round trip.
 - `make tui-runners` runs every reference solution through the local runners, then every starter stub, which must fail. It takes a few minutes.

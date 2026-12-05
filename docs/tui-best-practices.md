@@ -31,8 +31,9 @@ The plan that applies these is `docs/prd/tui-navigation.md`.
 - **One table of bindings, each carrying its keys and its help text.** The
   help can then never disagree with what the keys do.
   [bubbles/key](https://pkg.go.dev/github.com/charmbracelet/bubbles/key)
-  - Here: `tui/src/gleamdrill_tui/keymap.gleam`, built on the web app's
-    `gleamdrill/ui/binding`. Nothing else in `tui/` may name a key.
+  - Here: `tui/src/gleamdrill_tui/keymap.gleam`, one `Row` per line of
+    help. The web app does the same with `gleamdrill/ui/binding`. Nothing
+    else in `tui/` may name a key.
 - **Bindings switch on and off by context, and an inactive one is not
   shown.** "Disabled keybindings won't be activated and won't show up in
   help." (same page)
@@ -40,6 +41,9 @@ The plan that applies these is `docs/prd/tui-navigation.md`.
 - **A one-line help in the footer, the full list on `?`.** The short line
   drops whole entries when the terminal is narrow.
   [bubbles/help](https://pkg.go.dev/github.com/charmbracelet/bubbles/help)
+  - Here: a row's `place` says where its hint goes. A screen's own keys
+    sit on its panel's bottom border, the grades and `? help` in the status
+    line, and everything with help text is in the `?` overlay.
 - **One layer per context, so a key never has two meanings in one place.**
   yazi keeps separate tables for its manager, input, confirm and help modes.
   [yazi keymap](https://yazi-rs.github.io/docs/configuration/keymap/)

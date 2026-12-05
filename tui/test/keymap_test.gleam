@@ -1,0 +1,252 @@
+//// The keymap as a table: no key means two things in one context, every
+//// row's keys do what the row says, text fields type their keys, and each
+//// state of the model lands in the context it should.
+
+import fsrs
+import gleam/list
+import gleam/option.{None, Some}
+import gleam/string
+import gleamdrill/domain/guest
+import gleamdrill/model as web
+import gleamdrill/ui/tmux/command
+import gleamdrill/ui/tmux/windows
+import gleamdrill_tui/app
+import gleamdrill_tui/keymap
+import gleamdrill_tui/screen
+import gleamdrill_tui/store
+import wire
+
+const prefix = "ctrl+a"
+
+// --- the table ----------------------------------------------------------------------
+
+pub fn no_key_is_bound_twice_in_a_context_test() -> Nil {
+  use ctx <- list.each(keymap.all())
+  let bound =
+    keymap.rows(ctx, prefix)
+    |> list.flat_map(fn(row) { row.keys })
+    |> list.map(fn(pair) { pair.0 })
+  assert list.unique(bound) == bound
+}
+
+pub fn every_key_of_a_row_does_what_the_row_says_test() -> Nil {
+  use ctx <- list.each(keymap.all())
+  use row <- list.each(keymap.rows(ctx, prefix))
+  use pair <- list.each(row.keys)
+  assert keymap.resolve(ctx, prefix, pair.0) == Ok(pair.1)
+}
+
+pub fn every_hint_is_also_in_the_help_or_names_no_key_test() -> Nil {
+  use ctx <- list.each(keymap.all())
+  use place <- list.each([keymap.Footer, keymap.Border])
+  use row <- list.each(keymap.hints(ctx, prefix, place))
+  // `? help` is the one hint the overlay leaves out: it is the overlay.
+  assert row.help != "" || row.keys == [] || row.label == "?"
+}
+
+pub fn the_help_lists_this_context_first_test() -> Nil {
+  let assert [here, ..rest] = keymap.help(keymap.StudyList, prefix)
+  assert here.title == "here · study"
+  assert list.any(here.rows, fn(row) { row.label == "↵" })
+  // Then what the prefix does, in four groups.
+  assert list.map(rest, fn(group) { group.title })
+    == [
+      "windows · C-a then",
+      "tracks · C-a then",
+      "panes · C-a then",
+      "more · C-a then",
+    ]
+  // Nothing is listed without words to go with it.
+  use group <- list.each([here, ..rest])
+  use row <- list.each(group.rows)
+  assert row.label != "" && row.help != ""
+}
+
+pub fn a_sentence_can_name_a_key_test() -> Nil {
+  assert keymap.key_for(keymap.StudyList, prefix, keymap.StartSitting) == "↵"
+  assert keymap.key_for(keymap.BrowseList, prefix, keymap.AddAll) == "A"
+  assert keymap.key_for(
+      keymap.Prefixed,
+      prefix,
+      keymap.Run(command.ChooseSession),
+    )
+    == "s"
+  // A key that does nothing here has no name.
+  assert keymap.key_for(keymap.StatsPage, prefix, keymap.StartSitting) == ""
+}
+
+// --- digits -------------------------------------------------------------------------
+
+pub fn a_digit_grades_in_a_drill_and_nowhere_else_test() -> Nil {
+  let grades = [
+    #("1", fsrs.Again),
+    #("2", fsrs.Hard),
+    #("3", fsrs.Good),
+    #("4", fsrs.Easy),
+  ]
+  use #(key, rating) <- list.each(grades)
+  assert keymap.resolve(keymap.DrillCode(True, False), prefix, key)
+    == Ok(keymap.Grade(rating))
+  assert keymap.resolve(keymap.DrillQuiz, prefix, key)
+    == Ok(keymap.Grade(rating))
+  let assert Ok(n) =
+    list.key_find([#("1", 1), #("2", 2), #("3", 3), #("4", 4)], key)
+  use ctx <- list.each([
+    keymap.StudyList,
+    keymap.BrowseList,
+    keymap.QueueList,
+    keymap.StatsPage,
+    keymap.TourPage,
+    keymap.SettingsPage(False),
+  ])
+  assert keymap.resolve(ctx, prefix, key) == Ok(keymap.WindowHint(n))
+}
+
+pub fn the_prefix_table_is_the_web_s_test() -> Nil {
+  assert keymap.resolve(keymap.Prefixed, prefix, "2")
+    == Ok(keymap.Run(command.SelectWindow(command.Index(2))))
+  assert keymap.resolve(keymap.Prefixed, prefix, "left")
+    == Ok(keymap.Run(command.SelectPane(command.Toward(command.Left))))
+  assert keymap.resolve(keymap.Prefixed, prefix, "ctrl+b")
+    == Ok(keymap.Run(command.SendPrefix))
+  // The prefix itself passes on, whichever key it is.
+  assert keymap.resolve(keymap.Prefixed, prefix, prefix)
+    == Ok(keymap.PassPrefix)
+  assert keymap.resolve(keymap.Prefixed, "ctrl+b", "ctrl+b")
+    == Ok(keymap.PassPrefix)
+}
+
+// --- text fields --------------------------------------------------------------------
+
+pub fn a_text_field_types_the_keys_screens_use_test() -> Nil {
+  use ctx <- list.each([
+    keymap.Prompt,
+    keymap.LoginForm,
+    keymap.BrowseFilter,
+    keymap.DrillEditor,
+  ])
+  assert keymap.fallback(ctx) == keymap.TypeText
+  use key <- list.each(["?", "q", "1", "a", "j", "s", "n"])
+  assert keymap.resolve(ctx, prefix, key) == Error(Nil)
+}
+
+// --- the model's contexts -----------------------------------------------------------
+
+fn fresh() -> app.Model {
+  app.new(store.Guest(guest.empty(), wire.default_account(), []), False, prefix)
+}
+
+fn press(m: app.Model, keys: List(String)) -> app.Model {
+  list.fold(keys, m, fn(m, key) { app.keypressed(m, key).0 })
+}
+
+/// A guest on the Python track, in a sitting of the starter set.
+fn sitting() -> app.Model {
+  app.open_guest(fresh(), "NeetCode 150") |> press(["s", "enter"])
+}
+
+/// A study sitting of one queued drill.
+fn studying_one() -> app.Model {
+  app.open_guest(fresh(), "NeetCode 150")
+  |> press(["ctrl+a", "1", "a", "ctrl+a", "0", "enter"])
+}
+
+pub fn each_screen_has_its_context_test() -> Nil {
+  let m = fresh()
+  assert app.context(m) == keymap.StudyList
+  assert app.context(press(m, ["ctrl+a", "1"])) == keymap.BrowseList
+  assert app.context(press(m, ["ctrl+a", "1", "/"])) == keymap.BrowseFilter
+  assert app.context(press(m, ["ctrl+a", "2"])) == keymap.QueueList
+  assert app.context(press(m, ["ctrl+a", "4"])) == keymap.TourPage
+  assert app.context(press(m, ["ctrl+a", "5"])) == keymap.SettingsPage(False)
+}
+
+pub fn an_overlay_takes_the_keys_from_the_page_test() -> Nil {
+  let m = fresh()
+  assert app.context(press(m, ["ctrl+a"])) == keymap.Prefixed
+  assert app.context(press(m, ["ctrl+a", ":"])) == keymap.Prompt
+  assert app.context(press(m, ["?"])) == keymap.HelpOverlay
+  assert app.context(press(m, ["ctrl+a", "w"])) == keymap.ChooserList
+  let login = press(m, ["ctrl+a", "5", "l"])
+  assert app.context(login) == keymap.LoginForm
+  // The page underneath is still what it was.
+  assert app.page_context(login) == keymap.SettingsPage(False)
+}
+
+pub fn each_state_of_a_drill_has_its_context_test() -> Nil {
+  let m = sitting()
+  assert app.context(m) == keymap.DrillCode(has_check: True, revealed: False)
+  assert app.context(press(m, ["s"]))
+    == keymap.DrillCode(has_check: True, revealed: True)
+  assert app.context(press(m, ["E"])) == keymap.DrillEditor
+  assert app.context(press(m, ["E", "ctrl+s"]))
+    == keymap.DrillSolutionOverEditor(has_check: True)
+  assert app.context(press(m, ["ctrl+a", "q"])) == keymap.DrillNumbered
+  assert app.context(press(studying_one(), ["4"])) == keymap.DrillDone
+  assert app.context(press(studying_one(), ["1"])) == keymap.DrillWaiting
+}
+
+pub fn an_editor_left_open_hints_at_the_drill_s_keys_test() -> Nil {
+  let m = press(sitting(), ["E", "ctrl+a", "o"])
+  assert app.context(m) == keymap.DrillEditorAside
+  assert app.hint_context(m)
+    == keymap.DrillCode(has_check: True, revealed: False)
+}
+
+// --- keys through the model ---------------------------------------------------------
+
+pub fn the_filter_types_what_the_list_would_act_on_test() -> Nil {
+  let m = press(fresh(), ["ctrl+a", "1", "/", "q", "1", "?", "a"])
+  assert m.browse.filter == "q1?a"
+  assert m.browse.typing
+  assert !m.quit
+  assert m.help == None
+  assert m.screen == screen.Browse
+}
+
+pub fn ctrl_c_quits_from_anywhere_test() -> Nil {
+  let m = fresh()
+  assert press(m, ["ctrl+c"]).quit
+  assert press(m, ["ctrl+a", ":", "ctrl+c"]).quit
+  assert press(m, ["ctrl+a", "ctrl+c"]).quit
+  assert press(m, ["?", "ctrl+c"]).quit
+  assert press(sitting(), ["E", "ctrl+c"]).quit
+}
+
+pub fn the_numbered_panes_take_one_digit_test() -> Nil {
+  let m = press(sitting(), ["ctrl+a", "q", "0"])
+  let assert Some(s) = m.sitting
+  assert s.pane == app.PromptPane
+  assert !s.numbered
+  // Any other key takes the numbers off and does nothing else.
+  let m = press(sitting(), ["ctrl+a", "q", "n"])
+  let assert Some(after) = m.sitting
+  let assert Some(before) = sitting().sitting
+  assert !after.numbered
+  assert after.index == before.index
+}
+
+pub fn a_key_the_prefix_lacks_is_the_page_s_test() -> Nil {
+  let m = app.open_guest(fresh(), "NeetCode 150") |> press(["s"])
+  assert press(m, ["ctrl+a", "j"]).study_cursor == 1
+  assert !press(m, ["ctrl+a", "j"]).armed
+}
+
+// --- screens ------------------------------------------------------------------------
+
+pub fn every_window_of_the_web_s_is_a_screen_test() -> Nil {
+  let open = windows.all(web.Model(..web.default(), route: web.DrillRoute))
+  assert list.length(open) == 7
+  use window <- list.each(open)
+  let assert Ok(_) = screen.of_route(window.route)
+}
+
+pub fn the_status_line_s_windows_are_the_web_s_test() -> Nil {
+  let names = fn(m) { list.map(app.screens(m), fn(open) { open.1 }) }
+  assert names(fresh())
+    == ["study", "browse", "queue", "stats", "tour", "settings"]
+  // The drill is a window only while a sitting is up.
+  assert string.join(names(sitting()), " ")
+    == "study browse queue stats tour settings drill"
+  assert app.window_keys(sitting(), screen.Drill) == "C-a 6"
+}

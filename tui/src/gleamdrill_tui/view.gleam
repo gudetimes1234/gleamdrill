@@ -1,5 +1,8 @@
-//// Drawing: each window, the drill's panes, the overlays and tmux's status
+//// Drawing: each screen, the drill's panes, the overlays and tmux's status
 //// line, in the web app's Catppuccin Mocha colours.
+////
+//// No key is named here. The hints on a panel's bottom border, the status
+//// line's and the `?` overlay are all read from `keymap`.
 
 import etui/buffer.{type Buffer}
 import etui/geometry.{
@@ -20,12 +23,13 @@ import gleamdrill/domain/track
 import gleamdrill/model as web
 import gleamdrill/ui/format
 import gleamdrill/ui/tmux/command
-import gleamdrill/ui/tmux/prefix
 import gleamdrill_tui/app.{
   type Model, type Pane, type Sitting, CodePane, OutputPane, PromptPane,
 }
 import gleamdrill_tui/editor.{type Editor}
+import gleamdrill_tui/keymap
 import gleamdrill_tui/keys
+import gleamdrill_tui/screen.{Browse, Drill, Queue, Settings, Stats, Study, Tour}
 import gleamdrill_tui/store
 import gleamdrill_tui/sys
 import wire.{type ProblemRef}
@@ -153,14 +157,17 @@ fn lines(buf: Buffer, area: Rect, content: List(Line), offset: Int) -> Buffer {
   })
 }
 
-/// A rounded panel; the area inside it, a column in from each border.
+/// A rounded panel; the area inside it, a column in from each border. `foot`
+/// goes on its bottom border: the keys that work in it, as a border stays
+/// put when what is inside scrolls.
 ///
 /// Drawn a row at a time: etui's `block` sets each border cell on its own,
 /// which costs a copy of the whole frame per cell.
-fn panel(
+fn framed(
   buf: Buffer,
   area: Rect,
   title: String,
+  foot: String,
   active: Bool,
 ) -> #(Buffer, Rect) {
   let x = area.position.x
@@ -190,6 +197,18 @@ fn panel(
           True -> bold(mauve, base)
           False -> look(subtext, base)
         })
+      let buf = case foot {
+        "" -> buf
+        _ -> {
+          let note = clip(" " <> foot <> " ", w - 4)
+          buffer.set_string(
+            buf,
+            geometry.Position(x + w - 2 - width_of(note), y + h - 1),
+            note,
+            look(subtext, base),
+          )
+        }
+      }
       let buf =
         list.repeat(Nil, h - 2)
         |> list.index_fold(buf, fn(buf, _, i) {
@@ -312,14 +331,14 @@ pub fn draw(m: Model, screen: Rect) -> #(Buffer, Option(Position)) {
   let assert [body, status] =
     geometry.split(Vertical, screen, [Fill, Length(1)])
   let buf = buffer.buffer_new(screen)
-  let #(buf, editor_cursor) = case m.window {
-    0 -> #(study(buf, body, m), None)
-    1 -> #(browse(buf, body, m), None)
-    2 -> #(queue_window(buf, body, m), None)
-    3 -> #(stats(buf, body, m), None)
-    4 -> #(tour(buf, body, m), None)
-    5 -> #(settings(buf, body, m), None)
-    _ -> drill(buf, body, m)
+  let #(buf, editor_cursor) = case m.screen {
+    Study -> #(study(buf, body, m), None)
+    Browse -> #(browse(buf, body, m), None)
+    Queue -> #(queue_window(buf, body, m), None)
+    Stats -> #(stats(buf, body, m), None)
+    Tour -> #(tour(buf, body, m), None)
+    Settings -> #(settings(buf, body, m), None)
+    Drill -> drill(buf, body, m)
   }
   // An overlay over the editor has the keys, so the cursor goes with them.
   let editor_cursor = case m.chooser, m.help {
@@ -335,7 +354,7 @@ pub fn draw(m: Model, screen: Rect) -> #(Buffer, Option(Position)) {
     None -> buf
   }
   let #(buf, login_cursor) = case m.login {
-    Some(login) -> login_view(buf, screen, login)
+    Some(login) -> login_view(buf, screen, m, login)
     None -> #(buf, None)
   }
   let #(buf, prompt_cursor) = status_line(buf, status, m)
@@ -346,6 +365,31 @@ pub fn draw(m: Model, screen: Rect) -> #(Buffer, Option(Position)) {
 
 fn prefix_name(m: Model) -> String {
   keys.tmux_name(m.prefix_key)
+}
+
+/// `j/k move`: a row of the keymap as a hint.
+fn hint(row: keymap.Row) -> String {
+  case row.label {
+    "" -> row.hint
+    label -> label <> " " <> row.hint
+  }
+}
+
+/// The keys of `ctx` that belong on its panel's bottom border.
+fn border(m: Model, ctx: keymap.Context) -> String {
+  keymap.hints(ctx, m.prefix_key, keymap.Border)
+  |> list.map(hint)
+  |> string.join(" · ")
+}
+
+/// The page's own keys, for the border of its panel.
+fn page_hints(m: Model) -> String {
+  border(m, app.hint_context(m))
+}
+
+/// The key that does `action` in `ctx`, for a sentence that names it.
+fn key(m: Model, ctx: keymap.Context, action: keymap.Action) -> String {
+  keymap.key_for(ctx, m.prefix_key, action)
 }
 
 fn title(m: Model, window: String) -> String {
@@ -364,7 +408,7 @@ fn next_due(m: Model) -> String {
 }
 
 fn study(buf: Buffer, area: Rect, m: Model) -> Buffer {
-  let #(buf, inner) = panel(buf, area, title(m, "study"), True)
+  let #(buf, inner) = framed(buf, area, title(m, "study"), page_hints(m), True)
   case m.loading {
     True -> lines(buf, inner, [dim(spinner(m) <> " loading your cards…")], 0)
     False -> {
@@ -373,14 +417,14 @@ fn study(buf: Buffer, area: Rect, m: Model) -> Buffer {
       let due = list.count(refs, fn(ref) { web.is_due(m.shared, ref) })
       let held = app.held_back(m)
       let more = case held {
-        0 -> []
-        _ -> [
-          "m studies "
+        0 -> ""
+        _ ->
+          int.to_string(held)
+          <> " queued past today's limit: "
+          <> key(m, keymap.StudyList, keymap.StudyMore)
+          <> " studies "
           <> int.to_string(int.min(held, app.study_more))
-          <> " more ("
-          <> int.to_string(held)
-          <> " queued past today's limit)",
-        ]
+          <> " more"
       }
       let header = [
         Line(
@@ -394,11 +438,7 @@ fn study(buf: Buffer, area: Rect, m: Model) -> Buffer {
             <> " new seen",
           bold(ink, base),
         ),
-        case refs {
-          [] -> dim(string.join(more, ""))
-          _ ->
-            dim(string.join(["↵ starts the sitting · j/k move", ..more], " · "))
-        },
+        dim(more),
         plain(""),
       ]
       let buf = lines(buf, inner, header, 0)
@@ -417,12 +457,31 @@ fn study(buf: Buffer, area: Rect, m: Model) -> Buffer {
             [
               plain("Nothing to study right now." <> next_due(m)),
               plain(""),
-              dim("s        queue a starter set of easy drills"),
               dim(
-                pad(prefix_name(m) <> " 1", 9)
-                <> "browse every drill; a adds one, A all shown",
+                pad(key(m, keymap.StudyList, keymap.StarterSet), 9)
+                <> "queue a starter set of easy drills",
               ),
-              dim(pad(prefix_name(m) <> " s", 9) <> "pick another track"),
+              dim(
+                pad(app.window_keys(m, Browse), 9)
+                <> "browse every drill; "
+                <> key(m, keymap.BrowseList, keymap.Add)
+                <> " adds one, "
+                <> key(m, keymap.BrowseList, keymap.AddAll)
+                <> " all shown",
+              ),
+              dim(
+                pad(
+                  prefix_name(m)
+                    <> " "
+                    <> key(
+                    m,
+                    keymap.Prefixed,
+                    keymap.Run(command.ChooseSession),
+                  ),
+                  9,
+                )
+                <> "pick another track",
+              ),
             ],
             0,
           )
@@ -440,18 +499,14 @@ fn study(buf: Buffer, area: Rect, m: Model) -> Buffer {
 }
 
 fn browse(buf: Buffer, area: Rect, m: Model) -> Buffer {
-  let #(buf, inner) = panel(buf, area, title(m, "browse"), True)
+  let #(buf, inner) = framed(buf, area, title(m, "browse"), page_hints(m), True)
   let refs = app.browse_refs(m)
   let filter = case m.browse.typing, m.browse.filter {
     True, text -> Line("/" <> text <> "▏", bold(mauve, base))
-    False, "" -> dim("/ filters · a queues · ↵ practises one")
+    False, "" -> dim(plural(list.length(refs), "drill"))
     False, text ->
       Line(
-        "/"
-          <> text
-          <> "  ("
-          <> int.to_string(list.length(refs))
-          <> ")  esc clears",
+        "/" <> text <> "  (" <> int.to_string(list.length(refs)) <> ")",
         look(mauve, base),
       )
   }
@@ -471,7 +526,7 @@ fn browse(buf: Buffer, area: Rect, m: Model) -> Buffer {
 }
 
 fn queue_window(buf: Buffer, area: Rect, m: Model) -> Buffer {
-  let #(buf, inner) = panel(buf, area, title(m, "queue"), True)
+  let #(buf, inner) = framed(buf, area, title(m, "queue"), page_hints(m), True)
   let cards = app.queued(m)
   case cards {
     [] ->
@@ -481,25 +536,18 @@ fn queue_window(buf: Buffer, area: Rect, m: Model) -> Buffer {
         [
           plain("The queue is empty."),
           dim(
-            prefix_name(m)
-            <> " 1 to browse and a to add, or s on the study window.",
+            app.window_keys(m, Browse)
+            <> " to browse and "
+            <> key(m, keymap.BrowseList, keymap.Add)
+            <> " to add, or "
+            <> key(m, keymap.StudyList, keymap.StarterSet)
+            <> " on the study window.",
           ),
         ],
         0,
       )
     _ -> {
-      let buf =
-        lines(
-          buf,
-          inner,
-          [
-            dim(
-              plural(list.length(cards), "card")
-              <> " · x removes a new one · ↵ practises",
-            ),
-          ],
-          0,
-        )
+      let buf = lines(buf, inner, [dim(plural(list.length(cards), "card"))], 0)
       rows(
         buf,
         geometry.rect_new(
@@ -539,7 +587,7 @@ fn plural(n: Int, noun: String) -> String {
 }
 
 fn stats(buf: Buffer, area: Rect, m: Model) -> Buffer {
-  let #(buf, inner) = panel(buf, area, title(m, "stats"), True)
+  let #(buf, inner) = framed(buf, area, title(m, "stats"), page_hints(m), True)
   let content = case m.stats {
     None -> [dim(spinner(m) <> " loading…")]
     Some(Error(reason)) -> [coloured(reason, red)]
@@ -587,7 +635,7 @@ fn stats(buf: Buffer, area: Rect, m: Model) -> Buffer {
         plain("due this week " <> week),
         plain("last 14 days  " <> recent),
         plain(""),
-        dim("g reloads · the full charts are on the web"),
+        dim("the full charts are on the web"),
       ]
     }
   }
@@ -605,7 +653,7 @@ fn state_name(code: Int) -> String {
 }
 
 fn tour(buf: Buffer, area: Rect, m: Model) -> Buffer {
-  let #(buf, inner) = panel(buf, area, title(m, "tour"), True)
+  let #(buf, inner) = framed(buf, area, title(m, "tour"), page_hints(m), True)
   lines(
     buf,
     inner,
@@ -620,17 +668,17 @@ fn tour(buf: Buffer, area: Rect, m: Model) -> Buffer {
 }
 
 fn settings(buf: Buffer, area: Rect, m: Model) -> Buffer {
-  let #(buf, inner) = panel(buf, area, "settings", True)
+  let #(buf, inner) = framed(buf, area, "settings", page_hints(m), True)
   let account = case m.shared.mode, m.shared.user {
     web.Account(_), Some(user) -> [
       plain("signed in as " <> user.email),
-      dim("o signs out; your progress stays on the server"),
+      dim("your progress stays on the server"),
     ]
-    web.Account(_), None -> [plain("signed in"), dim("o signs out")]
+    web.Account(_), None -> [plain("signed in")]
     web.Guest, _ -> [
       plain("guest: progress lives on this machine"),
       dim(store.guest_file()),
-      dim("l signs in to sync with the web app"),
+      dim("sign in to sync with the web app"),
     ]
   }
   let editor = case app.editor() {
@@ -661,10 +709,7 @@ fn settings(buf: Buffer, area: Rect, m: Model) -> Buffer {
           <> track.label(m.shared.active_track),
         ),
         case m.shared.mode {
-          web.Guest ->
-            dim(
-              "n/N 5 more or fewer new · u no limit · r/R 50 more or fewer reviews",
-            )
+          web.Guest -> dim("in steps of 5 new and 50 reviews")
           web.Account(_) ->
             dim("change these on the web; the terminal schedules with them")
         },
@@ -682,7 +727,13 @@ fn drill(buf: Buffer, area: Rect, m: Model) -> #(Buffer, Option(Position)) {
       lines(
         buf,
         area,
-        [dim("No sitting. ↵ on the study window starts one.")],
+        [
+          dim(
+            "No sitting. "
+            <> key(m, keymap.StudyList, keymap.StartSitting)
+            <> " on the study window starts one.",
+          ),
+        ],
         0,
       ),
       None,
@@ -693,7 +744,7 @@ fn drill(buf: Buffer, area: Rect, m: Model) -> #(Buffer, Option(Position)) {
       let up = app.panes(s)
       let narrow = area.size.width < narrow_width
       let #(buf, area) = case narrow && !s.zoomed {
-        True -> #(pane_tabs(buf, area, s, up), shrink_top(area, 1))
+        True -> #(pane_tabs(buf, area, m, s, up), shrink_top(area, 1))
         False -> #(buf, area)
       }
       // A phone's screen holds one pane: the rest are a tab away.
@@ -741,7 +792,13 @@ fn shrink_top(area: Rect, rows: Int) -> Rect {
 }
 
 /// `prompt  [code]  output   tab`: which pane is up, on a narrow screen.
-fn pane_tabs(buf: Buffer, area: Rect, s: Sitting, up: List(Pane)) -> Buffer {
+fn pane_tabs(
+  buf: Buffer,
+  area: Rect,
+  m: Model,
+  s: Sitting,
+  up: List(Pane),
+) -> Buffer {
   let #(buf, x) =
     list.fold(up, #(buf, area.position.x), fn(acc, pane) {
       let #(buf, x) = acc
@@ -767,7 +824,7 @@ fn pane_tabs(buf: Buffer, area: Rect, s: Sitting, up: List(Pane)) -> Buffer {
     x + 1,
     area.position.y,
     area.position.x + area.size.width - x - 1,
-    "tab switches",
+    key(m, keymap.DrillQuiz, keymap.NextPane) <> " switches",
     look(overlay, base),
   )
 }
@@ -806,7 +863,12 @@ fn pane_view(
     CodePane if s.editing != None -> label <> " · editing"
     _ -> label
   }
-  let #(buf, inner) = panel(buf, area, label, s.pane == pane)
+  // The drill's keys sit on the pane that has the focus.
+  let foot = case s.pane == pane {
+    True -> page_hints(m)
+    False -> ""
+  }
+  let #(buf, inner) = framed(buf, area, label, foot, s.pane == pane)
   let #(prompt_scroll, code_scroll, output_scroll) = s.scroll
   case pane, s.editing {
     CodePane, Some(e) if !s.revealed ->
@@ -828,7 +890,7 @@ fn editor_view(
   e: Editor,
   current: Bool,
 ) -> #(Buffer, Option(Position)) {
-  let height = int.max(1, area.size.height - 1)
+  let height = int.max(1, area.size.height)
   let digits = string.length(int.to_string(list.length(e.lines)))
   let gutter = digits + 2
   let width = area.size.width - gutter
@@ -859,15 +921,6 @@ fn editor_view(
         look(ink, base),
       )
     })
-  let buf =
-    print(
-      buf,
-      x0,
-      y0 + height,
-      area.size.width,
-      "esc done · ctrl+r run · ctrl+s solution",
-      look(overlay, base),
-    )
   let cursor = case current && width > 0 {
     True -> Some(geometry.Position(x0 + gutter + x - left, y0 + e.row - top))
     False -> None
@@ -934,7 +987,7 @@ fn shown_solution(s: Sitting) -> Result(#(Int, Int, problem.Solution), Nil) {
 
 fn code_lines(s: Sitting) -> List(Line) {
   case s.revealed, shown_solution(s) {
-    True, Ok(#(_, count, best)) ->
+    True, Ok(#(_, _, best)) ->
       list.flatten([
         [Line(best.label, bold(green, base))],
         case best.complexity {
@@ -947,30 +1000,14 @@ fn code_lines(s: Sitting) -> List(Line) {
         },
         [plain("")],
         numbered(best.code),
-        [
-          plain(""),
-          dim(case count > 1, s.editing {
-            True, Some(_) -> "[ ] other solutions · s back to the editor"
-            True, None -> "[ ] other solutions · s your code"
-            False, Some(_) -> "s back to the editor"
-            False, None -> "s your code"
-          }),
-        ],
       ])
     True, Error(Nil) -> [dim("no reference solution")]
     False, _ ->
       case s.problem.check, s.problem.quiz {
-        Some(_), _ ->
-          list.append(numbered(s.draft), [
-            plain(""),
-            dim("e edit · r run · s solution · 1-4 grade · n skip"),
-          ])
-        None, Some(_) -> [
-          dim("a-d answers · s shows the explanation · 1-4 grade"),
-        ]
+        Some(_), _ -> numbered(s.draft)
+        None, Some(_) -> []
         None, None -> [
-          plain("Nothing to run here: work it out, then s shows the answer."),
-          dim("1-4 grade · n skip"),
+          plain("Nothing to run here: work it out, then look at the answer."),
         ]
       }
   }
@@ -1013,14 +1050,14 @@ fn output_lines(m: Model, s: Sitting) -> List(Line) {
       plain(""),
       plain(quiz.explanation),
     ]
-    Some(_), None -> [dim("a-d answers · s shows the answer · 1-4 grade")]
+    Some(_), None -> [dim("no answer yet")]
     None, _ -> run_lines(m, s.run)
   }
 }
 
 fn run_lines(m: Model, run: web.RunState) -> List(Line) {
   case run {
-    web.RunIdle -> [dim("r runs the check")]
+    web.RunIdle -> [dim("not run yet")]
     web.Running(_, _) -> [coloured(spinner(m) <> " running…", mauve)]
     web.Ran(outcome, stdout) -> {
       let printed = case string.trim(stdout) {
@@ -1079,7 +1116,7 @@ fn outcome_lines(outcome: web.RunOutcome) -> List(Line) {
 }
 
 fn summary(buf: Buffer, area: Rect, m: Model, s: Sitting) -> Buffer {
-  let #(buf, inner) = panel(buf, area, title(m, "done"), True)
+  let #(buf, inner) = framed(buf, area, title(m, "done"), page_hints(m), True)
   let graded = list.reverse(s.graded)
   let content =
     list.flatten([
@@ -1099,14 +1136,14 @@ fn summary(buf: Buffer, area: Rect, m: Model, s: Sitting) -> Buffer {
           <> format.interval(seconds),
         )
       }),
-      [plain(""), dim("↵ back to study")],
     ])
   lines(buf, inner, content, 0)
 }
 
 /// The list is done and a card is coming back: count down to it.
 fn waiting(buf: Buffer, area: Rect, m: Model, s: Sitting) -> Buffer {
-  let #(buf, inner) = panel(buf, area, title(m, "waiting"), True)
+  let #(buf, inner) =
+    framed(buf, area, title(m, "waiting"), page_hints(m), True)
   let next = case app.next_back(s, sys.now_ms()) {
     Some(#(ref, ms)) -> [
       Line("Next: " <> ref.title, bold(green, base)),
@@ -1127,7 +1164,7 @@ fn waiting(buf: Buffer, area: Rect, m: Model, s: Sitting) -> Buffer {
         plain(""),
         dim(
           plural(list.length(s.graded), "grade")
-          <> " so far · the card opens by itself · n ends the sitting",
+          <> " so far · the card opens by itself",
         ),
       ],
     ])
@@ -1164,6 +1201,7 @@ fn popup(
   width: Int,
   height: Int,
   label: String,
+  foot: String,
 ) -> #(Buffer, Rect) {
   let w = int.min(width, screen.size.width - 2)
   let h = int.min(height, screen.size.height - 2)
@@ -1174,8 +1212,7 @@ fn popup(
       w,
       h,
     )
-  let #(buf, inner) = panel(fill(buf, area), area, label, True)
-  #(buf, inner)
+  framed(fill(buf, area), area, label, foot, True)
 }
 
 fn chooser_view(
@@ -1194,19 +1231,28 @@ fn chooser_view(
         [#(int.to_string(i) <> ": " <> track.slug(name) <> attached, ink)]
       })
     False ->
-      list.index_map(app.window_names(m), fn(name, i) {
-        let here = case i == m.window {
+      list.map(app.screens(m), fn(open) {
+        let #(number, name, to) = open
+        let here = case to == m.screen {
           True -> " (active)"
           False -> ""
         }
-        [#(int.to_string(i) <> ": " <> name <> here, ink)]
+        [#(int.to_string(number) <> ": " <> name <> here, ink)]
       })
   }
   let label = case chooser.sessions {
     True -> "choose-tree -s"
     False -> "choose-tree -w"
   }
-  let #(buf, inner) = popup(buf, screen, 46, list.length(entries) + 2, label)
+  let #(buf, inner) =
+    popup(
+      buf,
+      screen,
+      46,
+      list.length(entries) + 2,
+      label,
+      border(m, keymap.ChooserList),
+    )
   rows(buf, inner, entries, fn(row) { row }, chooser.cursor)
 }
 
@@ -1214,63 +1260,21 @@ fn chooser_view(
 /// what the prefix does. Two columns where there is room.
 fn help(buf: Buffer, screen: Rect, m: Model, scroll: Int) -> Buffer {
   let name = keys.tmux_name(m.prefix_key)
-  let then = " · " <> name <> " then"
-  let group = fn(title, rows: List(#(String, String))) {
+  let group = fn(group: keymap.Group) {
     list.flatten([
-      [Line(title, bold(mauve, base))],
-      list.map(rows, fn(row) { Line(pad(row.0, 9) <> row.1, look(ink, base)) }),
+      [Line(group.title, bold(mauve, base))],
+      list.map(group.rows, fn(row) {
+        Line(pad(row.label, 10) <> row.help, look(ink, base))
+      }),
       [plain("")],
     ])
   }
-  let picked = fn(keep: fn(command.Command) -> Bool) {
-    prefix.table()
-    |> list.filter(fn(bind) { keep(bind.command) })
-    |> list.map(fn(bind) { #(prefix.key_name(bind), bind.note) })
-  }
-  let here = group("here · " <> here_name(m), page_keys(m))
-  let windows =
-    group("windows" <> then, [
-      #("0…6", "Window by number"),
-      ..picked(fn(c) {
-        case c {
-          command.SelectWindow(command.Index(_)) -> False
-          command.SelectWindow(_) | command.ChooseWindow | command.KillWindow ->
-            True
-          _ -> False
-        }
-      })
-    ])
-  let tracks =
-    group(
-      "tracks" <> then,
-      picked(fn(c) {
-        case c {
-          command.ChooseSession | command.SwitchClient(_) -> True
-          _ -> False
-        }
-      }),
-    )
-  let panes =
-    group("panes" <> then, [
-      #("arrows", "Pane in that direction"),
-      ..picked(fn(c) {
-        case c {
-          command.SelectPane(command.Toward(_)) -> False
-          command.SelectPane(_)
-          | command.DisplayPanes
-          | command.ZoomPane
-          | command.KillPane -> True
-          _ -> False
-        }
-      })
-    ])
-  let more =
-    group("more" <> then, [
-      #(":", "Command line (tmux commands)"),
-      #("?", "This help (? alone works too)"),
-      #("d", "Quit"),
-      #(name, "Send " <> name <> " through"),
-    ])
+  // Here, the windows and the tracks down the left; the panes and the rest
+  // down the right.
+  let #(first, second) =
+    list.split(keymap.help(app.hint_context(m), m.prefix_key), 3)
+  let left = list.flat_map(first, group)
+  let right = list.flat_map(second, group)
   let footer = [
     dim(
       "tmux and herdr keep C-b. This app's prefix: "
@@ -1278,8 +1282,6 @@ fn help(buf: Buffer, screen: Rect, m: Model, scroll: Int) -> Buffer {
       <> " (twice sends it on; GLEAMDRILL_PREFIX sets it).",
     ),
   ]
-  let left = list.flatten([here, windows, tracks])
-  let right = list.flatten([panes, more])
   let two = screen.size.width >= 96
   let rows = case two {
     True -> int.max(list.length(left), list.length(right))
@@ -1294,7 +1296,8 @@ fn help(buf: Buffer, screen: Rect, m: Model, scroll: Int) -> Buffer {
         False -> 64
       },
       rows + 3,
-      "keys · j/k scroll · any other key closes",
+      "keys",
+      border(m, keymap.HelpOverlay),
     )
   let body = shrink_bottom(inner, 1)
   let buf = case two {
@@ -1335,102 +1338,14 @@ fn bottom_row(area: Rect) -> Rect {
   )
 }
 
-/// What the "here" group is about: the window, or the editor in it.
-fn here_name(m: Model) -> String {
-  case m.window, m.sitting {
-    6, Some(app.Sitting(editing: Some(_), pane: CodePane, revealed: False, ..))
-    -> "editor"
-    _, _ ->
-      list.drop(app.window_names(m), m.window)
-      |> list.first
-      |> result.unwrap("")
-  }
-}
-
-fn page_keys(m: Model) -> List(#(String, String)) {
-  case m.window {
-    0 -> [
-      #("↵", "start today's sitting"),
-      #("j/k", "move"),
-      #("s", "queue a starter set"),
-      #(
-        "m",
-        "study " <> int.to_string(app.study_more) <> " more past today's limit",
-      ),
-      #("q", "quit"),
-    ]
-    1 -> [
-      #("/", "filter"),
-      #("a", "add to the queue"),
-      #("A", "add every drill shown (all the filter matches)"),
-      #("↵", "practise this one"),
-      #("esc", "clear the filter"),
-    ]
-    2 -> [#("x", "remove a new card"), #("↵", "practise this one")]
-    3 -> [#("g", "reload")]
-    5 -> [
-      #("l / o", "sign in / sign out"),
-      #("n / N", "5 more / fewer new a day"),
-      #("u", "no limit on new"),
-      #("r / R", "50 more / fewer reviews a day"),
-    ]
-    6 -> drill_keys(m)
-    _ -> []
-  }
-}
-
-/// The drill's keys as they stand: the editor's while it has the keys, a
-/// quiz's for a quiz.
-fn drill_keys(m: Model) -> List(#(String, String)) {
-  case m.sitting {
-    None -> []
-    Some(s) if s.done -> [#("↵", "back to study")]
-    Some(s) if s.waiting -> [
-      #("n", "stop waiting and end the sitting"),
-      #("esc", "study window; the countdown carries on"),
-    ]
-    Some(app.Sitting(editing: Some(_), pane: CodePane, revealed: False, ..)) -> [
-      #("esc", "close; the draft is kept"),
-      #("ctrl+r", "save and run"),
-      #("ctrl+s", "look at the solutions"),
-      #("tab", "indent; shift+tab dedents"),
-      #("ctrl+k", "cut to the end of the line"),
-      #("home/end", "start / end of the line"),
-      #("?", "types a ?; this is " <> keys.tmux_name(m.prefix_key) <> " ?"),
-    ]
-    Some(s) ->
-      case s.problem.quiz {
-        Some(_) -> [
-          #("a-d", "answer"),
-          #("s", "show the explanation"),
-          #("1-4", "grade: again, hard, good, easy"),
-          #("n", "skip"),
-          #("j/k", "scroll the pane"),
-          #("tab", "next pane"),
-          #("esc", "back to study (the sitting waits)"),
-        ]
-        None -> [
-          #("e", "edit in $EDITOR"),
-          #("E", "edit in the built-in editor"),
-          #("r", "run the check"),
-          #("s", "solution / your code"),
-          #("[ ]", "previous / next solution"),
-          #("1-4", "grade: again, hard, good, easy"),
-          #("n", "skip"),
-          #("j/k", "scroll the pane"),
-          #("tab", "next pane"),
-          #("esc", "back to study (the sitting waits)"),
-        ]
-      }
-  }
-}
-
 fn login_view(
   buf: Buffer,
   screen: Rect,
+  m: Model,
   login: app.Login,
 ) -> #(Buffer, Option(Position)) {
-  let #(buf, inner) = popup(buf, screen, 56, 8, "sign in")
+  let #(buf, inner) =
+    popup(buf, screen, 56, 8, "sign in", border(m, app.context(m)))
   let field = fn(buf, y, label, value, active) {
     let buf = print(buf, inner.position.x, y, 10, label, look(subtext, base))
     print(
@@ -1456,7 +1371,7 @@ fn login_view(
       [
         dim(case login.busy {
           True -> "signing in…"
-          False -> "tab switches · ↵ signs in · esc cancels"
+          False -> ""
         }),
         dim("no account yet? sign up on the web"),
       ],
@@ -1514,19 +1429,17 @@ fn status_line(
           False -> look(subtext, surface)
         })
       let x = x + width_of(chip)
-      let names = app.window_names(m)
+      let open = app.screens(m)
       // A phone has room for the current window only.
       let shown = case width < narrow_width {
-        True ->
-          list.index_map(names, fn(name, i) { #(name, i) })
-          |> list.filter(fn(pair) { pair.1 == m.window })
-        False -> list.index_map(names, fn(name, i) { #(name, i) })
+        True -> list.filter(open, fn(window) { window.2 == m.screen })
+        False -> open
       }
       let #(buf, x) =
-        list.fold(shown, #(buf, x), fn(acc, pair) {
-          let #(name, i) = pair
+        list.fold(shown, #(buf, x), fn(acc, window) {
+          let #(i, name, to) = window
           let #(buf, x) = acc
-          let current = i == m.window
+          let current = to == m.screen
           let number = int.to_string(i)
           let #(number_look, name_look) = case current, m.armed {
             True, _ -> #(bold(mantle, mauve), bold(mantle, mauve))
@@ -1544,47 +1457,58 @@ fn status_line(
       let x = x + 2
       let #(tail, tail_look) = case m.message {
         Some(text) -> #(text, bold(yellow, mantle))
-        None -> #(hints(m, x0 + width - x), look(overlay, mantle))
+        None -> #(footer(m, x0 + width - x), look(overlay, mantle))
       }
       #(print(buf, x, y, x0 + width - x, tail, tail_look), None)
     }
   }
 }
 
-/// What to press next, by the window, with `? help` last where it fits.
-fn hints(m: Model, room: Int) -> String {
-  let help = "? help"
-  case m.window, m.sitting {
-    6, Some(s) if s.done -> "↵ back to study"
-    6, Some(s) if s.waiting -> "n end the sitting  esc study  " <> help
-    6, Some(s) if s.grading -> "saving the grade…"
-    6, Some(app.Sitting(editing: Some(_), pane: CodePane, revealed: False, ..))
-    -> "esc done  ctrl+r run  ctrl+s solution"
-    6, Some(s) -> {
-      let grades =
-        [fsrs.Again, fsrs.Hard, fsrs.Good, fsrs.Easy]
-        |> list.index_map(fn(rating, i) {
-          int.to_string(i + 1)
-          <> " "
-          <> grade_name(rating)
-          <> " "
-          <> format.interval(app.grade_hint(m, s, rating))
+/// What to press next: the keymap's status-line hints for what is on
+/// screen. The grades say what each would give where there is room, and
+/// shrink to `1-4 grade` where there isn't.
+fn footer(m: Model, room: Int) -> String {
+  case m.screen, m.sitting {
+    Drill, Some(s) if s.grading -> "saving the grade…"
+    _, _ -> {
+      let rows = keymap.hints(app.hint_context(m), m.prefix_key, keymap.Footer)
+      let full =
+        list.map(rows, fn(row) {
+          case grade_of(row), m.sitting {
+            Ok(rating), Some(s) ->
+              hint(row) <> " " <> format.interval(app.grade_hint(m, s, rating))
+            _, _ -> hint(row)
+          }
         })
-        |> string.join("  ")
-      case width_of(grades) + 2 + width_of(help) <= room {
-        True -> grades <> "  " <> help
-        False -> grades
+      let #(grades, others) =
+        list.partition(rows, fn(row) { result.is_ok(grade_of(row)) })
+      let short = case grades, list.last(grades) {
+        [first, ..], Ok(last) -> [
+          first.label <> "-" <> last.label <> " grade",
+          ..list.map(others, hint)
+        ]
+        _, _ -> list.map(others, hint)
       }
+      [full, list.map(rows, hint), short]
+      |> list.find(fn(entries) { width_of(string.join(entries, "  ")) <= room })
+      |> result.unwrap(short)
+      |> fitted(room)
     }
-    0, _ -> "↵ start  m more  s starter set  " <> help
-    1, _ -> "/ filter  a add  A add all  ↵ practise  " <> help
-    2, _ -> "x remove  ↵ practise  " <> help
-    3, _ -> "g reload  " <> help
-    5, _ ->
-      case m.shared.mode {
-        web.Guest -> "n/N new  u no limit  r/R reviews  l sign in  " <> help
-        web.Account(_) -> "o sign out  " <> help
-      }
-    _, _ -> help
+  }
+}
+
+fn grade_of(row: keymap.Row) -> Result(fsrs.Rating, Nil) {
+  case row.keys {
+    [#(_, keymap.Grade(rating)), ..] -> Ok(rating)
+    _ -> Error(Nil)
+  }
+}
+
+/// The entries that fit in `room`, losing whole ones from before the last.
+fn fitted(entries: List(String), room: Int) -> String {
+  let line = string.join(entries, "  ")
+  case width_of(line) <= room, list.reverse(entries) {
+    False, [last, _, ..earlier] -> fitted(list.reverse([last, ..earlier]), room)
+    _, _ -> line
   }
 }

@@ -38,12 +38,12 @@ Read them; change them only when the web app should change too.
 
 ## Rules
 
-- **Every key lives in `keymap.gleam`.** A key is a `Binding` in one
+- **Every key lives in `keymap.gleam`.** A key belongs to a `Row` in one
   context's layer. `app.keypressed` resolves it to an `Action` and
-  `app.perform` runs it. The footer and the `?` help are drawn from the same
-  layers, so do not write a key's name anywhere else: not in `view.gleam`,
-  not in a message string. Use `keymap.key_for` when a sentence must name a
-  key.
+  `app.perform` runs it. The hints on a panel's border, the status line's
+  and the `?` help are drawn from the same layers, so do not write a key's
+  name anywhere else: not in `view.gleam`, not in a message string. Use
+  `keymap.key_for` when a sentence must name a key.
 - **A key has one meaning per context.** `keymap_test` fails if a key is
   bound twice in one layer.
 - **Text fields get their layer and nothing more.** The command line, the
@@ -51,10 +51,11 @@ Read them; change them only when the web app should change too.
   keys; every other key is typed. Never merge the screen keys into them.
 - **Screen switching uses digits only.** Letters stay free for a screen's
   own keys and for quiz answers `a` to `d`.
-- **No key hints in a pane's content.** Content scrolls. Hints go in the
-  footer.
-- **Screens are `Screen` values, never numbers.** Match on them
-  exhaustively.
+- **No key hints in a pane's content.** Content scrolls. A row's `place`
+  puts its hint on the panel's bottom border or in the status line.
+- **Screens are `Screen` values, never numbers.** `view.draw` and
+  `app.page_context` match on them exhaustively, so a new screen cannot
+  compile undrawn or without keys.
 - **`perform` has no catch-all arm**, so a new `Action` cannot compile
   unhandled.
 - **Drawing changes nothing.** `view.draw` reads the model and returns a
