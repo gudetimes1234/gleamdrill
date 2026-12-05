@@ -1,0 +1,86 @@
+# Working in tui/
+
+The terminal app: the web app's catalogue and scheduler, drawn with etui and
+run by Node 22+. The root `AGENTS.md` applies too. `README.md` here lists the
+keys and the files; `../docs/tui-best-practices.md` gives the reasons behind
+the rules below; `../docs/prd/tui-navigation.md` is the plan in progress.
+
+## Checks
+
+`tui/` is outside CI and outside `make check-format`, so nothing else catches
+a break here. Before handing work back, in `tui/`:
+
+```
+gleam build                          # no warnings
+gleam test
+gleam format --check src test dev
+gleam run -m frame_cost              # milliseconds a frame, per screen
+```
+
+To see it: `make tui` from the repo root, in a real terminal.
+
+## How it is put together
+
+| Module | Job |
+|---|---|
+| `runtime.gleam` | the loop: keys in, effects out, a frame when something changed |
+| `app.gleam` | the model and everything a key or a result does to it |
+| `screen.gleam` | the `Screen` type |
+| `keymap.gleam` | every key, by context, with its help text |
+| `view.gleam` | the model drawn into a buffer |
+| `editor.gleam` | the built-in code editor |
+| `run.gleam`, `store.gleam`, `sys.gleam` | runners, the API and guest file, the OS |
+
+It imports the web app's DOM-free modules from `..` as a path dependency:
+the catalogue, the scheduler glue, and `gleamdrill/ui/tmux/*` (the `:`
+command language and the prefix table). Those are shared with the web app.
+Read them; change them only when the web app should change too.
+
+## Rules
+
+- **Every key lives in `keymap.gleam`.** A key is a `Binding` in one
+  context's layer. `app.keypressed` resolves it to an `Action` and
+  `app.perform` runs it. The footer and the `?` help are drawn from the same
+  layers, so do not write a key's name anywhere else: not in `view.gleam`,
+  not in a message string. Use `keymap.key_for` when a sentence must name a
+  key.
+- **A key has one meaning per context.** `keymap_test` fails if a key is
+  bound twice in one layer.
+- **Text fields get their layer and nothing more.** The command line, the
+  sign-in form, the browse filter and the editor bind only their control
+  keys; every other key is typed. Never merge the screen keys into them.
+- **Screen switching uses digits only.** Letters stay free for a screen's
+  own keys and for quiz answers `a` to `d`.
+- **No key hints in a pane's content.** Content scrolls. Hints go in the
+  footer.
+- **Screens are `Screen` values, never numbers.** Match on them
+  exhaustively.
+- **`perform` has no catch-all arm**, so a new `Action` cannot compile
+  unhandled.
+- **Drawing changes nothing.** `view.draw` reads the model and returns a
+  buffer.
+
+## etui
+
+Version 2.0.0, source in `build/packages/etui/src/etui/` after
+`gleam deps download`.
+
+- **Used:** `backend`, `buffer`, `geometry`, `style`, `terminal`, `text`.
+- **There but unused:** `keymap`, `focus`, `keys`, and widgets including
+  `tabs`, `statusbar`, `popup`, `dialog`, `notification`, `list`, `table`,
+  `scroll_view`, `scrollbar`, `input`, `textarea`, `spinner`.
+- **Free to adopt:** anything in `geometry` (`split_with`,
+  `split_responsive`, `centered_rect`). It is arithmetic.
+- **Measure first:** any widget that writes to the buffer. `view.panel` is
+  hand-drawn because etui's `block` copies the whole frame for each border
+  cell. Compare `gleam run -m frame_cost` before and after.
+- **Not in etui:** key layers and key sequences, routing keys to the focused
+  widget, a scroll offset on `paragraph`, effects.
+
+## Tests
+
+- `test/gleamdrill_tui_test.gleam` presses keys on a model and asserts on the
+  model. Add a test there for any new key flow.
+- `test/keymap_test.gleam` checks the table: no duplicate keys, every help
+  row resolves, text fields type their keys.
+- Tests use the bare `assert` expression.
