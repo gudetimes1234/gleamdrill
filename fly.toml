@@ -1,0 +1,52 @@
+# Fly.io: the whole app on one machine, built from deploy/fly.Dockerfile
+# (Caddy + the static app + the API). Postgres is separate.
+#
+# First deploy, from the repository root:
+#
+#   fly apps create gleamdrill                     # or your own name; change `app` below
+#   fly postgres create --name gleamdrill-db       # or any Postgres you already have
+#   fly postgres attach gleamdrill-db              # sets the DATABASE_URL secret
+#   fly secrets set SECRET_KEY_BASE="$(openssl rand -base64 64 | tr -d '\n')"
+#   fly deploy
+#
+# Optional secrets for the daily reminder mail: RESEND_API_KEY, REMINDER_FROM.
+# The schema migrates itself when the API starts, so there is no release step.
+#
+# Renaming the app? Change `app` and both URLs in [env]: the API refuses
+# requests from any origin not in ALLOWED_ORIGIN.
+
+app = "gleamdrill"
+primary_region = "iad"
+
+[build]
+  dockerfile = "deploy/fly.Dockerfile"
+
+[env]
+  PORT = "8080"
+  ALLOWED_ORIGIN = "https://gleamdrill.fly.dev"
+  APP_URL = "https://gleamdrill.fly.dev"
+  RUN_AS_USER = "runner"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  # Stops when idle and wakes on the next request. The reminder mail runs
+  # inside the API, so if you use it, set min_machines_running = 1.
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 0
+
+  [[http_service.checks]]
+    method = "GET"
+    path = "/health"
+    interval = "30s"
+    timeout = "5s"
+    # The API connects to Postgres and migrates before it answers.
+    grace_period = "30s"
+
+[[vm]]
+  # Haskell drills compile on the server with ghc; 1 GB is the floor for
+  # that. Raise it if Haskell attempts get killed.
+  memory = "1gb"
+  cpu_kind = "shared"
+  cpus = 1
