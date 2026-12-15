@@ -1,0 +1,50 @@
+== nudge
+Each employee has at most one manager, so following managerId from anyone is a walk along a single chain. A chain either reaches the top or comes back to an id it has already passed. What do you need to remember to notice the second case, and can you avoid re-walking chains you have already cleared?
+== walk
+# Build a map from id to managerId, so each step up is O(1).
+hint: What should happen when managerId names nobody?
+why: A Map lookup replaces a scan of the list on every step. An id the map does not have counts as the top, which is also how a dangling reference is handled.
+code:
+const manager = new Map(rows.map((r) => [r.id, r.managerId]));
+# Brute force first: from every employee, climb with a fresh set of ids on this climb.
+hint: When does a climb prove there is a cycle?
+why: When it reaches an id already on this climb. This is correct and is the version to write first in a screen: it is O(n²) in the worst case because chains are re-climbed, which gives you the next thing to improve.
+code:
+for (const { id: start } of rows) {
+  const path: string[] = [];
+  const onPath = new Set<string>();
+  let id: string | null = start;
+  while (id !== null && manager.has(id)) {
+    if (onPath.has(id)) return [...path.slice(path.indexOf(id)), id];
+    onPath.add(id);
+    path.push(id);
+    id = manager.get(id)!;
+  }
+}
+# Return only the loop, not the tail that led into it, closed by repeating its first id.
+hint: Walking a > b > c > d > c, which ids are in the cycle?
+why: c and d. The walk's prefix (a, b) leads into the loop but is not part of it; slicing from the first appearance of the repeated id cuts it off. Repeating the first id at the end makes a self-manager read as ["a", "a"].
+# Improve: colour ids grey while on the current climb and black once cleared, and stop at black.
+hint: If a climb runs into an id an earlier climb already proved reaches the top, what is left to learn?
+why: Nothing, so stop. Each id turns grey once and black once, which makes the whole scan O(n). Grey, not black, is what proves a cycle: black means "seen before, on a different climb that ended at the top".
+code:
+while (id !== null && manager.has(id) && (colour.get(id) ?? WHITE) === WHITE) {
+  colour.set(id, GREY);
+  walk.push(id);
+  id = manager.get(id)!;
+}
+if (id !== null && colour.get(id) === GREY) return [...walk.slice(walk.indexOf(id)), id];
+for (const done of walk) colour.set(done, BLACK);
+# Edge cases: empty list, self-manager, two separate groups, two cycles, a dangling managerId.
+hint: With two cycles, which one is "the first"?
+why: The one reached first when starting climbs in list order. An empty list and a lone root have no cycle. A dangling managerId is the top. Saying which one you return, and why, matters as much as returning it.
+== pseudocode
+manager = map id -> managerId
+colour = all white
+for each start in list order, if white:
+    walk = []
+    id = start
+    while id exists and is white: colour grey, add to walk, id = manager[id]
+    if id is grey: return walk from id's first appearance, then id again
+    colour every id in walk black
+return null

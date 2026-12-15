@@ -1,0 +1,4 @@
+@kind Recursive DFS
+@big-o O(n) time · O(h) stack
+@order 2
+Two passes. The first counts ids over the whole tree, because "duplicate" is a fact about the whole tree, not about what has been seen so far; flagging every copy makes the answer independent of traversal order. The second visits each employee with its path and its manager's salary, the two things a node cannot know about itself. Each rule is one line, and a node can break several.

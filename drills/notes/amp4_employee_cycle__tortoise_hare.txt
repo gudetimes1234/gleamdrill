@@ -1,0 +1,4 @@
+@kind Tortoise and Hare
+@big-o O(n) time · O(1) per climb
+@order 2
+Floyd's cycle finding, because every employee has at most one manager: the chain is a linked list. The hare climbs two for the tortoise's one; meeting proves a loop. Restarting one pointer at the start and moving both one step at a time, they meet where the loop begins, and one lap lists it. A set of cleared ids keeps the total linear. Worth knowing as the answer to "can you do it without a visited set per walk?".

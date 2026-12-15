@@ -166,3 +166,9 @@ string-prefix-patterns-and-graphemes	String prefix patterns and graphemes
 pipelines	Pipelines
 records-labelled-args-and-update-syntax	Records: labelled args and update syntax
 gleam-set-for-membership-and-dedupe	gleam/set for membership and dedupe
+snake	Snake
+schema-validator	Schema Validator
+employee-tree-rules	Employee Tree Rules
+employee-manager-cycle	Employee Manager Cycle
+json-stringify	JSON.stringify
+feature-gate-evaluator	Feature Gate Evaluator

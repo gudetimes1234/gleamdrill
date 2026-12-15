@@ -4,6 +4,1295 @@
 import gleamdrill/content/problem.{Check}
 import gleamdrill/content/problems/generated/embedded.{type Embedded, Embedded}
 
+pub fn amp1_snake() -> Embedded {
+  Embedded(
+    solutions: [
+      #(
+        "Occupancy Set",
+        "O(n) per step · O(n) space",
+        "Collision as a set lookup: every body cell keyed \"x,y\", minus the tail when the snake is not eating, then one has() for the new head. A switch computes the head, and a reversal is caught as \"same axis as now\", which covers straight on and straight back in one test. The set is rebuilt each tick, so it is no faster than scanning the array here; it is the version to reach for once the game keeps the set across ticks and updates it as the head and tail move.",
+        "export type Point = [number, number];
+export type Dir = \"up\" | \"down\" | \"left\" | \"right\";
+export type Status = \"playing\" | \"dead\";
+export type Game = {
+  width: number;
+  height: number;
+  snake: Point[];
+  dir: Dir;
+  food: Point[];
+  status: Status;
+};
+
+const key = ([x, y]: Point) => `${x},${y}`;
+
+function heading(snake: Point[]): Dir {
+  if (snake.length < 2) return \"right\";
+  const [[hx, hy], [nx, ny]] = snake;
+  if (hx !== nx) return hx > nx ? \"right\" : \"left\";
+  return hy > ny ? \"down\" : \"up\";
+}
+
+export function createGame(width: number, height: number, snake: Point[], food: Point[]): Game {
+  return {
+    width,
+    height,
+    snake: snake.map(([x, y]) => [x, y]),
+    dir: heading(snake),
+    food: food.map(([x, y]) => [x, y]),
+    status: \"playing\",
+  };
+}
+
+export function step(game: Game, dir: Dir): Game {
+  if (game.status === \"dead\") return game;
+  const dead = (d: Dir): Game => ({ ...game, dir: d, status: \"dead\" });
+
+  const vertical = (d: Dir) => d === \"up\" || d === \"down\";
+  // A turn on the same axis is either straight on or straight back; only a
+  // change of axis is a real turn.
+  const next = vertical(dir) === vertical(game.dir) ? game.dir : dir;
+
+  let [x, y] = game.snake[0];
+  switch (next) {
+    case \"up\": y -= 1; break;
+    case \"down\": y += 1; break;
+    case \"left\": x -= 1; break;
+    case \"right\": x += 1; break;
+  }
+  if (x < 0 || y < 0 || x >= game.width || y >= game.height) return dead(next);
+  const head: Point = [x, y];
+
+  const eats = game.food.length > 0 && key(game.food[0]) === key(head);
+  const occupied = new Set(game.snake.map(key));
+  if (!eats) occupied.delete(key(game.snake[game.snake.length - 1]));
+  if (occupied.has(key(head))) return dead(next);
+
+  const snake = [head, ...game.snake];
+  if (!eats) snake.pop();
+  return { ...game, dir: next, snake, food: eats ? game.food.slice(1) : game.food };
+}",
+      ),
+      #(
+        "Delta Table",
+        "O(n) per step · O(n) space",
+        "Two lookup tables carry the rules that the buggy starter scattered through if-statements: DELTA turns a direction into a step, OPPOSITE turns a reversal back into the current heading. The order of checks is the whole design: ignore a reversal, move the head, die on a wall, decide whether this tick eats, then check the body as it will be after the move (the tail leaves unless you eat), and only then build the new state. Every return is a fresh object, so the caller's game never changes and a dead game is returned as it was.",
+        "export type Point = [number, number];
+export type Dir = \"up\" | \"down\" | \"left\" | \"right\";
+export type Status = \"playing\" | \"dead\";
+export type Game = {
+  width: number;
+  height: number;
+  snake: Point[];
+  dir: Dir;
+  food: Point[];
+  status: Status;
+};
+
+const DELTA: Record<Dir, Point> = {
+  up: [0, -1],
+  down: [0, 1],
+  left: [-1, 0],
+  right: [1, 0],
+};
+
+const OPPOSITE: Record<Dir, Dir> = {
+  up: \"down\",
+  down: \"up\",
+  left: \"right\",
+  right: \"left\",
+};
+
+const same = (a: Point, b: Point) => a[0] === b[0] && a[1] === b[1];
+
+function heading(snake: Point[]): Dir {
+  if (snake.length < 2) return \"right\";
+  const [[hx, hy], [nx, ny]] = snake;
+  if (hx > nx) return \"right\";
+  if (hx < nx) return \"left\";
+  return hy > ny ? \"down\" : \"up\";
+}
+
+export function createGame(width: number, height: number, snake: Point[], food: Point[]): Game {
+  return {
+    width,
+    height,
+    snake: snake.map(([x, y]) => [x, y]),
+    dir: heading(snake),
+    food: food.map(([x, y]) => [x, y]),
+    status: \"playing\",
+  };
+}
+
+export function step(game: Game, dir: Dir): Game {
+  if (game.status === \"dead\") return game;
+  const next = dir === OPPOSITE[game.dir] ? game.dir : dir;
+  const [dx, dy] = DELTA[next];
+  const [hx, hy] = game.snake[0];
+  const head: Point = [hx + dx, hy + dy];
+
+  const offBoard = head[0] < 0 || head[1] < 0 || head[0] >= game.width || head[1] >= game.height;
+  if (offBoard) return { ...game, dir: next, status: \"dead\" };
+
+  const eats = game.food.length > 0 && same(head, game.food[0]);
+  // The tail moves out of the way this tick unless the snake is growing.
+  const body = eats ? game.snake : game.snake.slice(0, -1);
+  if (body.some((part) => same(part, head))) return { ...game, dir: next, status: \"dead\" };
+
+  return {
+    ...game,
+    dir: next,
+    snake: [head, ...body],
+    food: eats ? game.food.slice(1) : game.food,
+  };
+}",
+      ),
+    ],
+    check: Check(
+      signature: "export function createGame(width: number, height: number, snake: Point[], food: Point[]): Game
+
+export function step(game: Game, dir: Dir): Game",
+      starter: "// Fix and finish. This snake is close: it was written in a hurry and the
+// harness says some of it is wrong. Run it first and read what fails before
+// you change anything.
+export type Point = [number, number]; // [x, y]; row 0 is the top
+export type Dir = \"up\" | \"down\" | \"left\" | \"right\";
+export type Status = \"playing\" | \"dead\";
+export type Game = {
+  width: number;
+  height: number;
+  snake: Point[]; // head first
+  dir: Dir;
+  food: Point[]; // food[0] is on the board, the rest come after it
+  status: Status;
+};
+
+const DELTA: Record<Dir, Point> = {
+  up: [0, -1],
+  down: [0, 1],
+  left: [-1, 0],
+  right: [1, 0],
+};
+
+function heading(snake: Point[]): Dir {
+  if (snake.length < 2) return \"right\";
+  const [[hx, hy], [nx, ny]] = snake;
+  if (hx > nx) return \"right\";
+  if (hx < nx) return \"left\";
+  return hy > ny ? \"down\" : \"up\";
+}
+
+export function createGame(width: number, height: number, snake: Point[], food: Point[]): Game {
+  return { width, height, snake, dir: heading(snake), food, status: \"playing\" };
+}
+
+export function step(game: Game, dir: Dir): Game {
+  if (game.status === \"dead\") return game;
+  const [dx, dy] = DELTA[dir];
+  const [hx, hy] = game.snake[0];
+  const head: Point = [hx + dx, hy + dy];
+
+  if (head[0] < 0 || head[1] < 0 || head[0] > game.width || head[1] > game.height) {
+    return { ...game, dir, status: \"dead\" };
+  }
+
+  // TODO: running into your own body should kill the snake.
+
+  const snake = [head, ...game.snake.slice(0, -1)];
+  let food = game.food;
+  if (food.length > 0 && head[0] === food[0][0] && head[1] === food[0][1]) {
+    food = food.slice(1);
+  }
+  return { ...game, dir, snake, food };
+}",
+      harness: "import * as solution from \"./solution\";
+
+const show = (v: unknown) => JSON.stringify(v) ?? \"undefined\";
+
+// A case that throws shows the error as its actual value instead of
+// stopping the whole run: in a fix-and-finish drill the crash is the clue.
+function attempt(f: () => unknown): string {
+  try {
+    return show(f());
+  } catch (error) {
+    return `threw ${error}`;
+  }
+}
+
+type Game = solution.Game;
+const view = (g: Game) => ({ status: g.status, dir: g.dir, snake: g.snake, food: g.food });
+
+function play(game: Game, moves: string): Game {
+  const dirs: Record<string, solution.Dir> = { U: \"up\", D: \"down\", L: \"left\", R: \"right\" };
+  for (const m of moves) game = solution.step(game, dirs[m]);
+  return game;
+}
+
+export function run(): [string, string, string][] {
+  if (typeof solution.createGame !== \"function\" || typeof solution.step !== \"function\") {
+    throw new Error(\"__signature_mismatch__\");
+  }
+  const { createGame, step } = solution;
+  const fresh = () => createGame(5, 5, [[2, 2], [1, 2], [0, 2]], [[4, 4]]);
+  return [
+    [
+      \"createGame reads the heading from head and neck\",
+      show({ status: \"playing\", dir: \"right\", snake: [[2, 2], [1, 2], [0, 2]], food: [[4, 4]] }),
+      attempt(() => view(fresh())),
+    ],
+    [
+      \"a one-cell snake starts heading right\",
+      show(\"right\"),
+      attempt(() => createGame(3, 3, [[1, 1]], []).dir),
+    ],
+    [
+      \"plain move: head forward, tail follows\",
+      show({ status: \"playing\", dir: \"right\", snake: [[3, 2], [2, 2], [1, 2]], food: [[4, 4]] }),
+      attempt(() => view(step(fresh(), \"right\"))),
+    ],
+    [
+      \"turning up moves toward row 0\",
+      show([[2, 1], [2, 2], [1, 2]]),
+      attempt(() => step(fresh(), \"up\").snake),
+    ],
+    [
+      \"eating grows by exactly one and serves the next food\",
+      show({ status: \"playing\", dir: \"right\", snake: [[3, 2], [2, 2], [1, 2], [0, 2]], food: [[0, 0]] }),
+      attempt(() => view(step(createGame(5, 5, [[2, 2], [1, 2], [0, 2]], [[3, 2], [0, 0]]), \"right\"))),
+    ],
+    [
+      \"after the last food the queue is empty and the game goes on\",
+      show({ status: \"playing\", dir: \"right\", snake: [[4, 2], [3, 2], [2, 2], [1, 2]], food: [] }),
+      attempt(() => view(play(createGame(5, 5, [[2, 2], [1, 2], [0, 2]], [[3, 2]]), \"RR\"))),
+    ],
+    [
+      \"hitting the right wall kills, the snake stays put\",
+      show({ status: \"dead\", dir: \"right\", snake: [[4, 2], [3, 2]], food: [] }),
+      attempt(() => view(step(createGame(5, 5, [[4, 2], [3, 2]], []), \"right\"))),
+    ],
+    [
+      \"hitting the top wall kills\",
+      show(\"dead\"),
+      attempt(() => step(createGame(5, 5, [[2, 0], [2, 1]], []), \"up\").status),
+    ],
+    [
+      \"hitting your own body kills\",
+      show(\"dead\"),
+      attempt(
+        () => play(createGame(6, 6, [[2, 2], [1, 2], [0, 2], [0, 3], [1, 3], [2, 3], [3, 3]], []), \"D\").status,
+      ),
+    ],
+    [
+      \"chasing your own tail is legal: it moves away this tick\",
+      show({ status: \"playing\", dir: \"down\", snake: [[1, 2], [1, 1], [2, 1], [2, 2]], food: [] }),
+      attempt(() => view(step(createGame(4, 4, [[1, 1], [2, 1], [2, 2], [1, 2]], []), \"down\"))),
+    ],
+    [
+      \"reversing is ignored: it keeps going the way it was\",
+      show([[3, 2], [2, 2], [1, 2]]),
+      attempt(() => step(fresh(), \"left\").snake),
+    ],
+    [
+      \"a dead game stays dead\",
+      show({ status: \"dead\", dir: \"right\", snake: [[4, 2], [3, 2]], food: [] }),
+      attempt(() => view(play(createGame(5, 5, [[4, 2], [3, 2]], []), \"RUU\"))),
+    ],
+    [
+      \"step does not change the game it was given\",
+      show({ status: \"playing\", dir: \"right\", snake: [[2, 2], [1, 2], [0, 2]], food: [[3, 2]] }),
+      attempt(() => {
+        const game = createGame(5, 5, [[2, 2], [1, 2], [0, 2]], [[3, 2]]);
+        step(game, \"right\");
+        step(game, \"up\");
+        return view(game);
+      }),
+    ],
+  ];
+}",
+      graded: True,
+    ),
+  )
+}
+
+pub fn amp2_schema_validator() -> Embedded {
+  Embedded(
+    solutions: [
+      #(
+        "Explicit Stack",
+        "O(n) time · O(d) space",
+        "The recursion turned into a loop over a stack of (value, schema, path) triples. Nothing about the checks changes, but the depth of the input no longer depends on the call stack, which is the follow-up an interviewer asks after the recursive version (\"what if the document is 100,000 levels deep?\"). Errors come out in a different order, which is why the prompt allows any order. A type table replaces typeOf, and Object.hasOwn keeps a field named \"constructor\" from finding Object.prototype.",
+        "export type Schema =
+  | { type: \"string\"; optional?: boolean }
+  | { type: \"number\"; optional?: boolean }
+  | { type: \"boolean\"; optional?: boolean }
+  | { type: \"array\"; items: Schema; optional?: boolean }
+  | { type: \"object\"; properties: Record<string, Schema>; optional?: boolean };
+
+export type Reason = \"missing\" | \"wrong type\" | \"unexpected field\";
+export type ValidationError = { path: string; reason: Reason };
+
+const matches: Record<Schema[\"type\"], (v: unknown) => boolean> = {
+  string: (v) => typeof v === \"string\",
+  number: (v) => typeof v === \"number\",
+  boolean: (v) => typeof v === \"boolean\",
+  array: (v) => Array.isArray(v),
+  object: (v) => typeof v === \"object\" && v !== null && !Array.isArray(v),
+};
+
+export function validate(value: unknown, schema: Schema): ValidationError[] {
+  const errors: ValidationError[] = [];
+  const stack: [unknown, Schema, string][] = [[value, schema, \"$\"]];
+  while (stack.length > 0) {
+    const [v, s, path] = stack.pop()!;
+    if (!matches[s.type](v)) {
+      errors.push({ path, reason: \"wrong type\" });
+      continue;
+    }
+    if (s.type === \"array\") {
+      (v as unknown[]).forEach((item, i) => stack.push([item, s.items, `${path}[${i}]`]));
+    } else if (s.type === \"object\") {
+      const record = v as Record<string, unknown>;
+      const keys = new Set([...Object.keys(s.properties), ...Object.keys(record)]);
+      for (const key of keys) {
+        const child = Object.hasOwn(s.properties, key) ? s.properties[key] : undefined;
+        const at = `${path}.${key}`;
+        if (child === undefined) errors.push({ path: at, reason: \"unexpected field\" });
+        else if (record[key] !== undefined) stack.push([record[key], child, at]);
+        else if (!child.optional) errors.push({ path: at, reason: \"missing\" });
+      }
+    }
+  }
+  return errors;
+}",
+      ),
+      #(
+        "Recursive",
+        "O(n) time · O(d) space",
+        "One function per node: check the type, stop there if it is wrong (a string where an object belongs has no fields worth complaining about), then recurse into array items with [i] and object fields with .key, collecting into one shared list. typeOf separates the three things typeof calls \"object\": null, arrays and records. Unexpected fields are a second pass over the value's own keys, using Object.hasOwn rather than `in`, which would find \"toString\" on every object.",
+        "export type Schema =
+  | { type: \"string\"; optional?: boolean }
+  | { type: \"number\"; optional?: boolean }
+  | { type: \"boolean\"; optional?: boolean }
+  | { type: \"array\"; items: Schema; optional?: boolean }
+  | { type: \"object\"; properties: Record<string, Schema>; optional?: boolean };
+
+export type Reason = \"missing\" | \"wrong type\" | \"unexpected field\";
+export type ValidationError = { path: string; reason: Reason };
+
+function typeOf(value: unknown): string {
+  if (value === null) return \"null\";
+  if (Array.isArray(value)) return \"array\";
+  return typeof value;
+}
+
+export function validate(value: unknown, schema: Schema): ValidationError[] {
+  const errors: ValidationError[] = [];
+  check(value, schema, \"$\", errors);
+  return errors;
+}
+
+function check(value: unknown, schema: Schema, path: string, errors: ValidationError[]): void {
+  if (typeOf(value) !== schema.type) {
+    errors.push({ path, reason: \"wrong type\" });
+    return;
+  }
+  if (schema.type === \"array\") {
+    (value as unknown[]).forEach((item, i) => check(item, schema.items, `${path}[${i}]`, errors));
+  } else if (schema.type === \"object\") {
+    const record = value as Record<string, unknown>;
+    for (const [key, child] of Object.entries(schema.properties)) {
+      if (record[key] === undefined) {
+        if (!child.optional) errors.push({ path: `${path}.${key}`, reason: \"missing\" });
+      } else {
+        check(record[key], child, `${path}.${key}`, errors);
+      }
+    }
+    for (const key of Object.keys(record)) {
+      if (!Object.hasOwn(schema.properties, key)) errors.push({ path: `${path}.${key}`, reason: \"unexpected field\" });
+    }
+  }
+}",
+      ),
+    ],
+    check: Check(
+      signature: "export function validate(value: unknown, schema: Schema): ValidationError[]",
+      starter: "// A schema is a type, plus `items` for an array and `properties` for an
+// object. Every property is required unless its schema says optional: true.
+export type Schema =
+  | { type: \"string\"; optional?: boolean }
+  | { type: \"number\"; optional?: boolean }
+  | { type: \"boolean\"; optional?: boolean }
+  | { type: \"array\"; items: Schema; optional?: boolean }
+  | { type: \"object\"; properties: Record<string, Schema>; optional?: boolean };
+
+export type Reason = \"missing\" | \"wrong type\" | \"unexpected field\";
+export type ValidationError = { path: string; reason: Reason }; // path like \"$.user.tags[2]\"
+
+export function validate(value: unknown, schema: Schema): ValidationError[] {
+  // todo
+  return [];
+}",
+      harness: "import * as solution from \"./solution\";
+
+const show = (v: unknown) => JSON.stringify(v) ?? \"undefined\";
+
+function attempt(f: () => unknown): string {
+  try {
+    return show(f());
+  } catch (error) {
+    return `threw ${error}`;
+  }
+}
+
+type E = solution.ValidationError;
+// Errors may come back in any order; compare them sorted by path, then reason.
+const sorted = (errors: E[]) =>
+  [...errors].sort((a, b) => (a.path + \" \" + a.reason < b.path + \" \" + b.reason ? -1 : 1));
+const errs = (...pairs: [string, solution.Reason][]) => sorted(pairs.map(([path, reason]) => ({ path, reason })));
+
+const user: solution.Schema = {
+  type: \"object\",
+  properties: {
+    name: { type: \"string\" },
+    age: { type: \"number\" },
+    admin: { type: \"boolean\", optional: true },
+    tags: { type: \"array\", items: { type: \"string\" } },
+    address: {
+      type: \"object\",
+      properties: { city: { type: \"string\" }, zip: { type: \"string\" } },
+    },
+  },
+};
+const good = () => ({ name: \"Ada\", age: 36, tags: [\"x\"], address: { city: \"London\", zip: \"N1\" } });
+
+export function run(): [string, string, string][] {
+  if (typeof solution.validate !== \"function\") throw new Error(\"__signature_mismatch__\");
+  const check = (value: unknown, schema: solution.Schema) => () => sorted(solution.validate(value, schema));
+  return [
+    [\"a valid object has no errors\", show([]), attempt(check(good(), user))],
+    [\"an optional field may be present\", show([]), attempt(check({ ...good(), admin: true }, user))],
+    [
+      \"a missing field\",
+      show(errs([\"$.age\", \"missing\"])),
+      attempt(check({ name: \"Ada\", tags: [], address: { city: \"L\", zip: \"Z\" } }, user)),
+    ],
+    [\"a field of the wrong type\", show(errs([\"$.age\", \"wrong type\"])), attempt(check({ ...good(), age: \"36\" }, user))],
+    [\"an unexpected field\", show(errs([\"$.email\", \"unexpected field\"])), attempt(check({ ...good(), email: \"a@b\" }, user))],
+    [
+      \"a nested object reports its full path\",
+      show(errs([\"$.address.zip\", \"missing\"])),
+      attempt(check({ ...good(), address: { city: \"London\" } }, user)),
+    ],
+    [\"a bad array element names its index\", show(errs([\"$.tags[1]\", \"wrong type\"])), attempt(check({ ...good(), tags: [\"a\", 2, \"c\"] }, user))],
+    [\"an empty array is valid\", show([]), attempt(check({ ...good(), tags: [] }, user))],
+    [
+      \"objects inside an array\",
+      show(errs([\"$[1].id\", \"wrong type\"], [\"$[2].id\", \"missing\"])),
+      attempt(check([{ id: 1 }, { id: \"2\" }, {}], { type: \"array\", items: { type: \"object\", properties: { id: { type: \"number\" } } } })),
+    ],
+    [\"null is not an object\", show(errs([\"$.address\", \"wrong type\"])), attempt(check({ ...good(), address: null }, user))],
+    [\"an array is not an object\", show(errs([\"$.address\", \"wrong type\"])), attempt(check({ ...good(), address: [] }, user))],
+    [\"a wrong root type is one error at $\", show(errs([\"$\", \"wrong type\"])), attempt(check(\"Ada\", user))],
+    [\"a wrong type does not look inside\", show(errs([\"$.tags\", \"wrong type\"])), attempt(check({ ...good(), tags: \"a,b\" }, user))],
+    [
+      \"every error is reported, not just the first\",
+      show(errs([\"$.address.city\", \"wrong type\"], [\"$.age\", \"missing\"], [\"$.extra\", \"unexpected field\"], [\"$.name\", \"wrong type\"])),
+      attempt(check({ name: 1, tags: [], address: { city: 2, zip: \"Z\" }, extra: true }, user)),
+    ],
+    [\"a scalar schema\", show(errs([\"$\", \"wrong type\"])), attempt(check(true, { type: \"number\" }))],
+    [
+      \"a field named like an Object method is still unexpected\",
+      show(errs([\"$.constructor\", \"unexpected field\"], [\"$.toString\", \"unexpected field\"])),
+      attempt(check({ ...good(), constructor: 1, toString: \"x\" }, user)),
+    ],
+  ];
+}",
+      graded: True,
+    ),
+  )
+}
+
+pub fn amp3_employee_tree() -> Embedded {
+  Embedded(
+    solutions: [
+      #(
+        "Flatten, then Rule Table",
+        "O(n) time · O(n) space",
+        "Walk the tree once, breadth first, into a flat list of (employee, path, manager), then run the rules over the list. The queue is the array itself with an index walking it, so there is no shift() cost. The rules are data, a list of [name, predicate] pairs, which is the shape to show when the interviewer's next line is \"now add a rule\".",
+        "export type Employee = {
+  id: string;
+  name: string;
+  salary: number;
+  reports: Employee[];
+};
+
+export type Rule = \"missing name\" | \"not paid less than manager\" | \"too many reports\" | \"duplicate id\";
+export type Violation = { path: string; rule: Rule };
+
+export const MAX_REPORTS = 3;
+
+type Visit = { employee: Employee; path: string; manager: Employee | null };
+
+export function validateTree(root: Employee): Violation[] {
+  // One breadth-first walk lists every node with its path and manager; the
+  // rules then run over a flat list, which is easier to read and to extend.
+  const visits: Visit[] = [{ employee: root, path: root.id, manager: null }];
+  for (let i = 0; i < visits.length; i++) {
+    const { employee, path } = visits[i];
+    for (const report of employee.reports) {
+      visits.push({ employee: report, path: `${path}/${report.id}`, manager: employee });
+    }
+  }
+
+  const ids = new Map<string, number>();
+  for (const { employee } of visits) ids.set(employee.id, (ids.get(employee.id) ?? 0) + 1);
+
+  const rules: [Rule, (v: Visit) => boolean][] = [
+    [\"missing name\", (v) => v.employee.name.trim() === \"\"],
+    [\"not paid less than manager\", (v) => v.manager !== null && v.employee.salary >= v.manager.salary],
+    [\"too many reports\", (v) => v.employee.reports.length > MAX_REPORTS],
+    [\"duplicate id\", (v) => ids.get(v.employee.id)! > 1],
+  ];
+  return visits.flatMap((v) => rules.filter(([, broken]) => broken(v)).map(([rule]) => ({ path: v.path, rule })));
+}",
+      ),
+      #(
+        "Recursive DFS",
+        "O(n) time · O(h) stack",
+        "Two passes. The first counts ids over the whole tree, because \"duplicate\" is a fact about the whole tree, not about what has been seen so far; flagging every copy makes the answer independent of traversal order. The second visits each employee with its path and its manager's salary, the two things a node cannot know about itself. Each rule is one line, and a node can break several.",
+        "export type Employee = {
+  id: string;
+  name: string;
+  salary: number;
+  reports: Employee[];
+};
+
+export type Rule = \"missing name\" | \"not paid less than manager\" | \"too many reports\" | \"duplicate id\";
+export type Violation = { path: string; rule: Rule };
+
+export const MAX_REPORTS = 3;
+
+export function validateTree(root: Employee): Violation[] {
+  const seen = new Map<string, number>();
+  const count = (e: Employee): void => {
+    seen.set(e.id, (seen.get(e.id) ?? 0) + 1);
+    e.reports.forEach(count);
+  };
+  count(root);
+
+  const violations: Violation[] = [];
+  const visit = (e: Employee, path: string, managerSalary: number | null): void => {
+    const flag = (rule: Rule) => violations.push({ path, rule });
+    if (e.name.trim() === \"\") flag(\"missing name\");
+    if (managerSalary !== null && e.salary >= managerSalary) flag(\"not paid less than manager\");
+    if (e.reports.length > MAX_REPORTS) flag(\"too many reports\");
+    if (seen.get(e.id)! > 1) flag(\"duplicate id\");
+    for (const report of e.reports) visit(report, `${path}/${report.id}`, e.salary);
+  };
+  visit(root, root.id, null);
+  return violations;
+}",
+      ),
+    ],
+    check: Check(
+      signature: "export function validateTree(root: Employee): Violation[]",
+      starter: "export type Employee = {
+  id: string;
+  name: string;
+  salary: number;
+  reports: Employee[];
+};
+
+// The rules, checked on every employee in the tree:
+//   \"missing name\"                the name is empty or only spaces
+//   \"not paid less than manager\"  salary >= their direct manager's salary
+//   \"too many reports\"            more than MAX_REPORTS direct reports
+//   \"duplicate id\"                the id appears more than once anywhere (flag every copy)
+export type Rule = \"missing name\" | \"not paid less than manager\" | \"too many reports\" | \"duplicate id\";
+export type Violation = { path: string; rule: Rule }; // path: ids from the root, \"ceo/cto/ann\"
+
+export const MAX_REPORTS = 3;
+
+export function validateTree(root: Employee): Violation[] {
+  // todo
+  return [];
+}",
+      harness: "import * as solution from \"./solution\";
+
+const show = (v: unknown) => JSON.stringify(v) ?? \"undefined\";
+
+function attempt(f: () => unknown): string {
+  try {
+    return show(f());
+  } catch (error) {
+    return `threw ${error}`;
+  }
+}
+
+type Employee = solution.Employee;
+type V = solution.Violation;
+const sorted = (vs: V[]) => [...vs].sort((a, b) => (a.path + \" \" + a.rule < b.path + \" \" + b.rule ? -1 : 1));
+const vs = (...pairs: [string, solution.Rule][]) => sorted(pairs.map(([path, rule]) => ({ path, rule })));
+
+const e = (id: string, salary: number, reports: Employee[] = [], name = id.toUpperCase()): Employee => ({
+  id,
+  name,
+  salary,
+  reports,
+});
+
+const company = () =>
+  e(\"ceo\", 500, [
+    e(\"cto\", 300, [e(\"ann\", 150), e(\"bob\", 140, [e(\"cat\", 90)])]),
+    e(\"cfo\", 280, [e(\"dan\", 120)]),
+  ]);
+
+export function run(): [string, string, string][] {
+  if (typeof solution.validateTree !== \"function\") throw new Error(\"__signature_mismatch__\");
+  const check = (root: Employee) => () => sorted(solution.validateTree(root));
+  return [
+    [\"a valid tree has no violations\", show([]), attempt(check(company()))],
+    [\"one employee, no reports\", show([]), attempt(check(e(\"solo\", 100)))],
+    [\"an empty name\", show(vs([\"ceo/cfo/dan\", \"missing name\"])), attempt(check(
+      e(\"ceo\", 500, [e(\"cto\", 300, [e(\"ann\", 150), e(\"bob\", 140, [e(\"cat\", 90)])]), e(\"cfo\", 280, [e(\"dan\", 120, [], \"  \")])]),
+    ))],
+    [\"paid the same as the manager is a violation\", show(vs([\"ceo/cto\", \"not paid less than manager\"])), attempt(check(
+      e(\"ceo\", 300, [e(\"cto\", 300)]),
+    ))],
+    [\"the salary rule compares with the direct manager only\", show(vs([\"ceo/a/b\", \"not paid less than manager\"])), attempt(check(
+      e(\"ceo\", 500, [e(\"a\", 100, [e(\"b\", 200)])]),
+    ))],
+    [\"more than three reports\", show(vs([\"ceo\", \"too many reports\"])), attempt(check(
+      e(\"ceo\", 500, [e(\"a\", 1), e(\"b\", 1), e(\"c\", 1), e(\"d\", 1)]),
+    ))],
+    [\"exactly three reports is fine\", show([]), attempt(check(e(\"ceo\", 500, [e(\"a\", 1), e(\"b\", 1), e(\"c\", 1)])))],
+    [\"a duplicate id flags every copy, in different branches\", show(vs([\"ceo/a/x\", \"duplicate id\"], [\"ceo/b/x\", \"duplicate id\"])), attempt(check(
+      e(\"ceo\", 500, [e(\"a\", 100, [e(\"x\", 50)]), e(\"b\", 100, [e(\"x\", 50)])]),
+    ))],
+    [\"a deep path\", show(vs([\"l0/l1/l2/l3/l4/l5\", \"not paid less than manager\"])), attempt(check(
+      e(\"l0\", 60, [e(\"l1\", 50, [e(\"l2\", 40, [e(\"l3\", 30, [e(\"l4\", 20, [e(\"l5\", 25)])])])])]),
+    ))],
+    [\"several rules broken by one employee\", show(vs([\"ceo/m\", \"missing name\"], [\"ceo/m\", \"not paid less than manager\"], [\"ceo/m\", \"too many reports\"])), attempt(check(
+      e(\"ceo\", 100, [e(\"m\", 100, [e(\"a\", 1), e(\"b\", 1), e(\"c\", 1), e(\"d\", 1)], \"\")]),
+    ))],
+  ];
+}",
+      graded: True,
+    ),
+  )
+}
+
+pub fn amp4_employee_cycle() -> Embedded {
+  Embedded(
+    solutions: [
+      #(
+        "Brute Force",
+        "O(n²) time · O(n) space",
+        "The honest baseline the clever version has to beat. It is the problem statement written out, so it is the one you can always reach for when the optimisation will not come — and having it next to the fast version makes clear exactly what the fast version buys.
+
+From each employee, climb the managers with a set of the ids on this climb only. Seeing one again is a cycle; reaching the top is not. Correct and short, but the climbs repeat each other: a chain of n employees is climbed n times.",
+        "export type Row = { id: string; managerId: string | null };
+
+export function findCycle(rows: Row[]): string[] | null {
+  const manager = new Map(rows.map((r) => [r.id, r.managerId]));
+
+  // From every employee, climb with a fresh memory of this climb only.
+  for (const { id: start } of rows) {
+    const path: string[] = [];
+    const onPath = new Set<string>();
+    let id: string | null = start;
+    while (id !== null && manager.has(id)) {
+      if (onPath.has(id)) return [...path.slice(path.indexOf(id)), id];
+      onPath.add(id);
+      path.push(id);
+      id = manager.get(id)!;
+    }
+  }
+  return null;
+}",
+      ),
+      #(
+        "Tortoise and Hare",
+        "O(n) time · O(1) per climb",
+        "Floyd's cycle finding, because every employee has at most one manager: the chain is a linked list. The hare climbs two for the tortoise's one; meeting proves a loop. Restarting one pointer at the start and moving both one step at a time, they meet where the loop begins, and one lap lists it. A set of cleared ids keeps the total linear. Worth knowing as the answer to \"can you do it without a visited set per walk?\".",
+        "export type Row = { id: string; managerId: string | null };
+
+export function findCycle(rows: Row[]): string[] | null {
+  const manager = new Map(rows.map((r) => [r.id, r.managerId]));
+  const up = (id: string | null): string | null =>
+    id !== null && manager.has(id) ? manager.get(id)! : null;
+  const cleared = new Set<string>();
+
+  for (const { id: start } of rows) {
+    if (cleared.has(start)) continue;
+    // Floyd: the hare climbs two for the tortoise's one. If the chain reaches
+    // the top they never meet; if it loops, the hare laps the tortoise.
+    let slow: string | null = start;
+    let fast: string | null = start;
+    do {
+      slow = up(slow);
+      fast = up(up(fast));
+    } while (fast !== null && slow !== fast);
+
+    if (fast === null) {
+      for (let id: string | null = start; id !== null && manager.has(id); id = up(id)) cleared.add(id);
+      continue;
+    }
+    // Restart one pointer at the start: stepping both by one, they meet where
+    // the loop begins. Then walk the loop once to list it.
+    let entry: string = start;
+    let meet: string = slow!;
+    while (entry !== meet) {
+      entry = up(entry)!;
+      meet = up(meet)!;
+    }
+    const cycle = [entry];
+    for (let id = up(entry)!; id !== entry; id = up(id)!) cycle.push(id);
+    return [...cycle, entry];
+  }
+  return null;
+}",
+      ),
+      #(
+        "Three Colours",
+        "O(n) time · O(n) space",
+        "White, grey, black. Grey marks the ids on the climb in progress; black marks ids already proven to reach the top. A climb stops at the top, at a black id (nothing new to learn), or at a grey id, which means it came back to itself: the cycle is the walk from that id's first appearance. Each id turns grey and then black once, so the whole list costs O(n). The tail that led into the loop is cut off by indexOf.",
+        "export type Row = { id: string; managerId: string | null };
+
+const WHITE = 0; // not seen yet
+const GREY = 1; // on the walk in progress
+const BLACK = 2; // seen before, and known to reach the top
+
+export function findCycle(rows: Row[]): string[] | null {
+  const manager = new Map(rows.map((r) => [r.id, r.managerId]));
+  const colour = new Map<string, number>();
+
+  for (const { id: start } of rows) {
+    if ((colour.get(start) ?? WHITE) !== WHITE) continue;
+    const walk: string[] = [];
+    let id: string | null = start;
+    while (id !== null && manager.has(id) && (colour.get(id) ?? WHITE) === WHITE) {
+      colour.set(id, GREY);
+      walk.push(id);
+      id = manager.get(id)!;
+    }
+    // Stopped on a grey id: this walk came back to itself.
+    if (id !== null && colour.get(id) === GREY) {
+      const cycle = walk.slice(walk.indexOf(id));
+      return [...cycle, id];
+    }
+    for (const done of walk) colour.set(done, BLACK);
+  }
+  return null;
+}",
+      ),
+    ],
+    check: Check(
+      signature: "export function findCycle(rows: Row[]): string[] | null",
+      starter: "// managerId is null at the top, and a managerId that names no employee also
+// counts as the top. Return the first cycle found when walking up from each
+// employee in list order, closed: [\"b\", \"c\", \"b\"] means b -> c -> b.
+export type Row = { id: string; managerId: string | null };
+
+export function findCycle(rows: Row[]): string[] | null {
+  // todo
+  return null;
+}",
+      harness: "import * as solution from \"./solution\";
+
+const show = (v: unknown) => JSON.stringify(v) ?? \"undefined\";
+
+function attempt(f: () => unknown): string {
+  try {
+    return show(f());
+  } catch (error) {
+    return `threw ${error}`;
+  }
+}
+
+// \"a>b c>d e\" is a reports to b, c to d, e at the top.
+const rows = (spec: string): solution.Row[] =>
+  spec.split(\" \").filter(Boolean).map((part) => {
+    const [id, managerId] = part.split(\">\");
+    return { id, managerId: managerId ?? null };
+  });
+
+export function run(): [string, string, string][] {
+  if (typeof solution.findCycle !== \"function\") throw new Error(\"__signature_mismatch__\");
+  const find = (spec: string) => () => solution.findCycle(rows(spec));
+  return [
+    [\"no employees\", show(null), attempt(find(\"\"))],
+    [\"a tree has no cycle\", show(null), attempt(find(\"ceo a>ceo b>ceo c>a d>a\"))],
+    [\"one employee at the top\", show(null), attempt(find(\"solo\"))],
+    [\"managing yourself\", show([\"a\", \"a\"]), attempt(find(\"ceo a>a\"))],
+    [\"two managing each other\", show([\"a\", \"b\", \"a\"]), attempt(find(\"a>b b>a\"))],
+    [\"a long cycle\", show([\"a\", \"b\", \"c\", \"d\", \"e\", \"a\"]), attempt(find(\"a>b b>c c>d d>e e>a\"))],
+    [\"the tail leading in is not part of it\", show([\"c\", \"d\", \"c\"]), attempt(find(\"a>b b>c c>d d>c\"))],
+    [\"two components, the cycle in the second\", show([\"x\", \"y\", \"z\", \"x\"]), attempt(find(\"ceo a>ceo b>a x>y y>z z>x\"))],
+    [\"two cycles: the first in list order wins\", show([\"p\", \"q\", \"p\"]), attempt(find(\"p>q q>p m>n n>m\"))],
+    [\"a manager id that names nobody is the top\", show(null), attempt(find(\"a>b b>ghost c>a\"))],
+    [\"found from a later start, listed in walking order\", show([\"c\", \"a\", \"b\", \"c\"]), attempt(find(\"top c>a a>b b>c\"))],
+  ];
+}",
+      graded: True,
+    ),
+  )
+}
+
+pub fn amp5_stringify() -> Embedded {
+  Embedded(
+    solutions: [
+      #(
+        "Explicit Stack",
+        "O(n) time · O(n) space",
+        "The same rules with the recursion turned into a stack of tasks: write a value, write literal text, or leave an object. \"Leave\" is what keeps the cycle check honest, since an object is only an ancestor until its closing bracket is written. Tasks pop last-in first-out, so each object's tasks are built in reading order and pushed reversed. The string escaping is a character loop rather than a regex, pairing surrogates by hand.",
+        "function quote(text: string): string {
+  let out = '\"';
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    const code = text.charCodeAt(i);
+    if (ch === '\"' || ch === \"\\\\\") out += \"\\\\\" + ch;
+    else if (ch === \"\\n\") out += \"\\\\n\";
+    else if (ch === \"\\r\") out += \"\\\\r\";
+    else if (ch === \"\\t\") out += \"\\\\t\";
+    else if (ch === \"\\b\") out += \"\\\\b\";
+    else if (ch === \"\\f\") out += \"\\\\f\";
+    else if (code < 0x20) out += \"\\\\u\" + code.toString(16).padStart(4, \"0\");
+    else if (code >= 0xd800 && code <= 0xdbff) {
+      const next = text.charCodeAt(i + 1);
+      if (next >= 0xdc00 && next <= 0xdfff) {
+        out += ch + text[i + 1];
+        i++;
+      } else out += \"\\\\u\" + code.toString(16);
+    } else if (code >= 0xdc00 && code <= 0xdfff) out += \"\\\\u\" + code.toString(16);
+    else out += ch;
+  }
+  return out + '\"';
+}
+
+// One unit of work: write a value, write literal text, or leave an object
+// (so the circular check knows it is no longer an ancestor).
+type Task =
+  | { kind: \"value\"; value: unknown }
+  | { kind: \"text\"; text: string }
+  | { kind: \"leave\"; object: object };
+
+function resolve(value: unknown, key: string): unknown {
+  if ((typeof value === \"object\" && value !== null) || typeof value === \"bigint\") {
+    const toJSON = (value as { toJSON?: unknown }).toJSON;
+    if (typeof toJSON === \"function\") return toJSON.call(value, key);
+  }
+  return value;
+}
+
+const skipped = (v: unknown) => v === undefined || typeof v === \"function\" || typeof v === \"symbol\";
+
+export function stringify(input: unknown): string | undefined {
+  const top = resolve(input, \"\");
+  if (skipped(top)) return undefined;
+
+  let out = \"\";
+  const ancestors = new Set<object>();
+  const stack: Task[] = [{ kind: \"value\", value: top }];
+  while (stack.length > 0) {
+    const task = stack.pop()!;
+    if (task.kind === \"text\") {
+      out += task.text;
+      continue;
+    }
+    if (task.kind === \"leave\") {
+      ancestors.delete(task.object);
+      continue;
+    }
+    const value = task.value;
+    if (value === null) out += \"null\";
+    else if (typeof value === \"boolean\") out += String(value);
+    else if (typeof value === \"number\") out += Number.isFinite(value) ? String(value) : \"null\";
+    else if (typeof value === \"string\") out += quote(value);
+    else if (typeof value === \"bigint\") throw new TypeError(\"Do not know how to serialize a BigInt\");
+    else {
+      const object = value as object;
+      if (ancestors.has(object)) throw new TypeError(\"Converting circular structure to JSON\");
+      ancestors.add(object);
+      // Tasks run last-in first-out, so build them in reading order and push
+      // them reversed.
+      const tasks: Task[] = [];
+      if (Array.isArray(object)) {
+        tasks.push({ kind: \"text\", text: \"[\" });
+        object.forEach((item, i) => {
+          if (i > 0) tasks.push({ kind: \"text\", text: \",\" });
+          const v = resolve(item, String(i));
+          tasks.push(skipped(v) ? { kind: \"text\", text: \"null\" } : { kind: \"value\", value: v });
+        });
+        tasks.push({ kind: \"text\", text: \"]\" });
+      } else {
+        tasks.push({ kind: \"text\", text: \"{\" });
+        let first = true;
+        for (const [k, item] of Object.entries(object)) {
+          const v = resolve(item, k);
+          if (skipped(v)) continue;
+          tasks.push({ kind: \"text\", text: (first ? \"\" : \",\") + quote(k) + \":\" });
+          tasks.push({ kind: \"value\", value: v });
+          first = false;
+        }
+        tasks.push({ kind: \"text\", text: \"}\" });
+      }
+      tasks.push({ kind: \"leave\", object });
+      for (let i = tasks.length - 1; i >= 0; i--) stack.push(tasks[i]);
+    }
+  }
+  return out;
+}",
+      ),
+      #(
+        "Recursive",
+        "O(n) time · O(d) space",
+        "Call toJSON first, with the key, because it can turn a Date into a string or a field into undefined. Then a switch on the type: null, booleans, numbers (non-finite become null), strings (one regex for quotes, backslashes, control characters and lone surrogates). Objects and arrays check the ancestor stack, not a visited set: the same object twice in a list is fine, only an object inside itself is a cycle. An undefined, function or symbol is dropped from an object and becomes null in an array.",
+        "const ESCAPES: Record<string, string> = {
+  '\"': '\\\\\"',
+  \"\\\\\": \"\\\\\\\\\",
+  \"\\b\": \"\\\\b\",
+  \"\\f\": \"\\\\f\",
+  \"\\n\": \"\\\\n\",
+  \"\\r\": \"\\\\r\",
+  \"\\t\": \"\\\\t\",
+};
+
+const hex4 = (code: number) => \"\\\\u\" + code.toString(16).padStart(4, \"0\");
+
+function quote(text: string): string {
+  // Control characters, the two characters JSON reserves, and a surrogate
+  // without its partner (which is not valid UTF-16 on its own).
+  const special = /[\"\\\\\\u0000-\\u001f]|[\\ud800-\\udbff](?![\\udc00-\\udfff])|(?<![\\ud800-\\udbff])[\\udc00-\\udfff]/g;
+  return '\"' + text.replace(special, (ch) => ESCAPES[ch] ?? hex4(ch.charCodeAt(0))) + '\"';
+}
+
+// Values JSON has no spelling for: left out of an object, null in an array.
+const unrepresentable = (v: unknown) => v === undefined || typeof v === \"function\" || typeof v === \"symbol\";
+
+export function stringify(value: unknown): string | undefined {
+  const ancestors: object[] = [];
+
+  function write(value: unknown, key: string): string | undefined {
+    if ((value !== null && typeof value === \"object\") || typeof value === \"bigint\") {
+      const toJSON = (value as { toJSON?: unknown }).toJSON;
+      if (typeof toJSON === \"function\") value = toJSON.call(value, key);
+    }
+    if (value === null) return \"null\";
+    if (unrepresentable(value)) return undefined;
+    switch (typeof value) {
+      case \"boolean\":
+        return String(value);
+      case \"number\":
+        return Number.isFinite(value) ? String(value) : \"null\";
+      case \"string\":
+        return quote(value);
+      case \"bigint\":
+        throw new TypeError(\"Do not know how to serialize a BigInt\");
+    }
+
+    const object = value as object;
+    if (ancestors.includes(object)) throw new TypeError(\"Converting circular structure to JSON\");
+    ancestors.push(object);
+    let out: string;
+    if (Array.isArray(object)) {
+      out = \"[\" + object.map((item, i) => write(item, String(i)) ?? \"null\").join(\",\") + \"]\";
+    } else {
+      const members: string[] = [];
+      for (const [k, v] of Object.entries(object)) {
+        const written = write(v, k);
+        if (written !== undefined) members.push(quote(k) + \":\" + written);
+      }
+      out = \"{\" + members.join(\",\") + \"}\";
+    }
+    ancestors.pop();
+    return out;
+  }
+
+  return write(value, \"\");
+}",
+      ),
+    ],
+    check: Check(
+      signature: "export function stringify(value: unknown): string | undefined",
+      starter: "// Reimplement JSON.stringify(value) for plain data, without calling it.
+// No replacer, no indentation: just the one-argument form.
+export function stringify(value: unknown): string | undefined {
+  // todo
+  return undefined;
+}",
+      harness: "import * as solution from \"./solution\";
+
+const show = (v: unknown) => JSON.stringify(v) ?? \"undefined\";
+
+// Every case is graded against the real JSON.stringify. A throw is shown as
+// the error's class, so a TypeError matches a TypeError whatever its message.
+function outcome(f: () => unknown): string {
+  try {
+    return show(f());
+  } catch (error) {
+    return `throws ${error instanceof Error ? error.constructor.name : typeof error}`;
+  }
+}
+
+const same = (label: string, value: () => unknown): [string, string, string] => [
+  label,
+  outcome(() => JSON.stringify(value())),
+  outcome(() => solution.stringify(value())),
+];
+
+export function run(): [string, string, string][] {
+  if (typeof solution.stringify !== \"function\") throw new Error(\"__signature_mismatch__\");
+  return [
+    same(\"null\", () => null),
+    same(\"true and false\", () => [true, false]),
+    same(\"integers, decimals, negatives, -0\", () => [0, 42, -7, 3.25, -0, 1e21, 1e-7]),
+    same(\"NaN and the infinities become null\", () => [NaN, Infinity, -Infinity]),
+    same(\"a plain string\", () => \"hello\"),
+    same(\"quotes and backslashes are escaped\", () => 'say \"hi\" \\\\ bye'),
+    same(\"newline, tab, CR, backspace, form feed\", () => \"a\\nb\\tc\\rd\\be\\ff\"),
+    same(\"other control characters as \\\\u00XX\", () => \"\\u0000\\u0001\\u001f\"),
+    same(\"unicode passes through\", () => \"café ünïcödé 日本 🎉\"),
+    same(\"a lone surrogate is escaped\", () => \"bad \\ud800 pair \\udc00\"),
+    same(\"an empty object and array\", () => [{}, []]),
+    same(\"nested arrays and objects\", () => ({ a: [1, [2, [3]]], b: { c: { d: \"e\" } } })),
+    same(\"keys are escaped too\", () => ({ 'qu\"ote': 1, \"new\\nline\": 2 })),
+    same(\"undefined, functions, symbols dropped from objects\", () => ({ a: undefined, b: () => 1, c: Symbol(\"s\"), d: 1 })),
+    same(\"undefined, functions, symbols are null in arrays\", () => [undefined, () => 1, Symbol(\"s\"), 1]),
+    same(\"undefined at the top gives undefined\", () => undefined),
+    same(\"a function at the top gives undefined\", () => () => 1),
+    same(\"toJSON is used, Date has one\", () => ({ when: new Date(Date.UTC(2026, 0, 2, 3, 4, 5)) })),
+    same(\"toJSON gets the key\", () => ({ k: { toJSON: (key: string) => \"key:\" + key }, list: [{ toJSON: (key: string) => \"key:\" + key }] })),
+    same(\"toJSON returning undefined drops the field\", () => ({ gone: { toJSON: () => undefined }, kept: 1 })),
+    same(\"toJSON at the top gets the empty key\", () => ({ toJSON: (key: string) => `top[${key}]` })),
+    same(\"the same object twice is not a cycle\", () => {
+      const shared = { x: 1 };
+      return [shared, shared, { again: shared }];
+    }),
+    same(\"a circular reference throws TypeError\", () => {
+      const a: Record<string, unknown> = { name: \"a\" };
+      a.self = a;
+      return a;
+    }),
+    same(\"a cycle through an array throws TypeError\", () => {
+      const list: unknown[] = [1];
+      list.push({ back: list });
+      return list;
+    }),
+    same(\"a BigInt throws TypeError\", () => ({ big: 10n })),
+    same(\"Map and Set have no own fields\", () => [new Map([[\"a\", 1]]), new Set([1])]),
+  ];
+}",
+      graded: True,
+    ),
+  )
+}
+
+pub fn amp6_feature_gate() -> Embedded {
+  Embedded(
+    solutions: [
+      #(
+        "Operator Table",
+        "O(r·c) time · O(1) space",
+        "The operators as a table typed with a mapped type, so adding an operator without its implementation does not compile. find() picks the first rule whose conditions all hold, and the rollout is one comparison. Shorter than the switch, and the version that answers \"how would you add more operators?\".",
+        "export type Value = string | number | boolean;
+export type Condition =
+  | { field: string; op: \"eq\"; value: Value }
+  | { field: string; op: \"in\"; values: Value[] }
+  | { field: string; op: \"gte\"; value: number };
+export type Rule = { id: string; conditions: Condition[]; passPercentage: number };
+export type Gate = { name: string; salt: string; rules: Rule[] };
+export type User = { userId: string; attributes: Record<string, Value> };
+export type Evaluation = { value: boolean; ruleId: string };
+
+type Op = Condition[\"op\"];
+// One entry per operator: adding \"lt\" or \"contains\" is a line here, and
+// TypeScript refuses to compile until every operator has one.
+const OPERATORS: { [K in Op]: (actual: Value, c: Extract<Condition, { op: K }>) => boolean } = {
+  eq: (actual, c) => actual === c.value,
+  in: (actual, c) => c.values.includes(actual),
+  gte: (actual, c) => typeof actual === \"number\" && actual >= c.value,
+};
+
+const holds = (user: User) => (c: Condition) =>
+  Object.hasOwn(user.attributes, c.field) &&
+  (OPERATORS[c.op] as (a: Value, c: Condition) => boolean)(user.attributes[c.field], c);
+
+export function evaluate(gate: Gate, user: User, hash: (input: string) => number): Evaluation {
+  const rule = gate.rules.find((r) => r.conditions.every(holds(user)));
+  if (rule === undefined) return { value: false, ruleId: \"default\" };
+  const inRollout = hash(gate.salt + user.userId) % 10000 < rule.passPercentage * 100;
+  return { value: inRollout, ruleId: rule.id };
+}",
+      ),
+      #(
+        "First Match Loop",
+        "O(r·c) time · O(1) space",
+        "Walk the rules in order; the first whose conditions all hold decides, and the rollout decides only whether that rule says yes. A user who matches a rule but falls outside its percentage gets false from that rule and does not fall through to the next one. A missing attribute fails every operator, checked with Object.hasOwn. The bucket is hash(salt + userId) % 10000 against percentage × 100, so the same user always lands in the same bucket.",
+        "export type Value = string | number | boolean;
+export type Condition =
+  | { field: string; op: \"eq\"; value: Value }
+  | { field: string; op: \"in\"; values: Value[] }
+  | { field: string; op: \"gte\"; value: number };
+export type Rule = { id: string; conditions: Condition[]; passPercentage: number };
+export type Gate = { name: string; salt: string; rules: Rule[] };
+export type User = { userId: string; attributes: Record<string, Value> };
+export type Evaluation = { value: boolean; ruleId: string };
+
+function holds(condition: Condition, user: User): boolean {
+  if (!Object.hasOwn(user.attributes, condition.field)) return false;
+  const actual = user.attributes[condition.field];
+  switch (condition.op) {
+    case \"eq\":
+      return actual === condition.value;
+    case \"in\":
+      return condition.values.includes(actual);
+    case \"gte\":
+      return typeof actual === \"number\" && actual >= condition.value;
+  }
+}
+
+export function evaluate(gate: Gate, user: User, hash: (input: string) => number): Evaluation {
+  for (const rule of gate.rules) {
+    if (!rule.conditions.every((c) => holds(c, user))) continue;
+    // The first rule whose conditions match decides, pass or fail: a user
+    // outside this rule's rollout does not fall through to the next rule.
+    const bucket = hash(gate.salt + user.userId) % 10000;
+    return { value: bucket < rule.passPercentage * 100, ruleId: rule.id };
+  }
+  return { value: false, ruleId: \"default\" };
+}",
+      ),
+    ],
+    check: Check(
+      signature: "export function evaluate(gate: Gate, user: User, hash: (input: string) => number): Evaluation",
+      starter: "// A gate's rules are checked in order. A rule matches when every one of its
+// conditions holds for the user; a missing attribute never holds. The first
+// matching rule decides: the user is in when
+//   hash(gate.salt + user.userId) % 10000 < passPercentage * 100
+// and out otherwise, with that rule's id either way. No rule matches: off,
+// with ruleId \"default\". `hash` is given to you; do not write your own.
+export type Value = string | number | boolean;
+export type Condition =
+  | { field: string; op: \"eq\"; value: Value }
+  | { field: string; op: \"in\"; values: Value[] }
+  | { field: string; op: \"gte\"; value: number };
+export type Rule = { id: string; conditions: Condition[]; passPercentage: number }; // 0 to 100
+export type Gate = { name: string; salt: string; rules: Rule[] };
+export type User = { userId: string; attributes: Record<string, Value> };
+export type Evaluation = { value: boolean; ruleId: string };
+
+export function evaluate(gate: Gate, user: User, hash: (input: string) => number): Evaluation {
+  // todo
+  return { value: false, ruleId: \"default\" };
+}",
+      harness: "import * as solution from \"./solution\";
+
+const show = (v: unknown) => JSON.stringify(v) ?? \"undefined\";
+
+function attempt(f: () => unknown): string {
+  try {
+    return show(f());
+  } catch (error) {
+    return `threw ${error}`;
+  }
+}
+
+// FNV-1a, 32-bit: deterministic, unsigned, and the same in every browser.
+export function fnv1a(input: string): number {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < input.length; i++) {
+    h ^= input.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return h;
+}
+
+type Gate = solution.Gate;
+type User = solution.User;
+const user = (userId: string, attributes: User[\"attributes\"] = {}): User => ({ userId, attributes });
+const gate = (rules: solution.Rule[], salt = \"s1\"): Gate => ({ name: \"new_checkout\", salt, rules });
+
+const employees: solution.Rule = {
+  id: \"employees\",
+  conditions: [{ field: \"email_domain\", op: \"eq\", value: \"amplitude.com\" }],
+  passPercentage: 100,
+};
+const beta: solution.Rule = {
+  id: \"beta_countries\",
+  conditions: [{ field: \"country\", op: \"in\", values: [\"NZ\", \"CA\"] }],
+  passPercentage: 100,
+};
+const bigSpenders: solution.Rule = {
+  id: \"big_spenders\",
+  conditions: [{ field: \"lifetime_spend\", op: \"gte\", value: 1000 }],
+  passPercentage: 100,
+};
+const everyone = (passPercentage: number): solution.Rule => ({ id: \"everyone\", conditions: [], passPercentage });
+
+export function run(): [string, string, string][] {
+  if (typeof solution.evaluate !== \"function\") throw new Error(\"__signature_mismatch__\");
+  const ev = (g: Gate, u: User) => () => solution.evaluate(g, u, fnv1a);
+  const halfIn = () => {
+    const g = gate([everyone(50)]);
+    let passed = 0;
+    for (let i = 0; i < 1000; i++) if (solution.evaluate(g, user(`user-${i}`), fnv1a).value) passed++;
+    return passed;
+  };
+  return [
+    [\"no rules: off by default\", show({ value: false, ruleId: \"default\" }), attempt(ev(gate([]), user(\"u1\")))],
+    [\"eq matches\", show({ value: true, ruleId: \"employees\" }), attempt(ev(gate([employees]), user(\"u1\", { email_domain: \"amplitude.com\" })))],
+    [\"eq is strict: 1 is not \\\"1\\\"\", show({ value: false, ruleId: \"default\" }), attempt(ev(
+      gate([{ id: \"r\", conditions: [{ field: \"plan\", op: \"eq\", value: 1 }], passPercentage: 100 }]),
+      user(\"u1\", { plan: \"1\" }),
+    ))],
+    [\"in matches one of the list\", show({ value: true, ruleId: \"beta_countries\" }), attempt(ev(gate([beta]), user(\"u1\", { country: \"CA\" })))],
+    [\"gte includes the boundary\", show({ value: true, ruleId: \"big_spenders\" }), attempt(ev(gate([bigSpenders]), user(\"u1\", { lifetime_spend: 1000 })))],
+    [\"gte below the boundary falls through\", show({ value: false, ruleId: \"default\" }), attempt(ev(gate([bigSpenders]), user(\"u1\", { lifetime_spend: 999 })))],
+    [\"gte on a string never holds\", show({ value: false, ruleId: \"default\" }), attempt(ev(gate([bigSpenders]), user(\"u1\", { lifetime_spend: \"5000\" })))],
+    [\"a missing attribute does not match\", show({ value: false, ruleId: \"default\" }), attempt(ev(gate([employees, beta]), user(\"u1\", { plan: \"pro\" })))],
+    [\"all conditions must hold\", show({ value: false, ruleId: \"default\" }), attempt(ev(
+      gate([{ id: \"both\", conditions: [...beta.conditions, ...bigSpenders.conditions], passPercentage: 100 }]),
+      user(\"u1\", { country: \"NZ\", lifetime_spend: 10 }),
+    ))],
+    [\"first matching rule wins\", show({ value: true, ruleId: \"employees\" }), attempt(ev(
+      gate([employees, beta]),
+      user(\"u1\", { email_domain: \"amplitude.com\", country: \"NZ\" }),
+    ))],
+    [\"no match falls through to the next rule\", show({ value: true, ruleId: \"beta_countries\" }), attempt(ev(
+      gate([employees, beta]),
+      user(\"u1\", { email_domain: \"gmail.com\", country: \"NZ\" }),
+    ))],
+    [\"0% rollout: matched, but off\", show({ value: false, ruleId: \"everyone\" }), attempt(ev(gate([everyone(0)]), user(\"u1\")))],
+    [\"100% rollout: on for everyone\", show([true, true, true]), attempt(() =>
+      [\"a\", \"b\", \"c\"].map((id) => solution.evaluate(gate([everyone(100)]), user(id), fnv1a).value),
+    )],
+    [\"a rule that matches but rolls out off does not fall through\", show({ value: false, ruleId: \"everyone\" }), attempt(ev(
+      gate([everyone(0), employees]),
+      user(\"u1\", { email_domain: \"amplitude.com\" }),
+    ))],
+    [\"empty conditions match everyone\", show(\"everyone\"), attempt(() => solution.evaluate(gate([everyone(37)]), user(\"anyone\"), fnv1a).ruleId)],
+    [\"the bucket uses salt + userId\", show([true, false]), attempt(() => [
+      // fnv1a(\"s1u3\") % 10000 is 293 (inside 20%), fnv1a(\"s1u1\") % 10000 is 5055.
+      solution.evaluate(gate([everyone(20)]), user(\"u3\"), fnv1a).value,
+      solution.evaluate(gate([everyone(20)]), user(\"u1\"), fnv1a).value,
+    ])],
+    [\"stable: same user, same answer, every call\", show(true), attempt(() => {
+      const g = gate([everyone(50)]);
+      const first = solution.evaluate(g, user(\"u42\"), fnv1a);
+      for (let i = 0; i < 20; i++) if (show(solution.evaluate(g, user(\"u42\"), fnv1a)) !== show(first)) return false;
+      return true;
+    })],
+    [\"50% of 1000 users is about half, and exactly the same half each run\", show(HALF), attempt(halfIn)],
+  ];
+}
+
+// Worked out once with this fnv1a; any correct evaluate gets the same count.
+const HALF = 501;",
+      graded: True,
+    ),
+  )
+}
+
 pub fn nc01_contains_duplicate() -> Embedded {
   Embedded(
     solutions: [
@@ -13860,6 +15149,12 @@ export function run(): [string, string, string][] {
 
 pub fn by_stem(stem: String) -> Result(Embedded, Nil) {
   case stem {
+    "amp1_snake" -> Ok(amp1_snake())
+    "amp2_schema_validator" -> Ok(amp2_schema_validator())
+    "amp3_employee_tree" -> Ok(amp3_employee_tree())
+    "amp4_employee_cycle" -> Ok(amp4_employee_cycle())
+    "amp5_stringify" -> Ok(amp5_stringify())
+    "amp6_feature_gate" -> Ok(amp6_feature_gate())
     "nc01_contains_duplicate" -> Ok(nc01_contains_duplicate())
     "nc02_valid_anagram" -> Ok(nc02_valid_anagram())
     "nc03_two_sum" -> Ok(nc03_two_sum())

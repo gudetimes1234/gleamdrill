@@ -1,0 +1,4 @@
+@kind Explicit Stack
+@big-o O(n) time · O(d) space
+@order 1
+The recursion turned into a loop over a stack of (value, schema, path) triples. Nothing about the checks changes, but the depth of the input no longer depends on the call stack, which is the follow-up an interviewer asks after the recursive version ("what if the document is 100,000 levels deep?"). Errors come out in a different order, which is why the prompt allows any order. A type table replaces typeOf, and Object.hasOwn keeps a field named "constructor" from finding Object.prototype.

@@ -1,0 +1,56 @@
+== nudge
+A schema is a tree and so is the value: walk them together. At each node, ask one question (is the type right?) and only if it is, look inside. Carry the path down as a string so an error can say where it is.
+== walk
+# Brute force first: validate one flat object by hand, field by field.
+hint: For a flat object with string and number fields, what three things can go wrong?
+why: A field the schema wants is missing, a field has the wrong type, or the object has a field the schema never mentioned. Getting those three right on one level is the whole algorithm; nesting is the same thing again one level down.
+# Write a typeOf that tells null, arrays and records apart.
+hint: What does typeof return for null, for [] and for {}?
+why: "object" for all three. A validator that trusts typeof accepts null as an object and an array as a record. Splitting them first means the type check is a single string comparison with schema.type.
+code:
+function typeOf(value: unknown): string {
+  if (value === null) return "null";
+  if (Array.isArray(value)) return "array";
+  return typeof value;
+}
+# Check the type at this node; on a mismatch, record one error and do not look inside.
+hint: If tags should be an array and is the string "a,b", how many errors is that?
+why: One. Descending into a value of the wrong type produces a cascade of meaningless errors, and an interviewer will ask why "$.tags" being a string reported its characters.
+code:
+if (typeOf(value) !== schema.type) {
+  errors.push({ path, reason: "wrong type" });
+  return;
+}
+# Recurse: arrays visit each item at path[i], objects visit each property at path.key.
+hint: What path does the third element of tags inside the root get?
+why: "$.tags[2]". Building the path on the way down means a node never needs to know its ancestors, and the error message is ready when the check fails.
+code:
+if (schema.type === "array") {
+  (value as unknown[]).forEach((item, i) => check(item, schema.items, `${path}[${i}]`, errors));
+}
+# For objects, report missing required fields, then unexpected ones.
+hint: How do you check "is this key in the schema" without matching "toString"?
+why: The `in` operator walks the prototype chain, so a field named toString or constructor would look declared. Object.hasOwn checks the object's own keys only. Optional fields that are absent are not errors; present ones are still type-checked.
+code:
+for (const [key, child] of Object.entries(schema.properties)) {
+  if (record[key] === undefined) {
+    if (!child.optional) errors.push({ path: `${path}.${key}`, reason: "missing" });
+  } else check(record[key], child, `${path}.${key}`, errors);
+}
+for (const key of Object.keys(record)) {
+  if (!Object.hasOwn(schema.properties, key)) errors.push({ path: `${path}.${key}`, reason: "unexpected field" });
+}
+# Edge cases, then clean up: empty array, null, wrong root, several errors at once.
+hint: Which inputs would you test before saying you are done?
+why: An empty array is valid. null is never an object. A string where the root object should be is one error at "$". A document with four problems reports four, not the first. Then mention the follow-up: deep documents and an explicit stack.
+== pseudocode
+validate(value, schema):
+    errors = []
+    check(value, schema, "$")
+    return errors
+check(value, schema, path):
+    if typeOf(value) != schema.type: add (path, wrong type); return
+    if array: for each item i: check(item, schema.items, path + "[i]")
+    if object:
+        for each declared key: absent -> missing unless optional; present -> check(child, path + ".key")
+        for each own key of value not declared: add (path + ".key", unexpected field)

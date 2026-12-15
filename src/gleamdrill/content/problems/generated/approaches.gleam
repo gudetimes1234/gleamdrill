@@ -13197,6 +13197,526 @@ use timeout <- result.try(int.parse(timeout))",
         ),
       ]),
     ]
+    "snake" -> [
+      Nudge(
+        "This is a fix-and-finish: before you change a line, run the harness and sort the failures into groups. Each group is one bug. Then ask what one tick of the game does, in order: turn, move the head, check walls, check food, check the body, build the new state.",
+      ),
+      Walk([
+        WalkStep(
+          step: "Run the starter first and read every failing case before editing.",
+          hint: "Which failures share a cause? Group them before you open the code.",
+          why: "In a fix-and-finish screen the interviewer is watching how you debug. Six red cases here come from three bugs and one TODO; naming them out loud (\"growth is broken, the right wall is off by one, reversal is not ignored, self-collision is missing\") is half the grade.",
+          code: [],
+        ),
+        WalkStep(
+          step: "Ignore a turn straight back the way the snake is heading.",
+          hint: "The snake's current heading is stored on the game. Which input should be thrown away?",
+          why: "Reversing would put the head on the neck and kill the snake instantly, so every snake game discards it. A lookup table of opposites keeps this to one line instead of four ifs.",
+          code: [
+            #(
+              "",
+              "const OPPOSITE: Record<Dir, Dir> = { up: \"down\", down: \"up\", left: \"right\", right: \"left\" };
+const next = dir === OPPOSITE[game.dir] ? game.dir : dir;",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "Move the head one cell and die on a wall: valid x is 0 to width - 1.",
+          hint: "The starter checks head[0] > game.width. Which cell does that let through?",
+          why: "The board has width columns, numbered 0 to width - 1, so x === width is already off the board. Off-by-one at the far edge is the classic bug here; the test that catches it is the snake at x = 4 on a 5-wide board moving right.",
+          code: [
+            #(
+              "",
+              "const [dx, dy] = DELTA[next];
+const head: Point = [game.snake[0][0] + dx, game.snake[0][1] + dy];
+if (head[0] < 0 || head[1] < 0 || head[0] >= game.width || head[1] >= game.height) {
+  return { ...game, dir: next, status: \"dead\" };
+}",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "Decide whether this tick eats: is the head on food[0]? An empty queue never eats.",
+          hint: "What should happen to the tail on a tick that eats?",
+          why: "Growing by one means the tail stays where it was this tick. The starter always drops the tail, so the snake moves onto the food but never gets longer. Guard food.length first: an empty queue is a real case once the last food is eaten.",
+          code: [
+            #(
+              "",
+              "const eats = game.food.length > 0 && same(head, game.food[0]);
+const body = eats ? game.snake : game.snake.slice(0, -1);",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "Finish the TODO: die if the head lands on the body, but not on a tail that is moving away.",
+          hint: "Which body do you check against, the one before the move or after it?",
+          why: "On a tick that does not eat, the tail cell is free by the time the head arrives, so chasing your own tail is legal. Checking against the body after the move (body from the previous step) gets this right without a special case.",
+          code: [
+            #(
+              "",
+              "if (body.some((part) => same(part, head))) return { ...game, dir: next, status: \"dead\" };",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "Build a new state; never change the one you were given, and leave a dead game alone.",
+          hint: "Does your step change game.snake or game.food in place anywhere?",
+          why: "A pure step is easy to test, to replay, and to render in React, which compares references. Spread the game and give it new arrays. A dead game returning itself unchanged is one line at the top.",
+          code: [
+            #(
+              "",
+              "if (game.status === \"dead\") return game;
+return { ...game, dir: next, snake: [head, ...body], food: eats ? game.food.slice(1) : game.food };",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "Clean up: name the helpers and say the edge cases out loud.",
+          hint: "What would you tell the interviewer you checked?",
+          why: "One-cell snake, empty food queue, eating the last food, tail chasing, reversing, every wall. Saying the list shows the edge-case habit the screen is graded on, and small helpers (same, DELTA, OPPOSITE) are the \"clean code\" half.",
+          code: [],
+        ),
+      ]),
+      Pseudocode([
+        #(
+          "",
+          "if game is dead: return it unchanged
+next = dir, unless dir is the opposite of game.dir, then game.dir
+head = snake[0] moved one cell in next
+if head is off the board (x < 0, y < 0, x >= width, y >= height):
+    return game with dir = next, status dead
+eats = food is not empty and head == food[0]
+body = eats ? snake : snake without its last cell
+if head is in body:
+    return game with dir = next, status dead
+return new game: dir = next, snake = [head, ...body], food = eats ? food minus its first : food",
+        ),
+      ]),
+    ]
+    "schema-validator" -> [
+      Nudge(
+        "A schema is a tree and so is the value: walk them together. At each node, ask one question (is the type right?) and only if it is, look inside. Carry the path down as a string so an error can say where it is.",
+      ),
+      Walk([
+        WalkStep(
+          step: "Brute force first: validate one flat object by hand, field by field.",
+          hint: "For a flat object with string and number fields, what three things can go wrong?",
+          why: "A field the schema wants is missing, a field has the wrong type, or the object has a field the schema never mentioned. Getting those three right on one level is the whole algorithm; nesting is the same thing again one level down.",
+          code: [],
+        ),
+        WalkStep(
+          step: "Write a typeOf that tells null, arrays and records apart.",
+          hint: "What does typeof return for null, for [] and for {}?",
+          why: "\"object\" for all three. A validator that trusts typeof accepts null as an object and an array as a record. Splitting them first means the type check is a single string comparison with schema.type.",
+          code: [
+            #(
+              "",
+              "function typeOf(value: unknown): string {
+  if (value === null) return \"null\";
+  if (Array.isArray(value)) return \"array\";
+  return typeof value;
+}",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "Check the type at this node; on a mismatch, record one error and do not look inside.",
+          hint: "If tags should be an array and is the string \"a,b\", how many errors is that?",
+          why: "One. Descending into a value of the wrong type produces a cascade of meaningless errors, and an interviewer will ask why \"$.tags\" being a string reported its characters.",
+          code: [
+            #(
+              "",
+              "if (typeOf(value) !== schema.type) {
+  errors.push({ path, reason: \"wrong type\" });
+  return;
+}",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "Recurse: arrays visit each item at path[i], objects visit each property at path.key.",
+          hint: "What path does the third element of tags inside the root get?",
+          why: "\"$.tags[2]\". Building the path on the way down means a node never needs to know its ancestors, and the error message is ready when the check fails.",
+          code: [
+            #(
+              "",
+              "if (schema.type === \"array\") {
+  (value as unknown[]).forEach((item, i) => check(item, schema.items, `${path}[${i}]`, errors));
+}",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "For objects, report missing required fields, then unexpected ones.",
+          hint: "How do you check \"is this key in the schema\" without matching \"toString\"?",
+          why: "The `in` operator walks the prototype chain, so a field named toString or constructor would look declared. Object.hasOwn checks the object's own keys only. Optional fields that are absent are not errors; present ones are still type-checked.",
+          code: [
+            #(
+              "",
+              "for (const [key, child] of Object.entries(schema.properties)) {
+  if (record[key] === undefined) {
+    if (!child.optional) errors.push({ path: `${path}.${key}`, reason: \"missing\" });
+  } else check(record[key], child, `${path}.${key}`, errors);
+}
+for (const key of Object.keys(record)) {
+  if (!Object.hasOwn(schema.properties, key)) errors.push({ path: `${path}.${key}`, reason: \"unexpected field\" });
+}",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "Edge cases, then clean up: empty array, null, wrong root, several errors at once.",
+          hint: "Which inputs would you test before saying you are done?",
+          why: "An empty array is valid. null is never an object. A string where the root object should be is one error at \"$\". A document with four problems reports four, not the first. Then mention the follow-up: deep documents and an explicit stack.",
+          code: [],
+        ),
+      ]),
+      Pseudocode([
+        #(
+          "",
+          "validate(value, schema):
+    errors = []
+    check(value, schema, \"$\")
+    return errors
+check(value, schema, path):
+    if typeOf(value) != schema.type: add (path, wrong type); return
+    if array: for each item i: check(item, schema.items, path + \"[i]\")
+    if object:
+        for each declared key: absent -> missing unless optional; present -> check(child, path + \".key\")
+        for each own key of value not declared: add (path + \".key\", unexpected field)",
+        ),
+      ]),
+    ]
+    "employee-tree-rules" -> [
+      Nudge(
+        "Each rule needs something a node cannot know about itself: its manager's salary, its path from the root, or how many times its id appears in the whole tree. Pass the first two down as you recurse; count the third before you start.",
+      ),
+      Walk([
+        WalkStep(
+          step: "Brute force first: check one employee with no reports against the per-node rules.",
+          hint: "Which rules can you check looking at a single employee and nothing else?",
+          why: "Missing name and too many reports. Starting there gets two rules green and makes clear what the others need from outside the node: the manager's salary, and a view of the whole tree for duplicates.",
+          code: [
+            #(
+              "",
+              "if (e.name.trim() === \"\") flag(\"missing name\");
+if (e.reports.length > MAX_REPORTS) flag(\"too many reports\");",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "Recurse into reports, passing each one its path and its manager's salary.",
+          hint: "What does the root get for a manager salary?",
+          why: "Nothing, so null, and the salary rule skips it. The path grows by \"/\" + id on the way down, so a violation deep in the tree says exactly where it is.",
+          code: [
+            #(
+              "",
+              "const visit = (e: Employee, path: string, managerSalary: number | null): void => {
+  if (managerSalary !== null && e.salary >= managerSalary) flag(\"not paid less than manager\");
+  for (const report of e.reports) visit(report, `${path}/${report.id}`, e.salary);
+};
+visit(root, root.id, null);",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "Count every id in the whole tree before validating, so every copy of a duplicate is flagged.",
+          hint: "If you flag duplicates as you go, which copy gets flagged, and does that depend on the walk order?",
+          why: "Flagging on the second sighting flags one copy and depends on traversal order, so a DFS and a BFS disagree. Counting first makes \"duplicate\" a property of the id, and every copy is reported whatever the order.",
+          code: [
+            #(
+              "",
+              "const seen = new Map<string, number>();
+const count = (e: Employee): void => {
+  seen.set(e.id, (seen.get(e.id) ?? 0) + 1);
+  e.reports.forEach(count);
+};
+count(root);",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "Edge cases: one employee alone, exactly three reports, equal salaries, one node breaking several rules.",
+          hint: "Is a salary equal to the manager's a violation?",
+          why: "Yes: the rule is \"paid less than\", so equal fails. Exactly three reports passes; four fails. One node breaking three rules gets three violations, not one. Saying the boundaries out loud is what the screen grades.",
+          code: [],
+        ),
+        WalkStep(
+          step: "Clean up: one flag helper, one line per rule, and a word on deep trees.",
+          hint: "How would you add a fifth rule?",
+          why: "With each rule as one line it is a one-line change; the breadth-first version makes the rules a table. For a very deep tree, mention that recursion depth is the height and an explicit queue avoids it.",
+          code: [],
+        ),
+      ]),
+      Pseudocode([
+        #(
+          "",
+          "count every id in the tree
+visit(employee, path, managerSalary):
+    if name is blank: violation(path, missing name)
+    if managerSalary is set and salary >= managerSalary: violation(path, not paid less than manager)
+    if more than 3 reports: violation(path, too many reports)
+    if id count > 1: violation(path, duplicate id)
+    for each report: visit(report, path + \"/\" + report.id, salary)
+visit(root, root.id, none)",
+        ),
+      ]),
+    ]
+    "employee-manager-cycle" -> [
+      Nudge(
+        "Each employee has at most one manager, so following managerId from anyone is a walk along a single chain. A chain either reaches the top or comes back to an id it has already passed. What do you need to remember to notice the second case, and can you avoid re-walking chains you have already cleared?",
+      ),
+      Walk([
+        WalkStep(
+          step: "Build a map from id to managerId, so each step up is O(1).",
+          hint: "What should happen when managerId names nobody?",
+          why: "A Map lookup replaces a scan of the list on every step. An id the map does not have counts as the top, which is also how a dangling reference is handled.",
+          code: [
+            #(
+              "",
+              "const manager = new Map(rows.map((r) => [r.id, r.managerId]));",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "Brute force first: from every employee, climb with a fresh set of ids on this climb.",
+          hint: "When does a climb prove there is a cycle?",
+          why: "When it reaches an id already on this climb. This is correct and is the version to write first in a screen: it is O(n²) in the worst case because chains are re-climbed, which gives you the next thing to improve.",
+          code: [
+            #(
+              "",
+              "for (const { id: start } of rows) {
+  const path: string[] = [];
+  const onPath = new Set<string>();
+  let id: string | null = start;
+  while (id !== null && manager.has(id)) {
+    if (onPath.has(id)) return [...path.slice(path.indexOf(id)), id];
+    onPath.add(id);
+    path.push(id);
+    id = manager.get(id)!;
+  }
+}",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "Return only the loop, not the tail that led into it, closed by repeating its first id.",
+          hint: "Walking a > b > c > d > c, which ids are in the cycle?",
+          why: "c and d. The walk's prefix (a, b) leads into the loop but is not part of it; slicing from the first appearance of the repeated id cuts it off. Repeating the first id at the end makes a self-manager read as [\"a\", \"a\"].",
+          code: [],
+        ),
+        WalkStep(
+          step: "Improve: colour ids grey while on the current climb and black once cleared, and stop at black.",
+          hint: "If a climb runs into an id an earlier climb already proved reaches the top, what is left to learn?",
+          why: "Nothing, so stop. Each id turns grey once and black once, which makes the whole scan O(n). Grey, not black, is what proves a cycle: black means \"seen before, on a different climb that ended at the top\".",
+          code: [
+            #(
+              "",
+              "while (id !== null && manager.has(id) && (colour.get(id) ?? WHITE) === WHITE) {
+  colour.set(id, GREY);
+  walk.push(id);
+  id = manager.get(id)!;
+}
+if (id !== null && colour.get(id) === GREY) return [...walk.slice(walk.indexOf(id)), id];
+for (const done of walk) colour.set(done, BLACK);",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "Edge cases: empty list, self-manager, two separate groups, two cycles, a dangling managerId.",
+          hint: "With two cycles, which one is \"the first\"?",
+          why: "The one reached first when starting climbs in list order. An empty list and a lone root have no cycle. A dangling managerId is the top. Saying which one you return, and why, matters as much as returning it.",
+          code: [],
+        ),
+      ]),
+      Pseudocode([
+        #(
+          "",
+          "manager = map id -> managerId
+colour = all white
+for each start in list order, if white:
+    walk = []
+    id = start
+    while id exists and is white: colour grey, add to walk, id = manager[id]
+    if id is grey: return walk from id's first appearance, then id again
+    colour every id in walk black
+return null",
+        ),
+      ]),
+    ]
+    "json-stringify" -> [
+      Nudge(
+        "JSON.stringify is a switch on the type of value with a recursive case for arrays and objects. List the rules the spec has for each type (and the two that are surprising: toJSON goes first, and what \"unrepresentable\" values become) before writing any of it.",
+      ),
+      Walk([
+        WalkStep(
+          step: "Brute force first: primitives only, null, booleans, numbers and plain strings.",
+          hint: "What does JSON.stringify(NaN) return?",
+          why: "\"null\": JSON has no NaN or Infinity, so every non-finite number becomes null. Getting the scalars right first gives you the base case of the recursion and a pile of green tests.",
+          code: [
+            #(
+              "",
+              "if (value === null) return \"null\";
+if (typeof value === \"boolean\") return String(value);
+if (typeof value === \"number\") return Number.isFinite(value) ? String(value) : \"null\";",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "Quote strings: escape quotes, backslashes, the named control characters, other controls as \\u00XX, and lone surrogates.",
+          hint: "Which characters below space have short escapes, and what do the rest become?",
+          why: "\\b \\f \\n \\r \\t have short forms; every other code below 0x20 is \\u followed by four lowercase hex digits. Since ES2019 a surrogate without its partner is escaped too, so the output is always valid UTF-16. Non-ASCII letters and emoji pass through untouched.",
+          code: [
+            #(
+              "",
+              "const special = /[\"\\\\\\u0000-\\u001f]|[\\ud800-\\udbff](?![\\udc00-\\udfff])|(?<![\\ud800-\\udbff])[\\udc00-\\udfff]/g;
+return '\"' + text.replace(special, (ch) => ESCAPES[ch] ?? hex4(ch.charCodeAt(0))) + '\"';",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "Arrays and objects: recurse, and handle what JSON cannot represent.",
+          hint: "undefined in an object field versus undefined in an array: what does each become?",
+          why: "An object drops the field; an array writes null so the indexes still line up. The same goes for functions and symbols. At the top level the result is undefined, not a string.",
+          code: [
+            #(
+              "",
+              "if (Array.isArray(object)) return \"[\" + object.map((item, i) => write(item, String(i)) ?? \"null\").join(\",\") + \"]\";
+const members: string[] = [];
+for (const [k, v] of Object.entries(object)) {
+  const written = write(v, k);
+  if (written !== undefined) members.push(quote(k) + \":\" + written);
+}
+return \"{\" + members.join(\",\") + \"}\";",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "Call toJSON first, with the key, before looking at the type.",
+          hint: "Why does a Date come out as a string?",
+          why: "Date.prototype.toJSON returns its ISO string, and stringify calls toJSON before anything else. It gets the property name (or the index as a string, or \"\" at the top), and if it returns undefined the field is dropped.",
+          code: [
+            #(
+              "",
+              "if ((value !== null && typeof value === \"object\") || typeof value === \"bigint\") {
+  const toJSON = (value as { toJSON?: unknown }).toJSON;
+  if (typeof toJSON === \"function\") value = toJSON.call(value, key);
+}",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "Throw TypeError on a cycle: track ancestors, not everything visited.",
+          hint: "Is [shared, shared] circular?",
+          why: "No: the same object twice side by side is fine. Only an object that contains itself is a cycle, so the check is against the stack of objects currently being written, pushed on entry and popped on exit. A visited set would wrongly throw on shared references.",
+          code: [
+            #(
+              "",
+              "if (ancestors.includes(object)) throw new TypeError(\"Converting circular structure to JSON\");
+ancestors.push(object);
+ancestors.pop();",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "Edge cases and clean up: BigInt throws, Map and Set give {}, keys are quoted with the same escaping.",
+          hint: "Which cases would you list before saying you are done?",
+          why: "NaN, -0 (written 0), control characters, a lone surrogate, undefined in both containers, toJSON with a key, a shared reference, a cycle through an array, BigInt. Then one helper per concern (quote, write, unrepresentable) is the clean-code half.",
+          code: [],
+        ),
+      ]),
+      Pseudocode([
+        #(
+          "",
+          "write(value, key):
+    if value is an object (or bigint) with a toJSON function: value = value.toJSON(key)
+    null -> \"null\"; boolean -> \"true\"/\"false\"; number -> finite ? its string : \"null\"
+    string -> quoted with escapes
+    undefined, function, symbol -> undefined (dropped by an object, null in an array)
+    bigint -> throw TypeError
+    object or array:
+        if it is an ancestor: throw TypeError
+        push it as an ancestor
+        array -> \"[\" + each item written, undefined as null, joined by \",\" + \"]\"
+        object -> \"{\" + each own key with a defined result as \"key\":value, joined by \",\" + \"}\"
+        pop it
+stringify(value) = write(value, \"\")",
+        ),
+      ]),
+    ]
+    "feature-gate-evaluator" -> [
+      Nudge(
+        "Two separate questions: which rule applies to this user (the first whose conditions all hold), and is this user inside that rule's rollout (a hash of salt + userId, bucketed into 0 to 9999)? Keep them apart and the edge cases fall out.",
+      ),
+      Walk([
+        WalkStep(
+          step: "Brute force first: no rules at all gives off, with ruleId \"default\".",
+          hint: "What does a gate with an empty rule list return?",
+          why: "The default: false, \"default\". Writing the fall-through return first means every other step is a way of returning earlier.",
+          code: [#("", "return { value: false, ruleId: \"default\" };")],
+        ),
+        WalkStep(
+          step: "Write one condition check for eq, in and gte, failing on a missing attribute.",
+          hint: "If the user has no country attribute, should country in [NZ, CA] be true, false or an error?",
+          why: "False: a missing attribute never matches, so a rule targeting it skips that user. Object.hasOwn is the honest test for \"missing\". eq is strict, so 1 does not equal \"1\", and gte holds only on numbers.",
+          code: [
+            #(
+              "",
+              "function holds(condition: Condition, user: User): boolean {
+  if (!Object.hasOwn(user.attributes, condition.field)) return false;
+  const actual = user.attributes[condition.field];
+  switch (condition.op) {
+    case \"eq\": return actual === condition.value;
+    case \"in\": return condition.values.includes(actual);
+    case \"gte\": return typeof actual === \"number\" && actual >= condition.value;
+  }
+}",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "Walk the rules in order; the first whose conditions all hold decides.",
+          hint: "What does a rule with an empty conditions list match?",
+          why: "Everyone: every() of an empty list is true, which is how an \"everyone\" rollout rule is written. Order matters: an employee rule listed before a country rule wins for an employee in that country.",
+          code: [
+            #(
+              "",
+              "for (const rule of gate.rules) {
+  if (!rule.conditions.every((c) => holds(c, user))) continue;",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "Bucket the user with the given hash and compare against the percentage.",
+          hint: "If the user matches a rule but falls outside its 20%, do they try the next rule?",
+          why: "No. The matched rule decides, and its answer is false. Falling through would let a user escape a rollout by matching a later rule, and it is what Statsig-style gates do. Use the hash you are given, never Math.random: the same user must get the same answer on every call and every server.",
+          code: [
+            #(
+              "",
+              "const bucket = hash(gate.salt + user.userId) % 10000;
+  return { value: bucket < rule.passPercentage * 100, ruleId: rule.id };
+}",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "Edge cases and clean up: 0%, 100%, the boundary of gte, stability across calls.",
+          hint: "With passPercentage 0, what is the comparison, and can any bucket pass it?",
+          why: "bucket < 0, which nothing passes; with 100 it is bucket < 10000, which everything passes. Strictly less than is what makes both ends exact. Then mention the follow-up: an operator table makes adding operators a one-line change.",
+          code: [],
+        ),
+      ]),
+      Pseudocode([
+        #(
+          "",
+          "for each rule in order:
+    if every condition holds for the user (a missing attribute fails):
+        bucket = hash(salt + userId) % 10000
+        return { value: bucket < passPercentage * 100, ruleId: rule.id }
+return { value: false, ruleId: \"default\" }",
+        ),
+      ]),
+    ]
     _ -> []
   }
 }

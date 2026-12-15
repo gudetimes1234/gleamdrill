@@ -1,0 +1,4 @@
+@kind Three Colours
+@big-o O(n) time · O(n) space
+@order 3
+White, grey, black. Grey marks the ids on the climb in progress; black marks ids already proven to reach the top. A climb stops at the top, at a black id (nothing new to learn), or at a grey id, which means it came back to itself: the cycle is the walk from that id's first appearance. Each id turns grey and then black once, so the whole list costs O(n). The tail that led into the loop is cut off by indexOf.

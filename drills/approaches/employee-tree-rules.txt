@@ -1,0 +1,43 @@
+== nudge
+Each rule needs something a node cannot know about itself: its manager's salary, its path from the root, or how many times its id appears in the whole tree. Pass the first two down as you recurse; count the third before you start.
+== walk
+# Brute force first: check one employee with no reports against the per-node rules.
+hint: Which rules can you check looking at a single employee and nothing else?
+why: Missing name and too many reports. Starting there gets two rules green and makes clear what the others need from outside the node: the manager's salary, and a view of the whole tree for duplicates.
+code:
+if (e.name.trim() === "") flag("missing name");
+if (e.reports.length > MAX_REPORTS) flag("too many reports");
+# Recurse into reports, passing each one its path and its manager's salary.
+hint: What does the root get for a manager salary?
+why: Nothing, so null, and the salary rule skips it. The path grows by "/" + id on the way down, so a violation deep in the tree says exactly where it is.
+code:
+const visit = (e: Employee, path: string, managerSalary: number | null): void => {
+  if (managerSalary !== null && e.salary >= managerSalary) flag("not paid less than manager");
+  for (const report of e.reports) visit(report, `${path}/${report.id}`, e.salary);
+};
+visit(root, root.id, null);
+# Count every id in the whole tree before validating, so every copy of a duplicate is flagged.
+hint: If you flag duplicates as you go, which copy gets flagged, and does that depend on the walk order?
+why: Flagging on the second sighting flags one copy and depends on traversal order, so a DFS and a BFS disagree. Counting first makes "duplicate" a property of the id, and every copy is reported whatever the order.
+code:
+const seen = new Map<string, number>();
+const count = (e: Employee): void => {
+  seen.set(e.id, (seen.get(e.id) ?? 0) + 1);
+  e.reports.forEach(count);
+};
+count(root);
+# Edge cases: one employee alone, exactly three reports, equal salaries, one node breaking several rules.
+hint: Is a salary equal to the manager's a violation?
+why: Yes: the rule is "paid less than", so equal fails. Exactly three reports passes; four fails. One node breaking three rules gets three violations, not one. Saying the boundaries out loud is what the screen grades.
+# Clean up: one flag helper, one line per rule, and a word on deep trees.
+hint: How would you add a fifth rule?
+why: With each rule as one line it is a one-line change; the breadth-first version makes the rules a table. For a very deep tree, mention that recursion depth is the height and an explicit queue avoids it.
+== pseudocode
+count every id in the tree
+visit(employee, path, managerSalary):
+    if name is blank: violation(path, missing name)
+    if managerSalary is set and salary >= managerSalary: violation(path, not paid less than manager)
+    if more than 3 reports: violation(path, too many reports)
+    if id count > 1: violation(path, duplicate id)
+    for each report: visit(report, path + "/" + report.id, salary)
+visit(root, root.id, none)

@@ -1,0 +1,52 @@
+== nudge
+This is a fix-and-finish: before you change a line, run the harness and sort the failures into groups. Each group is one bug. Then ask what one tick of the game does, in order: turn, move the head, check walls, check food, check the body, build the new state.
+== walk
+# Run the starter first and read every failing case before editing.
+hint: Which failures share a cause? Group them before you open the code.
+why: In a fix-and-finish screen the interviewer is watching how you debug. Six red cases here come from three bugs and one TODO; naming them out loud ("growth is broken, the right wall is off by one, reversal is not ignored, self-collision is missing") is half the grade.
+# Ignore a turn straight back the way the snake is heading.
+hint: The snake's current heading is stored on the game. Which input should be thrown away?
+why: Reversing would put the head on the neck and kill the snake instantly, so every snake game discards it. A lookup table of opposites keeps this to one line instead of four ifs.
+code:
+const OPPOSITE: Record<Dir, Dir> = { up: "down", down: "up", left: "right", right: "left" };
+const next = dir === OPPOSITE[game.dir] ? game.dir : dir;
+# Move the head one cell and die on a wall: valid x is 0 to width - 1.
+hint: The starter checks head[0] > game.width. Which cell does that let through?
+why: The board has width columns, numbered 0 to width - 1, so x === width is already off the board. Off-by-one at the far edge is the classic bug here; the test that catches it is the snake at x = 4 on a 5-wide board moving right.
+code:
+const [dx, dy] = DELTA[next];
+const head: Point = [game.snake[0][0] + dx, game.snake[0][1] + dy];
+if (head[0] < 0 || head[1] < 0 || head[0] >= game.width || head[1] >= game.height) {
+  return { ...game, dir: next, status: "dead" };
+}
+# Decide whether this tick eats: is the head on food[0]? An empty queue never eats.
+hint: What should happen to the tail on a tick that eats?
+why: Growing by one means the tail stays where it was this tick. The starter always drops the tail, so the snake moves onto the food but never gets longer. Guard food.length first: an empty queue is a real case once the last food is eaten.
+code:
+const eats = game.food.length > 0 && same(head, game.food[0]);
+const body = eats ? game.snake : game.snake.slice(0, -1);
+# Finish the TODO: die if the head lands on the body, but not on a tail that is moving away.
+hint: Which body do you check against, the one before the move or after it?
+why: On a tick that does not eat, the tail cell is free by the time the head arrives, so chasing your own tail is legal. Checking against the body after the move (body from the previous step) gets this right without a special case.
+code:
+if (body.some((part) => same(part, head))) return { ...game, dir: next, status: "dead" };
+# Build a new state; never change the one you were given, and leave a dead game alone.
+hint: Does your step change game.snake or game.food in place anywhere?
+why: A pure step is easy to test, to replay, and to render in React, which compares references. Spread the game and give it new arrays. A dead game returning itself unchanged is one line at the top.
+code:
+if (game.status === "dead") return game;
+return { ...game, dir: next, snake: [head, ...body], food: eats ? game.food.slice(1) : game.food };
+# Clean up: name the helpers and say the edge cases out loud.
+hint: What would you tell the interviewer you checked?
+why: One-cell snake, empty food queue, eating the last food, tail chasing, reversing, every wall. Saying the list shows the edge-case habit the screen is graded on, and small helpers (same, DELTA, OPPOSITE) are the "clean code" half.
+== pseudocode
+if game is dead: return it unchanged
+next = dir, unless dir is the opposite of game.dir, then game.dir
+head = snake[0] moved one cell in next
+if head is off the board (x < 0, y < 0, x >= width, y >= height):
+    return game with dir = next, status dead
+eats = food is not empty and head == food[0]
+body = eats ? snake : snake without its last cell
+if head is in body:
+    return game with dir = next, status dead
+return new game: dir = next, snake = [head, ...body], food = eats ? food minus its first : food

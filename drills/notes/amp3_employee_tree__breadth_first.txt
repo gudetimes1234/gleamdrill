@@ -1,0 +1,4 @@
+@kind Flatten, then Rule Table
+@big-o O(n) time · O(n) space
+@order 1
+Walk the tree once, breadth first, into a flat list of (employee, path, manager), then run the rules over the list. The queue is the array itself with an index walking it, so there is no shift() cost. The rules are data, a list of [name, predicate] pairs, which is the shape to show when the interviewer's next line is "now add a rule".

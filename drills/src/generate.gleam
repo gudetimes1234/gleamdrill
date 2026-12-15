@@ -33,7 +33,8 @@ import simplifile
 
 const out_path = "../src/gleamdrill/content/problems/generated/embedded.gleam"
 
-const python_out_path = "../src/gleamdrill/content/problems/generated/embedded_python.gleam"
+const python_out_path =
+  "../src/gleamdrill/content/problems/generated/embedded_python.gleam"
 
 pub fn main() {
   generate_approaches()
@@ -490,7 +491,8 @@ fn refactor_sources(
 /// after passes every case; the before passes every behaviour case and fails
 /// at least one `style:` case, so the drill's checks are what tell the two
 /// apart. Python source, shared by the Python and Go verifiers.
-const refactor_verdict = "def verdict(side, cases):
+const refactor_verdict =
+  "def verdict(side, cases):
     style = [c for c in cases if c[0].startswith(\"style:\")]
     plain = [c for c in cases if not c[0].startswith(\"style:\")]
     if not cases:
@@ -1095,6 +1097,12 @@ fn generate_typescript() {
       let assert Ok(primary) =
         simplifile.read("ts/solutions/" <> module <> ".ts")
       let #(sig, stub) = typescript_surface(primary)
+      // A hand-written starter replaces the generated stub where one exists:
+      // a "fix and finish" drill hands over code that is close but wrong.
+      let stub = case simplifile.read(ts_starters <> module <> ".ts") {
+        Ok(starter) -> string.trim_end(starter)
+        Error(_) -> stub
+      }
       drill_function(module, sources, sig, stub, string.trim_end(harness))
     })
 
@@ -1113,8 +1121,21 @@ fn generate_typescript() {
     "embedded_ts.gleam: " <> int.to_string(list.length(modules)) <> " drills",
   )
 
-  generate_ts_verifier(variant_rows(modules, sources, ".ts"))
+  let starters =
+    simplifile.read_directory(ts_starters)
+    |> result.unwrap([])
+    |> module_names(".ts")
+  list.each(starters, fn(starter) {
+    case list.contains(modules, starter) {
+      True -> Nil
+      False -> panic as { "ts/starters/" <> starter <> ".ts has no harness" }
+    }
+  })
+  generate_ts_verifier(variant_rows(modules, sources, ".ts"), starters)
 }
+
+/// Hand-written starters (`<stem>.ts`), used instead of the generated stub.
+const ts_starters = "ts/starters/"
 
 /// ts/verify_all.ts plus the ts/.verify scratch tree it imports.
 ///
@@ -1122,7 +1143,13 @@ fn generate_typescript() {
 /// a sibling module of that name — hence one directory per variant. The harness
 /// is copied in; the solution is a one-line re-export shim, so the real file
 /// under ts/solutions stays the only copy of the code.
-fn generate_ts_verifier(rows: List(#(String, String, String))) -> Nil {
+///
+/// A hand-written starter is checked the other way round: it must run, and it
+/// must fail at least one case, or the drill hands over a finished answer.
+fn generate_ts_verifier(
+  rows: List(#(String, String, String)),
+  starters: List(String),
+) -> Nil {
   // Wipe first: a renamed or deleted variant must not linger and keep passing.
   let _ = simplifile.delete("ts/.verify")
 
@@ -1139,6 +1166,18 @@ fn generate_ts_verifier(rows: List(#(String, String, String))) -> Nil {
     let assert Ok(Nil) = simplifile.write(directory <> "/harness.ts", harness)
   })
 
+  list.each(starters, fn(module) {
+    let directory = "ts/.verify/" <> module <> "__starter"
+    let assert Ok(Nil) = simplifile.create_directory_all(directory)
+    let assert Ok(Nil) =
+      simplifile.write(
+        directory <> "/solution.ts",
+        "export * from \"../../starters/" <> module <> "\";\n",
+      )
+    let assert Ok(harness) = simplifile.read("ts/harnesses/" <> module <> ".ts")
+    let assert Ok(Nil) = simplifile.write(directory <> "/harness.ts", harness)
+  })
+
   let imports =
     rows
     |> list.index_map(fn(row, index) {
@@ -1147,6 +1186,24 @@ fn generate_ts_verifier(rows: List(#(String, String, String))) -> Nil {
       <> " from \"./.verify/"
       <> row.2
       <> "/harness\";\n"
+    })
+    |> string.concat
+
+  let starter_imports =
+    starters
+    |> list.index_map(fn(module, index) {
+      "import * as s"
+      <> int.to_string(index)
+      <> " from \"./.verify/"
+      <> module
+      <> "__starter/harness\";\n"
+    })
+    |> string.concat
+
+  let starter_table =
+    starters
+    |> list.index_map(fn(module, index) {
+      "  [\"" <> escape(module) <> "\", s" <> int.to_string(index) <> ".run],\n"
     })
     |> string.concat
 
@@ -1169,6 +1226,7 @@ fn generate_ts_verifier(rows: List(#(String, String, String))) -> Nil {
     <> "// Runs every TypeScript solution variant against its harness:\n"
     <> "//   bun verify_all.ts     (from drills/ts)\n"
     <> imports
+    <> starter_imports
     <> "\ntype Case = [string, string, string];\n\n"
     <> "const VARIANTS: [string, string, () => Case[]][] = [\n"
     <> table
@@ -1191,8 +1249,23 @@ fn generate_ts_verifier(rows: List(#(String, String, String))) -> Nil {
     <> "    }\n"
     <> "  }\n"
     <> "}\n"
+    <> "const STARTERS: [string, () => Case[]][] = [\n"
+    <> starter_table
+    <> "];\n\n"
+    <> "for (const [module, run] of STARTERS) {\n"
+    <> "  let cases: Case[];\n"
+    <> "  try {\n"
+    <> "    cases = run();\n"
+    <> "  } catch (error) {\n"
+    <> "    failures.push(`${module} [starter] threw ${error}`);\n"
+    <> "    continue;\n"
+    <> "  }\n"
+    <> "  if (cases.every(([, expected, actual]) => expected === actual)) {\n"
+    <> "    failures.push(`${module} [starter] passes every case: nothing left to do`);\n"
+    <> "  }\n"
+    <> "}\n"
     <> "for (const failure of failures) console.log(\"FAIL \" + failure);\n"
-    <> "console.log(`${VARIANTS.length} TypeScript variants checked, ${failures.length} failures`);\n"
+    <> "console.log(`${VARIANTS.length} TypeScript variants and ${STARTERS.length} starters checked, ${failures.length} failures`);\n"
     <> "if (failures.length > 0) process.exit(1);\n"
 
   let assert Ok(Nil) = simplifile.write("ts/verify_all.ts", source)
@@ -1292,7 +1365,8 @@ fn strip_brace(line: String) -> String {
   }
 }
 
-const approaches_out_path = "../src/gleamdrill/content/problems/generated/approaches.gleam"
+const approaches_out_path =
+  "../src/gleamdrill/content/problems/generated/approaches.gleam"
 
 /// The approach hint ladders: drills/approaches/<slug>.txt, sections split by
 /// `== nudge` / `== walk` / `== pseudocode`, emitted as a generated module
@@ -2266,7 +2340,8 @@ fn escape(source: String) -> String {
 
 // --- Line Drill patterns ----------------------------------------------------
 
-const patterns_out_path = "../src/gleamdrill/content/problems/generated/patterns.gleam"
+const patterns_out_path =
+  "../src/gleamdrill/content/problems/generated/patterns.gleam"
 
 /// The languages whose solutions carry Line Drill tags, as
 /// #(language slug, solutions directory, extension, line-comment marker).
@@ -2953,7 +3028,8 @@ fn pattern_census(
 
 // --- The Gleam Language Tour ------------------------------------------------
 
-const tour_out_path = "../src/gleamdrill/content/problems/generated/embedded_tour.gleam"
+const tour_out_path =
+  "../src/gleamdrill/content/problems/generated/embedded_tour.gleam"
 
 /// The vendored lessons of tour.gleam.run, one card each. Unlike every other
 /// emitter this one derives no signature or starter: the lesson's program is

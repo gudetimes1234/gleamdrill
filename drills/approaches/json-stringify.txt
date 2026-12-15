@@ -1,0 +1,59 @@
+== nudge
+JSON.stringify is a switch on the type of value with a recursive case for arrays and objects. List the rules the spec has for each type (and the two that are surprising: toJSON goes first, and what "unrepresentable" values become) before writing any of it.
+== walk
+# Brute force first: primitives only, null, booleans, numbers and plain strings.
+hint: What does JSON.stringify(NaN) return?
+why: "null": JSON has no NaN or Infinity, so every non-finite number becomes null. Getting the scalars right first gives you the base case of the recursion and a pile of green tests.
+code:
+if (value === null) return "null";
+if (typeof value === "boolean") return String(value);
+if (typeof value === "number") return Number.isFinite(value) ? String(value) : "null";
+# Quote strings: escape quotes, backslashes, the named control characters, other controls as \u00XX, and lone surrogates.
+hint: Which characters below space have short escapes, and what do the rest become?
+why: \b \f \n \r \t have short forms; every other code below 0x20 is \u followed by four lowercase hex digits. Since ES2019 a surrogate without its partner is escaped too, so the output is always valid UTF-16. Non-ASCII letters and emoji pass through untouched.
+code:
+const special = /["\\\u0000-\u001f]|[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g;
+return '"' + text.replace(special, (ch) => ESCAPES[ch] ?? hex4(ch.charCodeAt(0))) + '"';
+# Arrays and objects: recurse, and handle what JSON cannot represent.
+hint: undefined in an object field versus undefined in an array: what does each become?
+why: An object drops the field; an array writes null so the indexes still line up. The same goes for functions and symbols. At the top level the result is undefined, not a string.
+code:
+if (Array.isArray(object)) return "[" + object.map((item, i) => write(item, String(i)) ?? "null").join(",") + "]";
+const members: string[] = [];
+for (const [k, v] of Object.entries(object)) {
+  const written = write(v, k);
+  if (written !== undefined) members.push(quote(k) + ":" + written);
+}
+return "{" + members.join(",") + "}";
+# Call toJSON first, with the key, before looking at the type.
+hint: Why does a Date come out as a string?
+why: Date.prototype.toJSON returns its ISO string, and stringify calls toJSON before anything else. It gets the property name (or the index as a string, or "" at the top), and if it returns undefined the field is dropped.
+code:
+if ((value !== null && typeof value === "object") || typeof value === "bigint") {
+  const toJSON = (value as { toJSON?: unknown }).toJSON;
+  if (typeof toJSON === "function") value = toJSON.call(value, key);
+}
+# Throw TypeError on a cycle: track ancestors, not everything visited.
+hint: Is [shared, shared] circular?
+why: No: the same object twice side by side is fine. Only an object that contains itself is a cycle, so the check is against the stack of objects currently being written, pushed on entry and popped on exit. A visited set would wrongly throw on shared references.
+code:
+if (ancestors.includes(object)) throw new TypeError("Converting circular structure to JSON");
+ancestors.push(object);
+ancestors.pop();
+# Edge cases and clean up: BigInt throws, Map and Set give {}, keys are quoted with the same escaping.
+hint: Which cases would you list before saying you are done?
+why: NaN, -0 (written 0), control characters, a lone surrogate, undefined in both containers, toJSON with a key, a shared reference, a cycle through an array, BigInt. Then one helper per concern (quote, write, unrepresentable) is the clean-code half.
+== pseudocode
+write(value, key):
+    if value is an object (or bigint) with a toJSON function: value = value.toJSON(key)
+    null -> "null"; boolean -> "true"/"false"; number -> finite ? its string : "null"
+    string -> quoted with escapes
+    undefined, function, symbol -> undefined (dropped by an object, null in an array)
+    bigint -> throw TypeError
+    object or array:
+        if it is an ancestor: throw TypeError
+        push it as an ancestor
+        array -> "[" + each item written, undefined as null, joined by "," + "]"
+        object -> "{" + each own key with a defined result as "key":value, joined by "," + "}"
+        pop it
+stringify(value) = write(value, "")

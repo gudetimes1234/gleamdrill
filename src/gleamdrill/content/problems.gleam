@@ -2,6 +2,7 @@ import gleam/list
 import gleam/option.{type Option, None}
 import gleam/string
 import gleamdrill/content/problem.{type Category, type Problem, type ProblemRef}
+import gleamdrill/content/problems/amplitude
 import gleamdrill/content/problems/go_refactoring
 import gleamdrill/content/problems/neetcode_elixir
 import gleamdrill/content/problems/neetcode_gleam
@@ -42,6 +43,8 @@ fn build() -> List(Category) {
     go_refactoring.category(),
     system_design.category(),
     system_design_board.category(),
+    // Interview prep for one screen (tsk T252).
+    amplitude.category(),
   ]
 }
 

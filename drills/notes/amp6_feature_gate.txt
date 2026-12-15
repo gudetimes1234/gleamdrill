@@ -1,0 +1,4 @@
+@kind First Match Loop
+@big-o O(r·c) time · O(1) space
+@order 2
+Walk the rules in order; the first whose conditions all hold decides, and the rollout decides only whether that rule says yes. A user who matches a rule but falls outside its percentage gets false from that rule and does not fall through to the next one. A missing attribute fails every operator, checked with Object.hasOwn. The bucket is hash(salt + userId) % 10000 against percentage × 100, so the same user always lands in the same bucket.

@@ -1,0 +1,4 @@
+@kind Explicit Stack
+@big-o O(n) time · O(n) space
+@order 1
+The same rules with the recursion turned into a stack of tasks: write a value, write literal text, or leave an object. "Leave" is what keeps the cycle check honest, since an object is only an ancestor until its closing bracket is written. Tasks pop last-in first-out, so each object's tasks are built in reading order and pushed reversed. The string escaping is a character loop rather than a regex, pairing surrogates by hand.

@@ -1,0 +1,5 @@
+@kind Brute Force
+@big-o O(n²) time · O(n) space
+@order 1
+@shared/brute-force-baseline
+From each employee, climb the managers with a set of the ids on this climb only. Seeing one again is a cycle; reaching the top is not. Correct and short, but the climbs repeat each other: a chain of n employees is climbed n times.
