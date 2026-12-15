@@ -94,9 +94,13 @@ pub fn tag(track: Track) -> String {
       }
     Ok(problem.Gleam) -> "gl"
     Ok(problem.TypeScript) ->
-      case string.starts_with(track, catalog.name) {
-        True -> "ts"
-        False -> "am"
+      case
+        string.starts_with(track, catalog.name),
+        string.starts_with(track, "TypeScript Fluency")
+      {
+        True, _ -> "ts"
+        _, True -> "tf"
+        _, _ -> "am"
       }
     Ok(problem.Elixir) -> "ex"
     Ok(problem.Go) ->

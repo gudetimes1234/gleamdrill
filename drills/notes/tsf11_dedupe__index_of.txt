@@ -1,0 +1,4 @@
+@kind indexOf
+@big-o O(n²) time · O(n) space
+@order 1
+indexOf returns the position of the first copy, so an id whose own position is later than that is a repeat. It reads well and is fine for short lists, but each indexOf scans from the start: say "this is O(n²), a Set makes it O(n)" before an interviewer has to ask.

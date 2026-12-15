@@ -1,0 +1,4 @@
+@kind Map
+@big-o O(n + k log k) time · O(k) space
+@order 2
+Map is the counting structure to reach for: get, set, and any string is a safe key. counts.get(word) ?? 0 handles a word seen for the first time. match returns null, not [], when nothing matches, hence ?? []. [...counts] turns the Map into [word, count] pairs, and the comparator sorts by count (y - x, highest first), falling back to the words when that is 0.

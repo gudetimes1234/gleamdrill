@@ -1,0 +1,4 @@
+@kind One Loop
+@big-o O(n) time · O(n) space
+@order 1
+The starting values carry the edge cases: total 0, "any" false, "all" true, "first" null. Each line in the loop updates one answer. The firstBulkSku === null check is what makes it the first match, not the last. Five passes and one pass are both O(n); pick whichever you can write without stopping.

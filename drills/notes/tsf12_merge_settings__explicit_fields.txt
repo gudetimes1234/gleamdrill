@@ -1,0 +1,4 @@
+@kind Field by Field
+@big-o O(f) time · O(f) space
+@order 1
+Boring and impossible to get wrong: every field is overrides ?? base, and every object in the result is a new literal, so nothing is shared with base. ?? treats undefined as "not set", which is exactly the rule. The cost is that a new setting means editing this function, which the spread version does not need.

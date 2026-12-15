@@ -1,0 +1,38 @@
+== nudge
+Start from a copy of base and lay the overrides on top. Two things spread gets wrong on its own: nested objects are shared rather than copied, and an override that is undefined still overwrites.
+== walk
+# Brute force: build every field by hand with ??.
+hint: Why ?? and not ||?
+why: ?? only falls back when the override is null or undefined. With ||, fontSize: 0 or push: false would be ignored and replaced by the base value, because 0 and false are falsy.
+code:
+const n = overrides.notifications ?? {};
+return {
+  theme: overrides.theme ?? base.theme,
+  fontSize: overrides.fontSize ?? base.fontSize,
+  notifications: {
+    email: n.email ?? base.notifications.email,
+    push: n.push ?? base.notifications.push,
+  },
+};
+# The spread version, one level at a time.
+hint: After const copy = { ...base }, is copy.notifications a new object?
+why: No: spread copies one level. copy.notifications is the same object as base.notifications, so changing one changes both. Give the nested object its own spread.
+code:
+return {
+  ...base,
+  ...rest,
+  notifications: { ...base.notifications, ...notifications },
+};
+# Drop the undefined values before spreading.
+hint: What is { ...{ a: 1 }, ...{ a: undefined } }?
+why: { a: undefined }: spread copies the key even when its value is undefined. Filter those keys out first with Object.entries, filter, then Object.fromEntries.
+code:
+function defined<T extends object>(obj: T): Partial<T> {
+  return Object.fromEntries(Object.entries(obj).filter(([, v]) => v !== undefined)) as Partial<T>;
+}
+== pseudocode
+result = copy of base
+for each top-level override that is not undefined: result[field] = override
+result.notifications = copy of base.notifications
+for each notification override that is not undefined: set it
+return result

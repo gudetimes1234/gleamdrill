@@ -316,12 +316,57 @@ import * as v311 from "./.verify/nc98_longest_increasing_path__by_value_order/ha
 import * as v312 from "./.verify/nc98_longest_increasing_path/harness";
 import * as v313 from "./.verify/nc99_distinct_subsequences__memoised/harness";
 import * as v314 from "./.verify/nc99_distinct_subsequences/harness";
+import * as v315 from "./.verify/tsf01_running_totals/harness";
+import * as v316 from "./.verify/tsf01_running_totals__map_closure/harness";
+import * as v317 from "./.verify/tsf02_score_label__assign_then_return/harness";
+import * as v318 from "./.verify/tsf02_score_label/harness";
+import * as v319 from "./.verify/tsf03_counter__class/harness";
+import * as v320 from "./.verify/tsf03_counter/harness";
+import * as v321 from "./.verify/tsf04_grid_neighbors__loop/harness";
+import * as v322 from "./.verify/tsf04_grid_neighbors/harness";
+import * as v323 from "./.verify/tsf05_describe_user__plain_access/harness";
+import * as v324 from "./.verify/tsf05_describe_user/harness";
+import * as v325 from "./.verify/tsf06_rows_to_records__loop/harness";
+import * as v326 from "./.verify/tsf06_rows_to_records/harness";
+import * as v327 from "./.verify/tsf07_top_scores__pick_max/harness";
+import * as v328 from "./.verify/tsf07_top_scores/harness";
+import * as v329 from "./.verify/tsf08_order_summary__single_loop/harness";
+import * as v330 from "./.verify/tsf08_order_summary/harness";
+import * as v331 from "./.verify/tsf09_group_by__reduce/harness";
+import * as v332 from "./.verify/tsf09_group_by/harness";
+import * as v333 from "./.verify/tsf10_word_counts__plain_object/harness";
+import * as v334 from "./.verify/tsf10_word_counts/harness";
+import * as v335 from "./.verify/tsf11_dedupe__index_of/harness";
+import * as v336 from "./.verify/tsf11_dedupe/harness";
+import * as v337 from "./.verify/tsf12_merge_settings__explicit_fields/harness";
+import * as v338 from "./.verify/tsf12_merge_settings/harness";
+import * as v339 from "./.verify/tsf13_next_light__switch/harness";
+import * as v340 from "./.verify/tsf13_next_light/harness";
+import * as v341 from "./.verify/tsf14_parse_command__handler_table/harness";
+import * as v342 from "./.verify/tsf14_parse_command/harness";
+import * as v343 from "./.verify/tsf15_parse_config__rule_table/harness";
+import * as v344 from "./.verify/tsf15_parse_config/harness";
 import * as s0 from "./.verify/amp1_snake__starter/harness";
 import * as s1 from "./.verify/amp2_schema_validator__starter/harness";
 import * as s2 from "./.verify/amp3_employee_tree__starter/harness";
 import * as s3 from "./.verify/amp4_employee_cycle__starter/harness";
 import * as s4 from "./.verify/amp5_stringify__starter/harness";
 import * as s5 from "./.verify/amp6_feature_gate__starter/harness";
+import * as s6 from "./.verify/tsf01_running_totals__starter/harness";
+import * as s7 from "./.verify/tsf02_score_label__starter/harness";
+import * as s8 from "./.verify/tsf03_counter__starter/harness";
+import * as s9 from "./.verify/tsf04_grid_neighbors__starter/harness";
+import * as s10 from "./.verify/tsf05_describe_user__starter/harness";
+import * as s11 from "./.verify/tsf06_rows_to_records__starter/harness";
+import * as s12 from "./.verify/tsf07_top_scores__starter/harness";
+import * as s13 from "./.verify/tsf08_order_summary__starter/harness";
+import * as s14 from "./.verify/tsf09_group_by__starter/harness";
+import * as s15 from "./.verify/tsf10_word_counts__starter/harness";
+import * as s16 from "./.verify/tsf11_dedupe__starter/harness";
+import * as s17 from "./.verify/tsf12_merge_settings__starter/harness";
+import * as s18 from "./.verify/tsf13_next_light__starter/harness";
+import * as s19 from "./.verify/tsf14_parse_command__starter/harness";
+import * as s20 from "./.verify/tsf15_parse_config__starter/harness";
 
 type Case = [string, string, string];
 
@@ -641,6 +686,36 @@ const VARIANTS: [string, string, () => Case[]][] = [
   ["nc98_longest_increasing_path", "DFS + Memo", v312.run],
   ["nc99_distinct_subsequences", "Top-Down Memo", v313.run],
   ["nc99_distinct_subsequences", "Space-Saving DP", v314.run],
+  ["tsf01_running_totals", "For...of Loop", v315.run],
+  ["tsf01_running_totals", "Map With a Closure", v316.run],
+  ["tsf02_score_label", "Declare, Then Assign", v317.run],
+  ["tsf02_score_label", "Early Returns", v318.run],
+  ["tsf03_counter", "Class With Private Fields", v319.run],
+  ["tsf03_counter", "Closure", v320.run],
+  ["tsf04_grid_neighbors", "Loop and Push", v321.run],
+  ["tsf04_grid_neighbors", "Direction Table", v322.run],
+  ["tsf05_describe_user", "Field Access With ?? and ||", v323.run],
+  ["tsf05_describe_user", "Destructuring With Defaults", v324.run],
+  ["tsf06_rows_to_records", "Loop With continue", v325.run],
+  ["tsf06_rows_to_records", "Filter, Then Map", v326.run],
+  ["tsf07_top_scores", "Pick the Best, n Times", v327.run],
+  ["tsf07_top_scores", "Sort a Copy", v328.run],
+  ["tsf08_order_summary", "One Loop", v329.run],
+  ["tsf08_order_summary", "Array Methods", v330.run],
+  ["tsf09_group_by", "Reduce", v331.run],
+  ["tsf09_group_by", "Loop Into Buckets", v332.run],
+  ["tsf10_word_counts", "Object.create(null)", v333.run],
+  ["tsf10_word_counts", "Map", v334.run],
+  ["tsf11_dedupe", "indexOf", v335.run],
+  ["tsf11_dedupe", "Set", v336.run],
+  ["tsf12_merge_settings", "Field by Field", v337.run],
+  ["tsf12_merge_settings", "Nested Spread", v338.run],
+  ["tsf13_next_light", "Switch With a never Check", v339.run],
+  ["tsf13_next_light", "Lookup Table", v340.run],
+  ["tsf14_parse_command", "Handler Table", v341.run],
+  ["tsf14_parse_command", "Switch on the First Word", v342.run],
+  ["tsf15_parse_config", "Rule Table", v343.run],
+  ["tsf15_parse_config", "Guard Clauses", v344.run],
 ];
 
 const failures: string[] = [];
@@ -668,6 +743,21 @@ const STARTERS: [string, () => Case[]][] = [
   ["amp4_employee_cycle", s3.run],
   ["amp5_stringify", s4.run],
   ["amp6_feature_gate", s5.run],
+  ["tsf01_running_totals", s6.run],
+  ["tsf02_score_label", s7.run],
+  ["tsf03_counter", s8.run],
+  ["tsf04_grid_neighbors", s9.run],
+  ["tsf05_describe_user", s10.run],
+  ["tsf06_rows_to_records", s11.run],
+  ["tsf07_top_scores", s12.run],
+  ["tsf08_order_summary", s13.run],
+  ["tsf09_group_by", s14.run],
+  ["tsf10_word_counts", s15.run],
+  ["tsf11_dedupe", s16.run],
+  ["tsf12_merge_settings", s17.run],
+  ["tsf13_next_light", s18.run],
+  ["tsf14_parse_command", s19.run],
+  ["tsf15_parse_config", s20.run],
 ];
 
 for (const [module, run] of STARTERS) {

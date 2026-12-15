@@ -1,0 +1,4 @@
+@kind Reduce
+@big-o O(n) time · O(n) space
+@order 1
+reduce carries one value (here the groups object) through every item and hands back whatever the callback returns, so the callback must end with return groups. The starting {} needs its type spelled out (as Record<string, T[]>), or TypeScript infers {} and refuses groups[key]. Most people find the loop easier to read; know both.

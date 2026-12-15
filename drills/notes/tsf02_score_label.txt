@@ -1,0 +1,4 @@
+@kind Early Returns
+@big-o O(1) time · O(1) space
+@order 2
+The validity check goes first, because -5 is also "below 50". After that each if only runs when the ones above it did not return, so the ranges need no lower bounds and there is no else anywhere. Nothing is declared, so there is no block-scope mistake to make.

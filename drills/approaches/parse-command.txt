@@ -1,0 +1,39 @@
+== nudge
+Trim, split on spaces, and peel off the first word. Then each command is one case that checks its arguments and either returns a Command or falls through to a single throw at the bottom.
+== walk
+# Split the line into a word and its arguments.
+hint: Why split(/\s+/) rather than split(" ")?
+why: " a  b".split(" ") gives empty strings wherever there are two spaces in a row; /\s+/ splits on any run of whitespace. Trim first so there is no empty word at the start. Rest destructuring then takes the first word and collects the rest.
+code:
+const [word, ...args] = line.trim().split(/\s+/);
+# One case per command, falling through to one throw.
+hint: What should happen for "move 1": return something, or reject it?
+why: Reject: move needs exactly two numbers. break leaves the switch and reaches the throw at the bottom, so every bad input, wrong counts and unknown words alike, ends in the same place.
+code:
+switch (word.toLowerCase()) {
+  case "move":
+    if (args.length !== 2) break;
+    return { kind: "move", dx: wholeNumber(args[0], line), dy: wholeNumber(args[1], line) };
+  case "say":
+    if (args.length === 0) break;
+    return { kind: "say", text: args.join(" ") };
+  case "quit":
+    if (args.length !== 0) break;
+    return { kind: "quit" };
+}
+throw new Error(`bad command: ${line}`);
+# Turning "2" into a number, safely.
+hint: What are Number("1.5"), Number("a") and Number.isInteger of each?
+why: 1.5 and NaN, and Number.isInteger is false for both, so one check rejects decimals and words. Put it in a helper that throws, so the move case stays one line.
+code:
+function wholeNumber(text: string, line: string): number {
+  const n = Number(text);
+  if (!Number.isInteger(n)) throw new Error(`bad command: ${line}`);
+  return n;
+}
+== pseudocode
+word, args = split(trim(line)) on whitespace
+move: exactly 2 args, both whole numbers -> { move, dx, dy }
+say: at least 1 arg -> { say, text: args joined by one space }
+quit: no args -> { quit }
+anything else: throw an Error

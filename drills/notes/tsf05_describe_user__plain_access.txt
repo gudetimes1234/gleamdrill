@@ -1,0 +1,4 @@
+@kind Field Access With ?? and ||
+@big-o O(t) time · O(t) space
+@order 1
+The difference between the two fallbacks is the lesson. user.role ?? "member" only replaces null or undefined, so "" survives. user.name.trim() || "anonymous" replaces anything falsy, which is what you want for a blank name, since "" is falsy. Use || on a role and the empty-role test fails.

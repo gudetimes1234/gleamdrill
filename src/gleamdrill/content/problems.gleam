@@ -15,6 +15,7 @@ import gleamdrill/content/problems/python_refactoring
 import gleamdrill/content/problems/ruby_refactoring
 import gleamdrill/content/problems/system_design
 import gleamdrill/content/problems/system_design_board
+import gleamdrill/content/problems/typescript_fluency
 import wire.{ProblemRef}
 
 /// Memoised: see problems_ffi.mjs. Deterministic, so the first call builds and
@@ -45,6 +46,8 @@ fn build() -> List(Category) {
     system_design_board.category(),
     // Interview prep for one screen (tsk T252).
     amplitude.category(),
+    // Syntax warm-ups for the same screen (tsk T382).
+    typescript_fluency.category(),
   ]
 }
 

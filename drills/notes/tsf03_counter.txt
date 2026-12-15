@@ -1,0 +1,4 @@
+@kind Closure
+@big-o O(1) per call · O(1) space
+@order 2
+value is declared inside makeCounter, so every call gets a fresh one, and the returned functions still see it after makeCounter has returned: that is what a closure is. Default parameters (start = 0, step = 1) apply when the argument is missing. Method shorthand (next() { ... }) and an arrow (peek: () => value) both work here.

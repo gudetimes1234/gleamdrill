@@ -1,0 +1,4 @@
+@kind Nested Spread
+@big-o O(f) time · O(f) space
+@order 2
+{ ...base, ...overrides } almost works, with two holes. Spread is shallow: notifications would be the very same object as base's, or be replaced wholesale, so it gets its own spread. And spread copies undefined values, so { fontSize: undefined } would wipe the base font size; defined() strips those using Object.entries, filter and Object.fromEntries. Rest destructuring ({ notifications = {}, ...rest }) splits the nested field from the flat ones.

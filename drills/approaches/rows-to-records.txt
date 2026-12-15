@@ -1,0 +1,27 @@
+== nudge
+Drop the blank rows first, then turn each remaining row into an object. Its rank is its position in the kept list, plus one.
+== walk
+# Brute force: a loop that skips blank rows and pushes objects.
+hint: How do you know the next rank without a separate counter?
+why: It is how many players you have kept so far, plus one: players.length + 1. continue jumps to the next row, so a blank row never reaches the push.
+code:
+const players: Player[] = [];
+for (const [name, score] of rows) {
+  if (name === "") continue;
+  players.push({ name, score, rank: players.length + 1 });
+}
+return players;
+# The same thing with filter and map.
+hint: What does rows.map(([name]) => { name }) return?
+why: An array of undefined. Braces after => start a function body, so { name } is a block containing the expression name, and nothing is returned. Wrap the object in parentheses: => ({ name }).
+code:
+return rows
+  .filter(([name]) => name !== "")
+  .map(([name, score], i) => ({ name, score, rank: i + 1 }));
+# Check the order of filter and map.
+hint: What ranks do you get if you map first and filter after?
+why: Gaps: a blank first row would still use up rank 1, and Ana would be rank 2. map's index counts the array it is called on, so filter first.
+== pseudocode
+kept = rows whose name is not empty
+for each row at position i in kept:
+    output { name, score, rank: i + 1 }

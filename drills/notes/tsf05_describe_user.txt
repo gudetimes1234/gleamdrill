@@ -1,0 +1,4 @@
+@kind Destructuring With Defaults
+@big-o O(t) time · O(t) space
+@order 2
+{ name, role = "member", tags = [] }: User pulls the fields out and fills in the missing ones in one line. A default only applies when the value is undefined, which is exactly what the prompt asks for: an empty role stays empty. Template literals (`${shown} (${role})`) keep the spaces and brackets readable.

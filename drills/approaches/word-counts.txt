@@ -1,0 +1,26 @@
+== nudge
+Lowercase, pull out the words, count each one in a Map, then sort the [word, count] pairs: count highest first, then alphabetical.
+== walk
+# Get the words.
+hint: What does "!!".match(/[a-z]+/g) return?
+why: null, not an empty array, so a for...of over it throws. ?? [] turns no matches into an empty list.
+code:
+const words = text.toLowerCase().match(/[a-z]+/g) ?? [];
+# Count them in a Map.
+hint: What does counts.get(word) return the first time you see a word?
+why: undefined, and undefined + 1 is NaN. counts.get(word) ?? 0 starts every new word at zero.
+code:
+const counts = new Map<string, number>();
+for (const word of words) {
+  counts.set(word, (counts.get(word) ?? 0) + 1);
+}
+# Sort the pairs.
+hint: How does one comparator sort by count and then by word?
+why: y - x sorts the counts highest first; when it is 0 (a tie) the || moves on to compare the words. [...counts] spreads the Map into [word, count] pairs, ready to sort.
+code:
+return [...counts].sort(([a, x], [b, y]) => y - x || (a < b ? -1 : 1));
+== pseudocode
+words = every run of letters in lowercase(text)
+counts = map from word to 0
+for each word: counts[word] += 1
+return the (word, count) pairs sorted by count descending, then word

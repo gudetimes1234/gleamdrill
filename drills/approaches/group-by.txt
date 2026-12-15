@@ -1,0 +1,28 @@
+== nudge
+For each item: ask keyOf for its key, make an empty bucket if this key has none yet, push the item into the bucket.
+== walk
+# Start with an empty object of buckets.
+hint: What type is "an object whose keys are strings and whose values are lists of T"?
+why: Record<string, T[]>. The <T> on the function is a type parameter: the caller decides what T is, and keyOf takes one of them.
+code:
+const groups: Record<string, T[]> = {};
+# Make the bucket if it is missing, then push.
+hint: Why not if (groups[key] === undefined)?
+why: Because {} inherits properties: groups["constructor"] is Object's constructor function, so the check says the bucket exists and push throws. Object.hasOwn only looks at keys you added.
+code:
+for (const item of items) {
+  const key = keyOf(item);
+  if (!Object.hasOwn(groups, key)) groups[key] = [];
+  groups[key].push(item);
+}
+return groups;
+# Edge cases, then the reduce version.
+hint: In what order do the keys come out?
+why: The order they were first added, which for string keys is the order first seen. An empty list returns {}. The reduce version is the same three lines inside a callback that must end with return groups.
+== pseudocode
+groups = {}
+for each item:
+    key = keyOf(item)
+    if groups has no own key: groups[key] = []
+    append item to groups[key]
+return groups

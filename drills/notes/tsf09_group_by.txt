@@ -1,0 +1,4 @@
+@kind Loop Into Buckets
+@big-o O(n) time · O(n) space
+@order 2
+The pattern behind counting, indexing and grouping: for each item, work out its key, make the bucket if it is missing, push. The generic <T> lets one function group numbers, strings or objects; keyOf is the caller's callback. Object.hasOwn matters for keys like "constructor": every {} inherits one, so groups["constructor"] is a function, not undefined, and push would throw.

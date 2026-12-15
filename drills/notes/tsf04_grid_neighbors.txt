@@ -1,0 +1,4 @@
+@kind Direction Table
+@big-o O(1) time · O(1) space
+@order 2
+The same move Snake makes with DELTA: the four directions are data, so adding diagonals later is four more rows, not four more ifs. Both destructures need care. In the parameter list, [x, y]: Point splits the tuple. In an arrow, ([dx, dy]) => needs the parentheses: without them JavaScript cannot tell a destructuring pattern from an array.

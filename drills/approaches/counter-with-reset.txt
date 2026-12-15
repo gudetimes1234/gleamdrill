@@ -1,0 +1,33 @@
+== nudge
+The value has to outlive the call to makeCounter. Declare it with let inside makeCounter: the functions you return can still see it (that is a closure), and every call makes a fresh one.
+== walk
+# Keep the state in a let inside the factory.
+hint: Where does value live after makeCounter has returned?
+why: In the closure. The returned functions hold on to the variables they use, so value survives. Each call to makeCounter runs its body again, so every counter gets its own value.
+code:
+let value = start;
+# Return an object whose methods read and change it.
+hint: Should next() add and then return, or return and then add?
+why: The prompt says next() returns the new value, so add first. peek is a one-line arrow; next and reset use method shorthand, which reads like a class.
+code:
+return {
+  next() {
+    value += step;
+    return value;
+  },
+  peek: () => value,
+  reset() {
+    value = start;
+  },
+};
+# Edge cases, then the class version.
+hint: What mistake does the "two counters never share a value" test catch?
+why: A let declared at the top of the file, outside makeCounter, would be one value shared by every counter. The class version keeps the same three pieces of state in #fields set up by the constructor.
+== pseudocode
+makeCounter(start = 0, step = 1):
+    value = start
+    return {
+        next: value = value + step; return value
+        peek: return value
+        reset: value = start
+    }

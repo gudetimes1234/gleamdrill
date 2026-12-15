@@ -1,0 +1,4 @@
+@kind Handler Table
+@big-o O(n) time · O(n) space
+@order 1
+Each command becomes a small function in a table, and parse looks the word up. Adding a command means adding one entry. The trap is the lookup: HANDLERS["toString"] finds a function every object inherits, so check Object.hasOwn first, or build the table with Object.create(null) or a Map. Throwing in one place, when a handler returns null, keeps the error message consistent.

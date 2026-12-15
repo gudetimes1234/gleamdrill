@@ -1,0 +1,31 @@
+== nudge
+The rules are a table: each colour has exactly one next colour. Write that table down as data, and notice the whole thing repeats every three steps.
+== walk
+# Write next as a lookup table.
+hint: What does Record<Light, Light> check that a plain object would not?
+why: That every colour in Light has an entry, and every entry is a real colour. Miss "red" and it will not compile. next is then a single lookup, NEXT[light].
+code:
+const NEXT: Record<Light, Light> = { green: "yellow", yellow: "red", red: "green" };
+export function next(light: Light): Light {
+  return NEXT[light];
+}
+# canGo.
+hint: Does this need its own table?
+why: No: only one colour means go, so a single comparison says it best. Reach for a table when there are several cases, not one.
+code:
+export function canGo(light: Light): boolean {
+  return light === "green";
+}
+# after, without looping a billion times.
+hint: Where are you after 3 steps? After 300?
+why: Back where you started: the cycle has length 3. So only steps % 3 matters. Find the colour's index in the order and add steps, modulo 3.
+code:
+const ORDER: Light[] = ["green", "yellow", "red"];
+export function after(light: Light, steps: number): Light {
+  return ORDER[(ORDER.indexOf(light) + steps) % ORDER.length];
+}
+== pseudocode
+NEXT = { green: yellow, yellow: red, red: green }
+next(light) = NEXT[light]
+canGo(light) = light is green
+after(light, steps) = ORDER[(position of light + steps) mod 3]

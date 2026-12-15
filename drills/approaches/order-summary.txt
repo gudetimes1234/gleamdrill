@@ -1,0 +1,30 @@
+== nudge
+Five questions, and each one has an array method built for it: a total (reduce), any (some), all (every), the first (find), each (map).
+== walk
+# Brute force: one loop, one variable per answer.
+hint: Before looking at any item, what is the right value for "all under $10"?
+why: true. "All items pass" is true for an empty order, and stays true until an item fails. The other starting values: total 0, "any out of stock" false, "first bulk" null.
+code:
+let totalCents = 0;
+let anyOutOfStock = false;
+let allUnderTenDollars = true;
+let firstBulkSku: string | null = null;
+# Swap each answer for its array method.
+hint: What does reduce do if you leave out the starting value and the order is empty?
+why: It throws "Reduce of empty array with no initial value". Always pass the 0. some and every are the any and all; on an empty array some is false and every is true, which match the loop's starting values.
+code:
+totalCents: items.reduce((sum, item) => sum + item.priceCents * item.qty, 0),
+anyOutOfStock: items.some((item) => !item.inStock),
+allUnderTenDollars: items.every((item) => item.priceCents < 1000),
+# The first bulk sku, with ?. and ??.
+hint: What does find return when nothing matches, and what happens if you read .sku on it?
+why: undefined, and reading .sku on undefined throws. ?.sku stops and gives undefined instead; ?? null then turns that into the null the type promises.
+code:
+firstBulkSku: items.find((item) => item.qty >= 10)?.sku ?? null,
+skus: items.map((item) => item.sku),
+== pseudocode
+total = sum of price * qty
+anyOutOfStock = at least one item not in stock
+allUnderTenDollars = every price < 1000 cents (true when empty)
+firstBulkSku = sku of the first item with qty >= 10, or null
+skus = every sku, in order

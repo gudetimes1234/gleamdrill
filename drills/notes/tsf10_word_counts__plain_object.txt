@@ -1,0 +1,4 @@
+@kind Object.create(null)
+@big-o O(n + k log k) time · O(k) space
+@order 1
+With an ordinary {} the word "constructor" breaks it: counts["constructor"] is an inherited function, so ?? 0 keeps the function and + 1 glues "1" onto its source text. Object.create(null) makes an object with no prototype, so every key starts undefined. Object.entries then gives the same pairs [...map] did.

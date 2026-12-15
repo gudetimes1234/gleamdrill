@@ -13717,6 +13717,793 @@ return { value: false, ruleId: \"default\" }",
         ),
       ]),
     ]
+    "running-totals" -> [
+      Nudge(
+        "You need one number that changes as you walk the list (so a let) and one list you add to (a const: the variable never changes, only what is inside it).",
+      ),
+      Walk([
+        WalkStep(
+          step: "Set up the result list and the running total.",
+          hint: "Which of the two ever gets reassigned with = or +=?",
+          why: "Only the total. push changes the array's contents, not the variable, so the array can be a const. Reach for const first and switch to let only when you reassign: that habit is what makes block-scope mistakes rare.",
+          code: [
+            #(
+              "",
+              "const totals: number[] = [];
+let total = 0;",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "Walk the numbers, add each one, record the total.",
+          hint: "What does for...of give you on each pass: the index or the value?",
+          why: "The value. for...in gives the keys (as strings) and is meant for objects; for...of is the one for arrays.",
+          code: [
+            #(
+              "",
+              "for (const n of nums) {
+  total += n;
+  totals.push(total);
+}
+return totals;",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "Edge cases, then the one-liner.",
+          hint: "Does an empty list need its own if?",
+          why: "No: the loop runs zero times and returns []. Then rewrite it as nums.map((n) => (total += n)). An assignment evaluates to the new value, so map collects the totals for you.",
+          code: [],
+        ),
+      ]),
+      Pseudocode([
+        #(
+          "",
+          "totals = []
+total = 0
+for each n in nums:
+    total = total + n
+    append total to totals
+return totals",
+        ),
+      ]),
+    ]
+    "score-label" -> [
+      Nudge(
+        "Each branch picks one answer. Either return it right there, or store it in a variable that was declared before the if, so it still exists after the closing brace.",
+      ),
+      Walk([
+        WalkStep(
+          step: "Declare the answer once, before any branch.",
+          hint: "Why does if (ok) { const result = \"pass\"; } return result; fail?",
+          why: "That const lives only inside its braces. By the return it is gone, and you get \"result is not defined\". A let declared above the if is one variable that every branch assigns with plain =.",
+          code: [#("", "let result: string;")],
+        ),
+        WalkStep(
+          step: "Check for invalid scores first.",
+          hint: "Which check has to come first: \"is it valid?\" or \"is it below 50?\"",
+          why: "Validity. -5 is below 50, so checking the ranges first would call it a fail. Number.isInteger turns away 50.5 and NaN in one call.",
+          code: [
+            #(
+              "",
+              "if (!Number.isInteger(score) || score < 0 || score > 100) {
+  result = \"invalid\";
+} else if (score < 50) {
+  result = \"fail\";
+} else if (score < 80) {
+  result = \"pass\";
+} else {
+  result = \"distinction\";
+}
+return result;",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "Clean up with early returns.",
+          hint: "Once each branch returns, do you still need else?",
+          why: "No. A return ends the function, so the next if only runs when nothing above matched. No variable, no else, no scope to get wrong.",
+          code: [
+            #(
+              "",
+              "if (!Number.isInteger(score) || score < 0 || score > 100) return \"invalid\";
+if (score < 50) return \"fail\";
+if (score < 80) return \"pass\";
+return \"distinction\";",
+            ),
+          ],
+        ),
+      ]),
+      Pseudocode([
+        #(
+          "",
+          "if score is not a whole number from 0 to 100: return \"invalid\"
+if score < 50: return \"fail\"
+if score < 80: return \"pass\"
+return \"distinction\"",
+        ),
+      ]),
+    ]
+    "counter-with-reset" -> [
+      Nudge(
+        "The value has to outlive the call to makeCounter. Declare it with let inside makeCounter: the functions you return can still see it (that is a closure), and every call makes a fresh one.",
+      ),
+      Walk([
+        WalkStep(
+          step: "Keep the state in a let inside the factory.",
+          hint: "Where does value live after makeCounter has returned?",
+          why: "In the closure. The returned functions hold on to the variables they use, so value survives. Each call to makeCounter runs its body again, so every counter gets its own value.",
+          code: [#("", "let value = start;")],
+        ),
+        WalkStep(
+          step: "Return an object whose methods read and change it.",
+          hint: "Should next() add and then return, or return and then add?",
+          why: "The prompt says next() returns the new value, so add first. peek is a one-line arrow; next and reset use method shorthand, which reads like a class.",
+          code: [
+            #(
+              "",
+              "return {
+  next() {
+    value += step;
+    return value;
+  },
+  peek: () => value,
+  reset() {
+    value = start;
+  },
+};",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "Edge cases, then the class version.",
+          hint: "What mistake does the \"two counters never share a value\" test catch?",
+          why: "A let declared at the top of the file, outside makeCounter, would be one value shared by every counter. The class version keeps the same three pieces of state in #fields set up by the constructor.",
+          code: [],
+        ),
+      ]),
+      Pseudocode([
+        #(
+          "",
+          "makeCounter(start = 0, step = 1):
+    value = start
+    return {
+        next: value = value + step; return value
+        peek: return value
+        reset: value = start
+    }",
+        ),
+      ]),
+    ]
+    "grid-neighbors" -> [
+      Nudge(
+        "Write the four moves down as data, [dx, dy] pairs, the way Snake's DELTA does. Then it is two passes: map each move to a cell, filter out the cells that fall off the board.",
+      ),
+      Walk([
+        WalkStep(
+          step: "Brute force: write out the four cells by hand.",
+          hint: "With row 0 at the top, is \"up\" y - 1 or y + 1?",
+          why: "y - 1: rows count down the screen, so going up makes y smaller. Writing all four out first gets the order right (up, down, left, right) before you make it clever.",
+          code: [
+            #(
+              "",
+              "const candidates: Point[] = [[x, y - 1], [x, y + 1], [x - 1, y], [x + 1, y]];",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "Keep only the cells on the board.",
+          hint: "On a board 3 wide, which x values exist?",
+          why: "0, 1 and 2. On the board means x >= 0 and x < width; x === width is already off the edge. The same check runs for y with height.",
+          code: [
+            #(
+              "",
+              "return candidates.filter(([nx, ny]) => nx >= 0 && nx < width && ny >= 0 && ny < height);",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "Clean up: a direction table and map.",
+          hint: "Why does map([dx, dy] => ...) fail to parse?",
+          why: "An arrow that destructures its argument needs parentheses around the pattern: ([dx, dy]) =>. Without them JavaScript sees an array literal followed by =>, which is a syntax error.",
+          code: [
+            #(
+              "",
+              "const DIRECTIONS: Point[] = [[0, -1], [0, 1], [-1, 0], [1, 0]];
+return DIRECTIONS.map(([dx, dy]): Point => [x + dx, y + dy]).filter(
+  ([nx, ny]) => nx >= 0 && nx < width && ny >= 0 && ny < height,
+);",
+            ),
+          ],
+        ),
+      ]),
+      Pseudocode([
+        #(
+          "",
+          "for each (dx, dy) in [up, down, left, right]:
+    cell = (x + dx, y + dy)
+    if 0 <= cell.x < width and 0 <= cell.y < height: keep it
+return the kept cells in order",
+        ),
+      ]),
+    ]
+    "describe-user" -> [
+      Nudge(
+        "Three pieces: the name (trimmed, or \"anonymous\"), the role in brackets (default \"member\"), then \" #tag\" for each tag. Get each piece into its own variable, then glue them with a template literal.",
+      ),
+      Walk([
+        WalkStep(
+          step: "Pull the fields out, with defaults for the missing ones.",
+          hint: "In { role = \"member\" }, when does the default kick in: for undefined, for \"\", or both?",
+          why: "Only for undefined. That matches the prompt: a missing role becomes member, an empty one stays empty. tags = [] means you can map over tags without checking it exists.",
+          code: [
+            #(
+              "",
+              "export function describe({ name, role = \"member\", tags = [] }: User): string {",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "Work out the name.",
+          hint: "Why is name.trim() || \"anonymous\" right here when role ?? \"member\" was right for the role?",
+          why: "|| falls back on anything falsy, and \"\" is falsy, so a blank name becomes anonymous. ?? only falls back on null and undefined. Pick the one that matches the rule you are implementing.",
+          code: [#("", "const shown = name.trim() || \"anonymous\";")],
+        ),
+        WalkStep(
+          step: "Build the string with a template literal.",
+          hint: "How do you turn [\"new\", \"beta\"] into \" #new #beta\"?",
+          why: "map each tag to \" #\" + tag, then join with \"\". Joining with \"\" rather than \" \" keeps the leading space attached to each tag, so no tags means no trailing space.",
+          code: [
+            #(
+              "",
+              "const hashtags = tags.map((tag) => ` #${tag}`).join(\"\");
+return `${shown} (${role})${hashtags}`;",
+            ),
+          ],
+        ),
+      ]),
+      Pseudocode([
+        #(
+          "",
+          "name = trim(user.name), or \"anonymous\" if that is empty
+role = user.role if it is defined, else \"member\"
+text = name + \" (\" + role + \")\"
+for each tag: text = text + \" #\" + tag
+return text",
+        ),
+      ]),
+    ]
+    "rows-to-records" -> [
+      Nudge(
+        "Drop the blank rows first, then turn each remaining row into an object. Its rank is its position in the kept list, plus one.",
+      ),
+      Walk([
+        WalkStep(
+          step: "Brute force: a loop that skips blank rows and pushes objects.",
+          hint: "How do you know the next rank without a separate counter?",
+          why: "It is how many players you have kept so far, plus one: players.length + 1. continue jumps to the next row, so a blank row never reaches the push.",
+          code: [
+            #(
+              "",
+              "const players: Player[] = [];
+for (const [name, score] of rows) {
+  if (name === \"\") continue;
+  players.push({ name, score, rank: players.length + 1 });
+}
+return players;",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "The same thing with filter and map.",
+          hint: "What does rows.map(([name]) => { name }) return?",
+          why: "An array of undefined. Braces after => start a function body, so { name } is a block containing the expression name, and nothing is returned. Wrap the object in parentheses: => ({ name }).",
+          code: [
+            #(
+              "",
+              "return rows
+  .filter(([name]) => name !== \"\")
+  .map(([name, score], i) => ({ name, score, rank: i + 1 }));",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "Check the order of filter and map.",
+          hint: "What ranks do you get if you map first and filter after?",
+          why: "Gaps: a blank first row would still use up rank 1, and Ana would be rank 2. map's index counts the array it is called on, so filter first.",
+          code: [],
+        ),
+      ]),
+      Pseudocode([
+        #(
+          "",
+          "kept = rows whose name is not empty
+for each row at position i in kept:
+    output { name, score, rank: i + 1 }",
+        ),
+      ]),
+    ]
+    "top-scores" -> [
+      Nudge(
+        "Sort a copy, highest score first, ties by name, then take the first n. Each of those three steps has a trap: string comparison, sorting in place, and negative slices.",
+      ),
+      Walk([
+        WalkStep(
+          step: "Write the comparator.",
+          hint: "What should compare(a, b) return when a has the higher score?",
+          why: "A negative number: negative means a goes first. b.score - a.score is negative exactly when a.score is bigger. When the scores are equal it is 0, and you fall through to comparing names.",
+          code: [
+            #(
+              "",
+              "function byScoreThenName(a: Player, b: Player): number {
+  if (a.score !== b.score) return b.score - a.score;
+  return a.name < b.name ? -1 : a.name > b.name ? 1 : 0;
+}",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "Sort a copy.",
+          hint: "After players.sort(...), what order is the caller's array in?",
+          why: "The sorted order: sort changes the array it is called on and returns that same array. [...players] makes a shallow copy to sort instead, so the caller's list is untouched.",
+          code: [#("", "const sorted = [...players].sort(byScoreThenName);")],
+        ),
+        WalkStep(
+          step: "Take the first n, safely.",
+          hint: "What does [1, 2, 3].slice(0, -1) return?",
+          why: "[1, 2]: a negative end counts back from the end of the array. So a negative n would return almost everyone. Math.max(0, n) turns it into slice(0, 0), which is [].",
+          code: [#("", "return sorted.slice(0, Math.max(0, n));")],
+        ),
+      ]),
+      Pseudocode([
+        #(
+          "",
+          "sorted = copy of players, sorted by score descending, then name ascending
+return the first max(0, n) of sorted",
+        ),
+      ]),
+    ]
+    "order-summary" -> [
+      Nudge(
+        "Five questions, and each one has an array method built for it: a total (reduce), any (some), all (every), the first (find), each (map).",
+      ),
+      Walk([
+        WalkStep(
+          step: "Brute force: one loop, one variable per answer.",
+          hint: "Before looking at any item, what is the right value for \"all under $10\"?",
+          why: "true. \"All items pass\" is true for an empty order, and stays true until an item fails. The other starting values: total 0, \"any out of stock\" false, \"first bulk\" null.",
+          code: [
+            #(
+              "",
+              "let totalCents = 0;
+let anyOutOfStock = false;
+let allUnderTenDollars = true;
+let firstBulkSku: string | null = null;",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "Swap each answer for its array method.",
+          hint: "What does reduce do if you leave out the starting value and the order is empty?",
+          why: "It throws \"Reduce of empty array with no initial value\". Always pass the 0. some and every are the any and all; on an empty array some is false and every is true, which match the loop's starting values.",
+          code: [
+            #(
+              "",
+              "totalCents: items.reduce((sum, item) => sum + item.priceCents * item.qty, 0),
+anyOutOfStock: items.some((item) => !item.inStock),
+allUnderTenDollars: items.every((item) => item.priceCents < 1000),",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "The first bulk sku, with ?. and ??.",
+          hint: "What does find return when nothing matches, and what happens if you read .sku on it?",
+          why: "undefined, and reading .sku on undefined throws. ?.sku stops and gives undefined instead; ?? null then turns that into the null the type promises.",
+          code: [
+            #(
+              "",
+              "firstBulkSku: items.find((item) => item.qty >= 10)?.sku ?? null,
+skus: items.map((item) => item.sku),",
+            ),
+          ],
+        ),
+      ]),
+      Pseudocode([
+        #(
+          "",
+          "total = sum of price * qty
+anyOutOfStock = at least one item not in stock
+allUnderTenDollars = every price < 1000 cents (true when empty)
+firstBulkSku = sku of the first item with qty >= 10, or null
+skus = every sku, in order",
+        ),
+      ]),
+    ]
+    "group-by" -> [
+      Nudge(
+        "For each item: ask keyOf for its key, make an empty bucket if this key has none yet, push the item into the bucket.",
+      ),
+      Walk([
+        WalkStep(
+          step: "Start with an empty object of buckets.",
+          hint: "What type is \"an object whose keys are strings and whose values are lists of T\"?",
+          why: "Record<string, T[]>. The <T> on the function is a type parameter: the caller decides what T is, and keyOf takes one of them.",
+          code: [#("", "const groups: Record<string, T[]> = {};")],
+        ),
+        WalkStep(
+          step: "Make the bucket if it is missing, then push.",
+          hint: "Why not if (groups[key] === undefined)?",
+          why: "Because {} inherits properties: groups[\"constructor\"] is Object's constructor function, so the check says the bucket exists and push throws. Object.hasOwn only looks at keys you added.",
+          code: [
+            #(
+              "",
+              "for (const item of items) {
+  const key = keyOf(item);
+  if (!Object.hasOwn(groups, key)) groups[key] = [];
+  groups[key].push(item);
+}
+return groups;",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "Edge cases, then the reduce version.",
+          hint: "In what order do the keys come out?",
+          why: "The order they were first added, which for string keys is the order first seen. An empty list returns {}. The reduce version is the same three lines inside a callback that must end with return groups.",
+          code: [],
+        ),
+      ]),
+      Pseudocode([
+        #(
+          "",
+          "groups = {}
+for each item:
+    key = keyOf(item)
+    if groups has no own key: groups[key] = []
+    append item to groups[key]
+return groups",
+        ),
+      ]),
+    ]
+    "word-counts" -> [
+      Nudge(
+        "Lowercase, pull out the words, count each one in a Map, then sort the [word, count] pairs: count highest first, then alphabetical.",
+      ),
+      Walk([
+        WalkStep(
+          step: "Get the words.",
+          hint: "What does \"!!\".match(/[a-z]+/g) return?",
+          why: "null, not an empty array, so a for...of over it throws. ?? [] turns no matches into an empty list.",
+          code: [
+            #("", "const words = text.toLowerCase().match(/[a-z]+/g) ?? [];"),
+          ],
+        ),
+        WalkStep(
+          step: "Count them in a Map.",
+          hint: "What does counts.get(word) return the first time you see a word?",
+          why: "undefined, and undefined + 1 is NaN. counts.get(word) ?? 0 starts every new word at zero.",
+          code: [
+            #(
+              "",
+              "const counts = new Map<string, number>();
+for (const word of words) {
+  counts.set(word, (counts.get(word) ?? 0) + 1);
+}",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "Sort the pairs.",
+          hint: "How does one comparator sort by count and then by word?",
+          why: "y - x sorts the counts highest first; when it is 0 (a tie) the || moves on to compare the words. [...counts] spreads the Map into [word, count] pairs, ready to sort.",
+          code: [
+            #(
+              "",
+              "return [...counts].sort(([a, x], [b, y]) => y - x || (a < b ? -1 : 1));",
+            ),
+          ],
+        ),
+      ]),
+      Pseudocode([
+        #(
+          "",
+          "words = every run of letters in lowercase(text)
+counts = map from word to 0
+for each word: counts[word] += 1
+return the (word, count) pairs sorted by count descending, then word",
+        ),
+      ]),
+    ]
+    "dedupe-and-first-repeat" -> [
+      Nudge(
+        "Both questions are \"have I seen this before?\", asked once per id. A Set answers that instantly, and it also remembers the order things went in.",
+      ),
+      Walk([
+        WalkStep(
+          step: "Brute force: indexOf.",
+          hint: "ids.indexOf(id) returns the first position of id. How does that tell you an id at position i is a repeat?",
+          why: "If the first position is earlier than i, this copy is not the first one. That gives dedupe as one filter. It works, but every indexOf scans from the start: O(n²).",
+          code: [#("", "return ids.filter((id, i) => ids.indexOf(id) === i);")],
+        ),
+        WalkStep(
+          step: "dedupe with a Set.",
+          hint: "Does a Set keep the order things were added in?",
+          why: "Yes: a Set iterates in insertion order and ignores repeats, so the first copy of each id stays where it was. Spreading it ([...set]) turns it back into an array.",
+          code: [#("", "return [...new Set(ids)];")],
+        ),
+        WalkStep(
+          step: "firstRepeat with a seen set.",
+          hint: "In a, b, b, a, which id is the first repeat?",
+          why: "b: it is the first id that is seen a second time while walking left to right. Check has before add, and return as soon as it says yes.",
+          code: [
+            #(
+              "",
+              "const seen = new Set<string>();
+for (const id of ids) {
+  if (seen.has(id)) return id;
+  seen.add(id);
+}
+return null;",
+            ),
+          ],
+        ),
+      ]),
+      Pseudocode([
+        #(
+          "",
+          "dedupe: return the ids of a set built from ids, in insertion order
+firstRepeat:
+    seen = empty set
+    for each id: if seen has id, return id; else add id
+    return null",
+        ),
+      ]),
+    ]
+    "merge-settings" -> [
+      Nudge(
+        "Start from a copy of base and lay the overrides on top. Two things spread gets wrong on its own: nested objects are shared rather than copied, and an override that is undefined still overwrites.",
+      ),
+      Walk([
+        WalkStep(
+          step: "Brute force: build every field by hand with ??.",
+          hint: "Why ?? and not ||?",
+          why: "?? only falls back when the override is null or undefined. With ||, fontSize: 0 or push: false would be ignored and replaced by the base value, because 0 and false are falsy.",
+          code: [
+            #(
+              "",
+              "const n = overrides.notifications ?? {};
+return {
+  theme: overrides.theme ?? base.theme,
+  fontSize: overrides.fontSize ?? base.fontSize,
+  notifications: {
+    email: n.email ?? base.notifications.email,
+    push: n.push ?? base.notifications.push,
+  },
+};",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "The spread version, one level at a time.",
+          hint: "After const copy = { ...base }, is copy.notifications a new object?",
+          why: "No: spread copies one level. copy.notifications is the same object as base.notifications, so changing one changes both. Give the nested object its own spread.",
+          code: [
+            #(
+              "",
+              "return {
+  ...base,
+  ...rest,
+  notifications: { ...base.notifications, ...notifications },
+};",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "Drop the undefined values before spreading.",
+          hint: "What is { ...{ a: 1 }, ...{ a: undefined } }?",
+          why: "{ a: undefined }: spread copies the key even when its value is undefined. Filter those keys out first with Object.entries, filter, then Object.fromEntries.",
+          code: [
+            #(
+              "",
+              "function defined<T extends object>(obj: T): Partial<T> {
+  return Object.fromEntries(Object.entries(obj).filter(([, v]) => v !== undefined)) as Partial<T>;
+}",
+            ),
+          ],
+        ),
+      ]),
+      Pseudocode([
+        #(
+          "",
+          "result = copy of base
+for each top-level override that is not undefined: result[field] = override
+result.notifications = copy of base.notifications
+for each notification override that is not undefined: set it
+return result",
+        ),
+      ]),
+    ]
+    "next-light" -> [
+      Nudge(
+        "The rules are a table: each colour has exactly one next colour. Write that table down as data, and notice the whole thing repeats every three steps.",
+      ),
+      Walk([
+        WalkStep(
+          step: "Write next as a lookup table.",
+          hint: "What does Record<Light, Light> check that a plain object would not?",
+          why: "That every colour in Light has an entry, and every entry is a real colour. Miss \"red\" and it will not compile. next is then a single lookup, NEXT[light].",
+          code: [
+            #(
+              "",
+              "const NEXT: Record<Light, Light> = { green: \"yellow\", yellow: \"red\", red: \"green\" };
+export function next(light: Light): Light {
+  return NEXT[light];
+}",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "canGo.",
+          hint: "Does this need its own table?",
+          why: "No: only one colour means go, so a single comparison says it best. Reach for a table when there are several cases, not one.",
+          code: [
+            #(
+              "",
+              "export function canGo(light: Light): boolean {
+  return light === \"green\";
+}",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "after, without looping a billion times.",
+          hint: "Where are you after 3 steps? After 300?",
+          why: "Back where you started: the cycle has length 3. So only steps % 3 matters. Find the colour's index in the order and add steps, modulo 3.",
+          code: [
+            #(
+              "",
+              "const ORDER: Light[] = [\"green\", \"yellow\", \"red\"];
+export function after(light: Light, steps: number): Light {
+  return ORDER[(ORDER.indexOf(light) + steps) % ORDER.length];
+}",
+            ),
+          ],
+        ),
+      ]),
+      Pseudocode([
+        #(
+          "",
+          "NEXT = { green: yellow, yellow: red, red: green }
+next(light) = NEXT[light]
+canGo(light) = light is green
+after(light, steps) = ORDER[(position of light + steps) mod 3]",
+        ),
+      ]),
+    ]
+    "parse-command" -> [
+      Nudge(
+        "Trim, split on spaces, and peel off the first word. Then each command is one case that checks its arguments and either returns a Command or falls through to a single throw at the bottom.",
+      ),
+      Walk([
+        WalkStep(
+          step: "Split the line into a word and its arguments.",
+          hint: "Why split(/\\s+/) rather than split(\" \")?",
+          why: "\" a  b\".split(\" \") gives empty strings wherever there are two spaces in a row; /\\s+/ splits on any run of whitespace. Trim first so there is no empty word at the start. Rest destructuring then takes the first word and collects the rest.",
+          code: [#("", "const [word, ...args] = line.trim().split(/\\s+/);")],
+        ),
+        WalkStep(
+          step: "One case per command, falling through to one throw.",
+          hint: "What should happen for \"move 1\": return something, or reject it?",
+          why: "Reject: move needs exactly two numbers. break leaves the switch and reaches the throw at the bottom, so every bad input, wrong counts and unknown words alike, ends in the same place.",
+          code: [
+            #(
+              "",
+              "switch (word.toLowerCase()) {
+  case \"move\":
+    if (args.length !== 2) break;
+    return { kind: \"move\", dx: wholeNumber(args[0], line), dy: wholeNumber(args[1], line) };
+  case \"say\":
+    if (args.length === 0) break;
+    return { kind: \"say\", text: args.join(\" \") };
+  case \"quit\":
+    if (args.length !== 0) break;
+    return { kind: \"quit\" };
+}
+throw new Error(`bad command: ${line}`);",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "Turning \"2\" into a number, safely.",
+          hint: "What are Number(\"1.5\"), Number(\"a\") and Number.isInteger of each?",
+          why: "1.5 and NaN, and Number.isInteger is false for both, so one check rejects decimals and words. Put it in a helper that throws, so the move case stays one line.",
+          code: [
+            #(
+              "",
+              "function wholeNumber(text: string, line: string): number {
+  const n = Number(text);
+  if (!Number.isInteger(n)) throw new Error(`bad command: ${line}`);
+  return n;
+}",
+            ),
+          ],
+        ),
+      ]),
+      Pseudocode([
+        #(
+          "",
+          "word, args = split(trim(line)) on whitespace
+move: exactly 2 args, both whole numbers -> { move, dx, dy }
+say: at least 1 arg -> { say, text: args joined by one space }
+quit: no args -> { quit }
+anything else: throw an Error",
+        ),
+      ]),
+    ]
+    "parse-config-safely" -> [
+      Nudge(
+        "Five checks in a fixed order, each returning an error the moment it fails: does it parse, is it an object, is the host good, is the port good, is debug good. Only the first one can throw.",
+      ),
+      Walk([
+        WalkStep(
+          step: "Parse inside try/catch.",
+          hint: "Which line in this function can actually throw?",
+          why: "Only JSON.parse. Keep the try around just that call, so a bug in your own checks still shows up as a bug instead of being reported as \"invalid JSON\".",
+          code: [
+            #(
+              "",
+              "let data: unknown;
+try {
+  data = JSON.parse(json);
+} catch {
+  return { ok: false, error: \"invalid JSON\" };
+}",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "Narrow unknown down to an object.",
+          hint: "What is typeof null? typeof []?",
+          why: "Both are \"object\". So \"is it a plain object\" takes three checks: typeof is \"object\", it is not null, and it is not an array.",
+          code: [
+            #(
+              "",
+              "if (typeof data !== \"object\" || data === null || Array.isArray(data)) {
+  return { ok: false, error: \"not an object\" };
+}",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "Defaults, then one guard per field.",
+          hint: "Is the string \"80\" a valid port?",
+          why: "No: the prompt wants a number. typeof port === \"number\" rules out strings, Number.isInteger rules out 80.5, and the range check rules out 0 and 65536. Destructuring defaults supply host and debug when they are missing.",
+          code: [
+            #(
+              "",
+              "const { host = \"localhost\", port, debug = false } = data as Record<string, unknown>;
+if (typeof host !== \"string\" || host === \"\") return { ok: false, error: \"bad host\" };
+if (typeof port !== \"number\" || !Number.isInteger(port) || port < 1 || port > 65535) {
+  return { ok: false, error: \"bad port\" };
+}
+if (typeof debug !== \"boolean\") return { ok: false, error: \"bad debug\" };
+return { ok: true, config: { host, port, debug } };",
+            ),
+          ],
+        ),
+      ]),
+      Pseudocode([
+        #(
+          "",
+          "try data = parse(json); on failure return \"invalid JSON\"
+if data is not a plain object: return \"not an object\"
+host = data.host, or \"localhost\" if missing; must be a non-empty string
+port = data.port; must be a whole number from 1 to 65535
+debug = data.debug, or false if missing; must be a boolean
+return ok with { host, port, debug }",
+        ),
+      ]),
+    ]
     _ -> []
   }
 }

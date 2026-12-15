@@ -172,3 +172,18 @@ employee-tree-rules	Employee Tree Rules
 employee-manager-cycle	Employee Manager Cycle
 json-stringify	JSON.stringify
 feature-gate-evaluator	Feature Gate Evaluator
+running-totals	Running Totals
+score-label	Score Label
+counter-with-reset	Counter With Reset
+grid-neighbors	Grid Neighbors
+describe-user	Describe User
+rows-to-records	Rows to Records
+top-scores	Top Scores
+order-summary	Order Summary
+group-by	Group By
+word-counts	Word Counts
+dedupe-and-first-repeat	Dedupe and First Repeat
+merge-settings	Merge Settings
+next-light	Next Light
+parse-command	Parse Command
+parse-config-safely	Parse Config Safely

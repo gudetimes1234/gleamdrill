@@ -1,0 +1,4 @@
+@kind Loop and Push
+@big-o O(1) time · O(1) space
+@order 1
+No destructuring at all: point[0] and point[1] by index, the four candidates written out, and one loop that keeps those on the board. Perfectly good interview code, and the version to write if the arrow syntax is slowing you down. On the board means 0 <= x < width; x === width is already off the edge.

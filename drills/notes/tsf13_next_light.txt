@@ -1,0 +1,4 @@
+@kind Lookup Table
+@big-o O(1) time · O(1) space
+@order 2
+Record<Light, Light> makes TypeScript check that every colour has a next colour, and next becomes one lookup: the same trick as Snake's OPPOSITE table. For after, the lights repeat every three steps, so (index + steps) % 3 lands on the answer directly. A loop of a billion steps would hang the test.
