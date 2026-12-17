@@ -842,7 +842,7 @@ fn layer(ctx: Context, prefix_key: String) -> List(Row) {
             Footer,
             [#("f", FollowUpAsk)],
           ),
-          // Before +/-, so a narrow status line keeps it.
+          // Before +/-, so a narrow key bar keeps it.
           Row(
             "esc",
             "leave session",
