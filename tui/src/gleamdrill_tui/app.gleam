@@ -2747,6 +2747,7 @@ fn shows(c: coach.Coach) -> #(Bool, Int, Int, Bool, Bool) {
 fn on_drill_coach(c: coach.Coach, s: Sitting, now: Int) -> coach.Coach {
   let id = coach.drill_id(s.problem.title, s.problem.language)
   let concept = brief(s)
+  let c = with_help(c, s)
   case c.drill == Some(id) && c.concept == concept {
     True -> c
     False -> {
@@ -2823,7 +2824,7 @@ fn look(c: coach.Coach, s: Sitting, now: Int) -> coach.Coach {
 /// Starts the process if it should be running, then sends the turn that is
 /// due, if one is.
 fn coach_step(m: Model, s: Sitting, now: Int) -> Model {
-  let c = m.coach
+  let c = with_help(m.coach, s)
   let c = case coach.should_start(c, now) {
     False -> c
     True -> {
@@ -2863,6 +2864,11 @@ fn coach_step(m: Model, s: Sitting, now: Int) -> Model {
           },
           record: c.record,
           concept: c.concept,
+          help: c.help,
+          first_question: case s.chat {
+            Some(chat) -> !list.any(chat.said, fn(said) { !said.0 })
+            None -> True
+          },
         )
       case coach.send(id, coach.turn_text(turn)) {
         True -> {
@@ -2976,7 +2982,7 @@ fn coach_ran(m: Model, state: web.RunState) -> Model {
       coach.log_run(c, state)
       let c = coach.Coach(..c, run_news: coach.run_text(state))
       let c = coach.saw(c, current_code(s), now)
-      coach_step(Model(..m, coach: coach.want(c, coach.AfterRun)), s, now)
+      coach_step(Model(..m, coach: coach.ran(c, web.run_passed(state))), s, now)
     }
     _, _ -> m
   }
@@ -3161,6 +3167,18 @@ pub fn help_level(session: Session) -> Option(Int) {
   option.map(session.help, fn(help) {
     int.clamp(help + session.nudge, min: 0, max: 10)
   })
+}
+
+/// The coach at the help level of the question on screen, nudges and all;
+/// None (as it always was) outside a concept session.
+fn with_help(c: coach.Coach, s: Sitting) -> coach.Coach {
+  coach.Coach(..c, help: option.map(s.concept, effective_help))
+}
+
+/// The help level the coach works at on this question: the daemon's (10
+/// while it hasn't said, or is off), with `+`/`-`.
+pub fn effective_help(session: Session) -> Int {
+  int.clamp(option.unwrap(session.help, 10) + session.nudge, min: 0, max: 10)
 }
 
 fn with_session(m: Model, change: fn(Session) -> Session) -> Model {

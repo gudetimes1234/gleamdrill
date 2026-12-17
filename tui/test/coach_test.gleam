@@ -76,6 +76,8 @@ fn turn(first: Bool, previous: String, code: String) -> String {
     run: None,
     record: "",
     concept: None,
+    help: None,
+    first_question: True,
   ))
 }
 
@@ -124,6 +126,8 @@ pub fn a_run_and_the_record_go_in_the_turn_test() -> Nil {
       run: Some("0/2 passed"),
       record: "3 hints",
       concept: None,
+      help: None,
+      first_question: True,
     ))
   assert string.contains(text, "EVENT: the learner ran the tests")
   assert string.contains(text, "LAST RUN: 0/2 passed")
@@ -265,6 +269,108 @@ pub fn muted_it_speaks_only_when_asked_test() -> Nil {
   assert coach.due(c, 100_000) == None
   assert coach.due(coach.want(c, coach.AfterRun), 100_000) == None
   assert coach.due(coach.want(c, coach.Asked), 100_000) == Some(coach.Asked)
+}
+
+// --- the help level's bands ------------------------------------------------------------
+
+pub fn the_bands_split_at_7_and_3_test() -> Nil {
+  assert list.map([0, 2, 3, 6, 7, 10], coach.band)
+    == [
+      coach.Quiet,
+      coach.Quiet,
+      coach.Nudge,
+      coach.Nudge,
+      coach.Full,
+      coach.Full,
+    ]
+}
+
+pub fn each_band_speaks_on_its_triggers_test() -> Nil {
+  let on = fn(help) {
+    list.filter(
+      [coach.Paused, coach.RunPassed, coach.RunFailed, coach.AskKey],
+      coach.speaks(help, _),
+    )
+  }
+  // Not a concept session: as always.
+  assert on(None)
+    == [coach.Paused, coach.RunPassed, coach.RunFailed, coach.AskKey]
+  assert on(Some(10))
+    == [coach.Paused, coach.RunPassed, coach.RunFailed, coach.AskKey]
+  assert on(Some(5)) == [coach.RunFailed, coach.AskKey]
+  assert on(Some(1)) == [coach.AskKey]
+}
+
+pub fn idle_turns_come_at_7_and_up_only_test() -> Nil {
+  let paused = fn(help) {
+    coach.Coach(..watching("a", 0), help:)
+    |> coach.saw("ab", 1000)
+    |> coach.due(100_000)
+  }
+  assert paused(None) == Some(coach.Idle)
+  assert paused(Some(7)) == Some(coach.Idle)
+  assert paused(Some(6)) == None
+  assert paused(Some(0)) == None
+}
+
+pub fn a_run_s_turn_goes_by_the_band_test() -> Nil {
+  let after = fn(help, passed) {
+    coach.Coach(..watching("a", 0), help:)
+    |> coach.ran(passed)
+    |> coach.due(1000)
+  }
+  assert after(Some(10), True) == Some(coach.AfterRun)
+  assert after(Some(10), False) == Some(coach.AfterRun)
+  assert after(Some(5), True) == None
+  assert after(Some(5), False) == Some(coach.AfterRun)
+  assert after(Some(1), False) == None
+  // Muted, never.
+  assert coach.Coach(..watching("a", 0), muted: True)
+    |> coach.ran(False)
+    |> coach.due(1000)
+    == None
+  // The ask key, at every level.
+  assert coach.Coach(..watching("a", 0), help: Some(0))
+    |> coach.want(coach.Asked)
+    |> coach.due(1000)
+    == Some(coach.Asked)
+}
+
+fn at_help(help: Int, reason: coach.Reason, first_question: Bool) -> String {
+  coach.turn_text(coach.Turn(
+    reason:,
+    first: False,
+    problem: kth(),
+    code: "x",
+    previous: "x",
+    run: None,
+    record: "",
+    concept: None,
+    help: Some(help),
+    first_question:,
+  ))
+}
+
+pub fn the_turn_says_the_level_and_what_it_means_test() -> Nil {
+  let full = at_help(9, coach.AfterRun, False)
+  assert string.contains(full, "HELP: 9/10. Name the line")
+  let nudge = at_help(4, coach.Asked, False)
+  assert string.contains(nudge, "HELP: 4/10. A nudge or a question")
+  assert string.contains(nudge, "no code")
+  assert string.contains(at_help(1, coach.Asked, False), "HELP: 1/10. ")
+  assert string.contains(at_help(0, coach.Asked, False), "a question back")
+  // Not in a concept session: no HELP line.
+  assert !string.contains(turn(False, "x", "x"), "HELP:")
+  // The system prompt says what the line means.
+  assert string.contains(coach.system_prompt(), "HELP LEVEL:")
+}
+
+pub fn the_clarify_chat_offers_edge_cases_by_help_test() -> Nil {
+  let asked = coach.Clarify("can it be empty?")
+  assert string.contains(at_help(8, asked, True), "name the edge cases")
+  assert !string.contains(at_help(8, asked, False), "edge cases")
+  assert string.contains(at_help(3, asked, True), "volunteer nothing")
+  assert !string.contains(at_help(5, asked, True), "edge cases")
 }
 
 pub fn silences_are_not_shown_and_old_replies_are_marked_test() -> Nil {

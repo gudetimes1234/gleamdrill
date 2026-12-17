@@ -304,6 +304,58 @@ file). The chat takes the whole code column, which is roomy for a few
 questions. A step played from the Concepts track outside a session is an
 ordinary graded drill, and its record events carry no concept.
 
+## Help bands as built (T413)
+
+The coach follows the help level (plan §6) in concept sessions; other
+drills keep the rules of milestone 1.
+
+**The level.** The question's level is the daemon's at `question_started`
+(10 while it hasn't said, or is off) plus the `+`/`-` nudge, kept between 0
+and 10 (`app.effective_help`). It is put on the coach (`Coach.help`) on
+every tick, run and turn, and goes back to the daemon's at the next
+question. Outside a concept session `Coach.help` is None.
+
+**When it speaks.** `coach.band(help)`: 7–10 `Full`, 3–6 `Nudge`, 0–2
+`Quiet`. `coach.speaks(help, trigger)` is the one rule, over `Paused`,
+`RunPassed`, `RunFailed` and `AskKey`:
+
+| Band | Paused (3 s, at most every 20 s) | Passing run | Failing run | `c` |
+|---|---|---|---|---|
+| Full, or not a concept session | yes | yes | yes | yes |
+| Nudge | no | no | yes | yes |
+| Quiet | no | no | no | yes |
+
+`coach.due` asks it before an idle turn; `coach.ran(c, passed)` replaces
+`want(c, AfterRun)` after a run. Muting still skips the coach's own turns.
+
+**What it says.** The system prompt is fixed at spawn, so each turn carries
+the level in its text, after the session line: `HELP: 6/10. A nudge or a
+question toward the idea: no code, and no line number unless the learner
+asked.` (`coach.help_text`). Full: name the line, what's wrong and why, at
+most one line of code. Quiet: a short answer, no code; at 0 the answer to
+`c` is a question back. The system prompt has a short HELP LEVEL part
+(`coach.help_prompt`) saying what the line means and that it wins over the
+general rules.
+
+**The chat.** A CLARIFY turn's HELP line: at 7 and up, the first answer
+also names the edge cases the tests check that the learner hasn't
+mentioned; 4–6, answer what is asked; 3 and below, only what is asked,
+volunteering nothing, not even a missed edge case.
+
+**Tests.** `coach_test` (bands, `speaks`, idle and run turns by level, the
+turn's HELP line, the chat's) and `coach_bands_test` (a fake coach that
+writes down its turns: which turns go at help 10, 5 and 1; a nudge to 4
+holds for that question only; the chat at 10 and 2).
+
+Measured (Haiku, real daemon, 2026-12-17), on the never-ending binary
+search, asked with `c`. At help 10: "line 12 · When nums[mid] is less than
+target, left = mid keeps left unchanged once left and right are adjacent,
+so the range never shrinks…". Nudged to 4: "Once mid has been checked and
+is too small, is it still a candidate for the answer? Ask yourself what the
+next left should be so that mid is ruled out." (no line, no code). The
+strip's waiting line follows the band too ("it speaks after a failing run,
+or when asked (c)"; "only when asked (c)").
+
 ## Not in scope
 
 - Server sync of concept cards and the coach record.

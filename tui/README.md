@@ -116,7 +116,19 @@ only leaves, and the session waits on window 6), `esc` keeps going.
 
 The coach strip shows the help level during a step (`◆ coach · help 6`);
 `+` and `-` (`C-a +`, `C-a -` while the editor has the keys) move it for
-this question only. When the session ends (or is left: quit, another
+this question only. The level decides how the coach helps (10 while the
+daemon hasn't said, or is off):
+
+| Help | It speaks on its own | It says |
+|---|---|---|
+| 7–10 | after a pause (at most every 20 s) and after every run | the line, what's wrong and why, at most one line of code |
+| 3–6 | after a failing run only | a nudge or a question toward the idea, no code |
+| 0–2 | never: only when you press `c` | a short answer; at 0, a question back |
+
+`c` works at every level. In the chat before the code, at 7 and up the
+coach's first answer also names the edge cases the tests check; at 3 and
+below it answers only what you ask. Outside a concept session the coach
+speaks as it always has. When the session ends (or is left: quit, another
 sitting) with a question rated, the concept's card is reviewed once by the
 mean evidence of its questions (the daemon's; rating / 10 with the daemon
 off): below .4 again, below .6 hard, below .85 good, else easy. The end

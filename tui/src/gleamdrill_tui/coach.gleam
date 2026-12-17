@@ -124,6 +124,9 @@ pub type Coach {
     command: #(String, List(String)),
     /// The concept session the drill is a step of, if it is one.
     concept: Option(Brief),
+    /// The help level in force, `+`/`-` included: in a concept session
+    /// only. None (any other drill): the coach speaks as it always has.
+    help: Option(Int),
   )
 }
 
@@ -179,6 +182,7 @@ pub fn blank(process: Process) -> Coach {
     failures: 0,
     command: #("", []),
     concept: None,
+    help: None,
   )
 }
 
@@ -239,6 +243,7 @@ pub fn for_drill(
     changed_at: now,
     record: summarize(read_record(id)),
     concept:,
+    help: c.help,
   )
 }
 
@@ -262,9 +267,52 @@ pub fn thinking(c: Coach) -> Bool {
 
 // --- when to speak ----------------------------------------------------------------
 
+/// How much the coach gives, by the help level (plan §6).
+pub type Band {
+  /// 7-10: speaks after a pause and after every run; names the line, says
+  /// what is wrong and why, at most one line of code.
+  Full
+  /// 3-6: speaks after a failing run only; a nudge or a question toward the
+  /// idea, no code, no line number unless asked.
+  Nudge
+  /// 0-2: never on its own; it answers the ask key only (at 0, with a
+  /// question back).
+  Quiet
+}
+
+pub fn band(help: Int) -> Band {
+  case help {
+    _ if help >= 7 -> Full
+    _ if help >= 3 -> Nudge
+    _ -> Quiet
+  }
+}
+
+/// What may make the coach speak.
+pub type Trigger {
+  /// The code changed and sat still.
+  Paused
+  RunPassed
+  RunFailed
+  /// The ask key: always answered.
+  AskKey
+}
+
+/// Whether the coach speaks on `trigger` at help level `help` (None: not a
+/// concept session, where it speaks on every one). Muting is apart.
+pub fn speaks(help: Option(Int), trigger: Trigger) -> Bool {
+  case trigger, option.map(help, band) {
+    AskKey, _ -> True
+    _, None | _, Some(Full) -> True
+    RunFailed, Some(Nudge) -> True
+    _, _ -> False
+  }
+}
+
 /// The automatic turn due at `now`, if one is: the code changed since the
 /// last turn and has sat still for `idle_ms`, and the last automatic turn
-/// was `auto_gap_ms` ago. Never while a turn is out or the coach is muted.
+/// was `auto_gap_ms` ago. Never while a turn is out or the coach is muted,
+/// nor below help 7 (`speaks`).
 pub fn due(c: Coach, now: Int) -> Option(Reason) {
   case c.in_flight, c.pending, c.muted {
     Some(_), _, _ -> None
@@ -272,7 +320,8 @@ pub fn due(c: Coach, now: Int) -> Option(Reason) {
     None, None, True -> None
     None, None, False ->
       case
-        c.code != c.sent_code
+        speaks(c.help, Paused)
+        && c.code != c.sent_code
         && now - c.changed_at >= idle_ms
         && now - c.last_auto >= auto_gap_ms
       {
@@ -289,6 +338,19 @@ pub fn want(c: Coach, reason: Reason) -> Coach {
   case reason, c.muted {
     AfterRun, True -> c
     _, _ -> Coach(..c, pending: Some(reason))
+  }
+}
+
+/// A run came back: its turn is wanted if the help level speaks on it (at
+/// 3-6, only on a failing run; at 0-2, never). A muted coach skips it.
+pub fn ran(c: Coach, passed: Bool) -> Coach {
+  let trigger = case passed {
+    True -> RunPassed
+    False -> RunFailed
+  }
+  case speaks(c.help, trigger) {
+    True -> want(c, AfterRun)
+    False -> c
   }
 }
 
@@ -390,7 +452,38 @@ pub type Turn {
     record: String,
     /// The concept session this drill is a step of.
     concept: Option(Brief),
+    /// The help level in force (concept sessions only).
+    help: Option(Int),
+    /// No question of the check for understanding has been answered yet.
+    first_question: Bool,
   )
+}
+
+/// The help level's line for a turn: the level, and what it means for
+/// this turn.
+pub fn help_text(help: Int, reason: Reason, first_question: Bool) -> String {
+  let level = "HELP: " <> int.to_string(help) <> "/10. "
+  case reason, band(help) {
+    // The clarify chat: at 7 and up the first answer offers the edge cases;
+    // at 3 and below it answers what is asked and nothing more.
+    Clarify(_), Full if first_question ->
+      level
+      <> "In this first answer, also name the edge cases the tests check that the learner hasn't mentioned."
+    Clarify(_), _ if help <= 3 ->
+      level
+      <> "Answer only what is asked; volunteer nothing, not even a missed edge case."
+    Clarify(_), _ -> level <> "Answer what is asked."
+    _, Full ->
+      level
+      <> "Name the line, say what is wrong and why; at most one line of code."
+    _, Nudge ->
+      level
+      <> "A nudge or a question toward the idea: no code, and no line number unless the learner asked."
+    Asked, Quiet if help == 0 ->
+      level
+      <> "Answer with a question back that leads the learner to the idea, never the answer."
+    _, Quiet -> level <> "Answer briefly what is asked: no code."
+  }
 }
 
 /// The turn as the coach reads it: compact, as every token is paid for.
@@ -445,6 +538,10 @@ pub fn turn_text(t: Turn) -> String {
     ]
     None -> []
   }
+  let level = case t.help {
+    Some(help) -> [help_text(help, t.reason, t.first_question)]
+    None -> []
+  }
   let event = case t.reason {
     Idle -> "EVENT: the learner paused typing"
     AfterRun -> "EVENT: the learner ran the tests"
@@ -471,6 +568,7 @@ pub fn turn_text(t: Turn) -> String {
   list.flatten([
     intro,
     session,
+    level,
     [event],
     run,
     change,
@@ -500,7 +598,22 @@ pub fn system_prompt() -> String {
   <> "{\"kind\":\"silent\"|\"hint\"|\"error\"|\"ok\",\"line\":<line number or null>,\"text\":\"...\"}\n"
   <> "error: a bug that will fail a test. hint: a nudge toward the next step. "
   <> "ok: on track or passing. silent: nothing worth saying (text \"\").\n"
+  <> help_prompt()
   <> clarify_prompt()
+}
+
+/// The system prompt's part for the help level, which concept sessions put
+/// in every turn (`HELP: N/10`) rather than here, as this is fixed when the
+/// process starts.
+pub fn help_prompt() -> String {
+  "HELP LEVEL: a turn may say HELP: N/10, how much help the learner gets "
+  <> "now; follow it over the rules above. 7-10: name the line, what is "
+  <> "wrong and why, at most one line of code. 3-6: a nudge or a question "
+  <> "toward the idea, no code, no line number unless asked. 0-2: you are "
+  <> "only asked when the learner presses for help; answer briefly, and at "
+  <> "0 answer with a question that leads them, never the answer. In "
+  <> "CLARIFY turns the HELP line says whether to offer edge cases. With no "
+  <> "HELP line, the rules above stand as written.\n"
 }
 
 /// The system prompt's part for a CLARIFY turn: the check for understanding

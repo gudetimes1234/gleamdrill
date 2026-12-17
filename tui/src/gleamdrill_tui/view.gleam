@@ -1860,13 +1860,16 @@ fn coach_strip(buf: Buffer, area: Rect, m: Model, s: Sitting) -> Buffer {
     None, _ ->
       case c.muted {
         True -> []
-        False -> [
-          dim(
-            "watching: it speaks after a pause, after a run, or when asked ("
-            <> app.coach_key(m, keymap.CoachAsk)
-            <> ")",
-          ),
-        ]
+        False -> {
+          let ask = "when asked (" <> app.coach_key(m, keymap.CoachAsk) <> ")"
+          // What wakes it, by the help level's band.
+          let when = case option.map(c.help, coach.band) {
+            None | Some(coach.Full) -> "after a pause, after a run, or " <> ask
+            Some(coach.Nudge) -> "after a failing run, or " <> ask
+            Some(coach.Quiet) -> "only " <> ask
+          }
+          [dim("watching: it speaks " <> when)]
+        }
       }
   }
   // What doesn't fit ends in an ellipsis rather than mid-word.
