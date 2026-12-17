@@ -306,7 +306,17 @@ fn coloured_code(
 }
 
 fn lines(buf: Buffer, area: Rect, content: List(Line), offset: Int) -> Buffer {
-  wrapped(content, area.size.width)
+  print_rows(buf, area, wrapped(content, area.size.width), offset)
+}
+
+/// Rows already wrapped to `area`'s width, from `offset`.
+fn print_rows(
+  buf: Buffer,
+  area: Rect,
+  rows: List(Line),
+  offset: Int,
+) -> Buffer {
+  rows
   |> list.drop(offset)
   |> list.take(area.size.height)
   |> list.index_fold(buf, fn(buf, line, i) {
@@ -355,7 +365,7 @@ fn scrolled(
   let offset =
     int.clamp(offset, min: 0, max: int.max(0, total - area.size.height))
   buf
-  |> lines(area, rows, offset)
+  |> print_rows(area, rows, offset)
   |> scrollbar(t, frame, total, offset, area.size.height, active)
 }
 
