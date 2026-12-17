@@ -1,0 +1,13 @@
+id: recursive
+kind: recursion
+ask: Nice. Now write reverseList so it calls itself, with no loops at all.
+needs: none
+to: __recursion
+from: canonical
+
+id: tail
+kind: tail-recursion
+ask: Now make every recursive call the very last thing the function does, returned directly. Node doesn't optimise tail calls; this checks the shape.
+needs: recursive
+to: __tail
+from: canonical, __recursion

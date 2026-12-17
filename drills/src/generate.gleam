@@ -1133,7 +1133,341 @@ fn generate_typescript() {
       False -> panic as { "ts/starters/" <> starter <> ".ts has no harness" }
     }
   })
-  generate_ts_verifier(variant_rows(modules, sources, ".ts"), starters)
+  let followups = read_followups(modules)
+  write_followups(followups)
+  generate_ts_verifier(
+    variant_rows(modules, sources, ".ts"),
+    starters,
+    followups,
+  )
+}
+
+// --- Follow-ups -------------------------------------------------------------
+
+const followups_out_path =
+  "../src/gleamdrill/content/problems/generated/followups.gleam"
+
+/// The kinds a follow-up can be, as written in its `kind:` line.
+const followup_kinds = [
+  "faster", "recursion", "tail-recursion", "no-extra-space", "new-requirement",
+]
+
+/// One block of drills/followups/<stem>.txt. `to` and `from` are solution
+/// file stems (`<stem>` or `<stem>__<variant>`), resolved from `canonical`
+/// and `__<variant>`.
+type FollowUpBlock {
+  FollowUpBlock(
+    stem: String,
+    id: String,
+    kind: String,
+    ask: String,
+    needs: Result(String, Nil),
+    to: String,
+    from: List(String),
+    harness: String,
+  )
+}
+
+fn fail_followup(stem: String, problem: String) -> a {
+  io.println("FOLLOW-UP: drills/followups/" <> stem <> ".txt: " <> problem)
+  panic as "drills/followups content is malformed (see the line above)"
+}
+
+/// drills/followups/<stem>.txt, one per step that has follow-ups, each a list
+/// of blocks (format: drills/followups/README.md). Every rule fails the build
+/// with the file named: the stem is a TypeScript drill, every field is there
+/// and non-empty, ids are unique and spelled for a file name, `needs` names
+/// an earlier id, `to` and `from` name real solution variants, and every
+/// block has its harness at ts/followups/<stem>__<id>.ts (and every harness
+/// there has its block).
+fn read_followups(ts_modules: List(String)) -> List(FollowUpBlock) {
+  let files =
+    simplifile.read_directory("followups")
+    |> result.unwrap([])
+    |> list.filter(string.ends_with(_, ".txt"))
+    |> list.sort(string.compare)
+  let blocks =
+    list.flat_map(files, fn(file) {
+      let stem = string.drop_end(file, 4)
+      case list.contains(ts_modules, stem) {
+        True -> Nil
+        False ->
+          fail_followup(
+            stem,
+            "no TypeScript drill is called "
+              <> stem
+              <> " (needs ts/harnesses/"
+              <> stem
+              <> ".ts)",
+          )
+      }
+      let assert Ok(text) = simplifile.read("followups/" <> file)
+      parse_followups(stem, text)
+    })
+  let harnesses =
+    simplifile.read_directory("ts/followups")
+    |> result.unwrap([])
+    |> module_names(".ts")
+  list.each(harnesses, fn(name) {
+    case list.any(blocks, fn(b) { b.stem <> "__" <> b.id == name }) {
+      True -> Nil
+      False ->
+        panic as {
+          "ts/followups/"
+          <> name
+          <> ".ts has no block in drills/followups (expected <stem>__<id>.ts)"
+        }
+    }
+  })
+  blocks
+}
+
+fn parse_followups(stem: String, text: String) -> List(FollowUpBlock) {
+  let lines =
+    text
+    |> string.split("\n")
+    |> list.map(string.trim)
+    |> list.filter(fn(line) { line != "" && !string.starts_with(line, "#") })
+  // A block starts at each `id:` line.
+  let groups =
+    list.fold(lines, [], fn(groups, line) {
+      case string.starts_with(line, "id:"), groups {
+        True, _ -> [[line], ..groups]
+        False, [] ->
+          fail_followup(stem, "the first line must be an `id:` line: " <> line)
+        False, [group, ..rest] -> [[line, ..group], ..rest]
+      }
+    })
+    |> list.map(list.reverse)
+    |> list.reverse
+  case groups {
+    [] -> fail_followup(stem, "has no follow-ups")
+    _ -> Nil
+  }
+  let blocks =
+    list.fold(groups, [], fn(earlier: List(FollowUpBlock), group) {
+      [parse_followup(stem, group, list.reverse(earlier)), ..earlier]
+    })
+    |> list.reverse
+  blocks
+}
+
+fn parse_followup(
+  stem: String,
+  lines: List(String),
+  earlier: List(FollowUpBlock),
+) -> FollowUpBlock {
+  let fields = ["id", "kind", "ask", "needs", "to", "from"]
+  list.each(lines, fn(line) {
+    case string.split_once(line, ":") {
+      Ok(#(name, _)) ->
+        case list.contains(fields, name) {
+          True -> Nil
+          False -> fail_followup(stem, "unknown field `" <> name <> ":`")
+        }
+      Error(Nil) -> fail_followup(stem, "not a `field: value` line: " <> line)
+    }
+  })
+  let field = fn(name: String) {
+    let prefix = name <> ":"
+    case list.filter(lines, string.starts_with(_, prefix)) {
+      [line] ->
+        case string.trim(string.drop_start(line, string.length(prefix))) {
+          "" -> fail_followup(stem, "`" <> prefix <> "` is empty")
+          value -> value
+        }
+      [] ->
+        fail_followup(
+          stem,
+          "a block needs a `"
+            <> prefix
+            <> "` line: "
+            <> string.join(lines, " / "),
+        )
+      _ -> fail_followup(stem, "a block has two `" <> prefix <> "` lines")
+    }
+  }
+  let id = field("id")
+  let id_ok =
+    string.to_graphemes(id)
+    |> list.all(fn(c) {
+      string.contains("abcdefghijklmnopqrstuvwxyz0123456789-", c)
+    })
+  case id_ok {
+    True -> Nil
+    False -> fail_followup(stem, "id " <> id <> " may use only a-z, 0-9 and -")
+  }
+  case list.any(earlier, fn(b) { b.id == id }) {
+    True -> fail_followup(stem, "id " <> id <> " is used twice")
+    False -> Nil
+  }
+  let kind = field("kind")
+  case list.contains(followup_kinds, kind) {
+    True -> Nil
+    False ->
+      fail_followup(
+        stem,
+        "kind "
+          <> kind
+          <> " is not one of "
+          <> string.join(followup_kinds, ", "),
+      )
+  }
+  let ask = field("ask")
+  let needs = case field("needs") {
+    "none" -> Error(Nil)
+    needed ->
+      case list.any(earlier, fn(b) { b.id == needed }) {
+        True -> Ok(needed)
+        False ->
+          fail_followup(
+            stem,
+            "follow-up "
+              <> id
+              <> " needs "
+              <> needed
+              <> ", which is not an earlier id in this file",
+          )
+      }
+  }
+  let variant = fn(name: String) {
+    let file = case name {
+      "canonical" -> stem
+      "__" <> _ -> stem <> name
+      _ ->
+        fail_followup(
+          stem,
+          "variant "
+            <> name
+            <> " must be `canonical` or `__<variant>` (follow-up "
+            <> id
+            <> ")",
+        )
+    }
+    case simplifile.is_file("ts/solutions/" <> file <> ".ts") {
+      Ok(True) -> file
+      _ ->
+        fail_followup(
+          stem,
+          "follow-up "
+            <> id
+            <> " names variant "
+            <> name
+            <> ", but ts/solutions/"
+            <> file
+            <> ".ts does not exist",
+        )
+    }
+  }
+  let to = variant(field("to"))
+  let from =
+    field("from")
+    |> string.split(",")
+    |> list.map(fn(name) { variant(string.trim(name)) })
+  case list.contains(from, to) {
+    True ->
+      fail_followup(stem, "follow-up " <> id <> " lists its `to` in `from`")
+    False -> Nil
+  }
+  let harness_path = "ts/followups/" <> stem <> "__" <> id <> ".ts"
+  let harness = case simplifile.read(harness_path) {
+    Ok(harness) -> string.trim_end(harness)
+    Error(_) ->
+      fail_followup(stem, "follow-up " <> id <> " needs " <> harness_path)
+  }
+  FollowUpBlock(stem:, id:, kind:, ask:, needs:, to:, from:, harness:)
+}
+
+fn kind_constructor(kind: String) -> String {
+  case kind {
+    "faster" -> "Faster"
+    "recursion" -> "Recursion"
+    "tail-recursion" -> "TailRecursion"
+    "no-extra-space" -> "NoExtraSpace"
+    _ -> "NewRequirement"
+  }
+}
+
+fn write_followups(blocks: List(FollowUpBlock)) -> Nil {
+  let literals =
+    blocks
+    |> list.map(fn(b) {
+      "    FollowUp(\n"
+      <> "      id: \""
+      <> escape(b.id)
+      <> "\",\n      stem: \""
+      <> escape(b.stem)
+      <> "\",\n      kind: "
+      <> kind_constructor(b.kind)
+      <> ",\n      ask: \""
+      <> escape(b.ask)
+      <> "\",\n      needs: "
+      <> case b.needs {
+        Ok(needed) -> "Some(\"" <> escape(needed) <> "\")"
+        Error(Nil) -> "None"
+      }
+      <> ",\n      harness: \""
+      <> escape(b.harness)
+      <> "\",\n    ),\n"
+    })
+    |> string.concat
+  let source =
+    "//// GENERATED by `gleam run -m generate` in drills/ - do not edit.\n"
+    <> "//// Source of truth: drills/followups/*.txt and drills/ts/followups/*.ts\n"
+    <> "//// (format: drills/followups/README.md).\n\n"
+    <> "import gleam/list\n"
+    <> "import gleam/option.{type Option, None, Some}\n\n"
+    <> "/// What the interviewer asks for.\n"
+    <> "pub type Kind {\n"
+    <> "  Faster\n"
+    <> "  Recursion\n"
+    <> "  TailRecursion\n"
+    <> "  NoExtraSpace\n"
+    <> "  NewRequirement\n"
+    <> "}\n\n"
+    <> "/// An interviewer's follow-up to a TypeScript drill (`stem`). `harness`\n"
+    <> "/// replaces the drill's check harness: every case of the base harness, plus\n"
+    <> "/// cases labelled `follow-up: ` or `follow-up style: `. `needs` is the id\n"
+    <> "/// of an earlier follow-up on the same stem that must come first.\n"
+    <> "pub type FollowUp {\n"
+    <> "  FollowUp(\n"
+    <> "    id: String,\n"
+    <> "    stem: String,\n"
+    <> "    kind: Kind,\n"
+    <> "    ask: String,\n"
+    <> "    needs: Option(String),\n"
+    <> "    harness: String,\n"
+    <> "  )\n"
+    <> "}\n\n"
+    <> "/// Every follow-up: stems in name order, each stem's in file order.\n"
+    <> "pub fn all() -> List(FollowUp) {\n"
+    <> "  [\n"
+    <> literals
+    <> "  ]\n"
+    <> "}\n\n"
+    <> "/// The follow-ups to one drill, in file order (the default pick is the\n"
+    <> "/// first eligible one).\n"
+    <> "pub fn for_stem(stem: String) -> List(FollowUp) {\n"
+    <> "  list.filter(all(), fn(followup) { followup.stem == stem })\n"
+    <> "}\n\n"
+    <> "/// The kind as written in drills/followups: \"faster\", \"recursion\",\n"
+    <> "/// \"tail-recursion\", \"no-extra-space\" or \"new-requirement\".\n"
+    <> "pub fn kind_name(kind: Kind) -> String {\n"
+    <> "  case kind {\n"
+    <> "    Faster -> \"faster\"\n"
+    <> "    Recursion -> \"recursion\"\n"
+    <> "    TailRecursion -> \"tail-recursion\"\n"
+    <> "    NoExtraSpace -> \"no-extra-space\"\n"
+    <> "    NewRequirement -> \"new-requirement\"\n"
+    <> "  }\n"
+    <> "}\n"
+  let assert Ok(Nil) = simplifile.write(followups_out_path, source)
+  io.println(
+    "followups.gleam: "
+    <> int.to_string(list.length(blocks))
+    <> " follow-ups -> "
+    <> followups_out_path,
+  )
 }
 
 /// Hand-written starters (`<stem>.ts`), used instead of the generated stub.
@@ -1157,6 +1491,7 @@ const ts_starters = "ts/starters/"
 fn generate_ts_verifier(
   rows: List(#(String, String, String)),
   starters: List(String),
+  followups: List(FollowUpBlock),
 ) -> Nil {
   // Wipe first: a renamed or deleted variant must not linger and keep passing.
   let _ = simplifile.delete("ts/.verify")
@@ -1185,6 +1520,81 @@ fn generate_ts_verifier(
     let assert Ok(harness) = simplifile.read("ts/harnesses/" <> module <> ".ts")
     let assert Ok(Nil) = simplifile.write(directory <> "/harness.ts", harness)
   })
+
+  // A follow-up runs its own harness against its `to` variant and each
+  // `from` variant: .verify/<stem>__<id>__followup__<variant file>.
+  let followup_dir = fn(b: FollowUpBlock, variant: String) {
+    b.stem <> "__" <> b.id <> "__followup__" <> variant
+  }
+  list.each(followups, fn(b) {
+    list.each([b.to, ..b.from], fn(variant) {
+      let directory = "ts/.verify/" <> followup_dir(b, variant)
+      let assert Ok(Nil) = simplifile.create_directory_all(directory)
+      let assert Ok(Nil) =
+        simplifile.write(
+          directory <> "/solution.ts",
+          "export * from \"../../solutions/" <> variant <> "\";\n",
+        )
+      let assert Ok(Nil) =
+        simplifile.write(directory <> "/harness.ts", b.harness <> "\n")
+    })
+  })
+  let followup_imports =
+    followups
+    |> list.index_map(fn(b, index) {
+      let i = int.to_string(index)
+      "import * as fb"
+      <> i
+      <> " from \"./.verify/"
+      <> b.to
+      <> "/harness\";\n"
+      <> "import * as ft"
+      <> i
+      <> " from \"./.verify/"
+      <> followup_dir(b, b.to)
+      <> "/harness\";\n"
+      <> {
+        b.from
+        |> list.index_map(fn(variant, j) {
+          "import * as ff"
+          <> i
+          <> "_"
+          <> int.to_string(j)
+          <> " from \"./.verify/"
+          <> followup_dir(b, variant)
+          <> "/harness\";\n"
+        })
+        |> string.concat
+      }
+    })
+    |> string.concat
+  let followup_table =
+    followups
+    |> list.index_map(fn(b, index) {
+      let i = int.to_string(index)
+      "  [\""
+      <> escape(b.stem <> "__" <> b.id)
+      <> "\", fb"
+      <> i
+      <> ".run, ft"
+      <> i
+      <> ".run, ["
+      <> {
+        b.from
+        |> list.index_map(fn(variant, j) {
+          "[\""
+          <> escape(variant)
+          <> "\", ff"
+          <> i
+          <> "_"
+          <> int.to_string(j)
+          <> ".run]"
+        })
+        |> string.join(", ")
+      }
+      <> "]],\n"
+    })
+    |> string.concat
 
   let imports =
     rows
@@ -1240,6 +1650,7 @@ fn generate_ts_verifier(
     <> "//   bun verify_all.ts     (from drills/ts)\n"
     <> imports
     <> starter_imports
+    <> followup_imports
     <> "\ntype Case = [string, string, string];\n\n"
     <> "// primary: the variant in <stem>.ts. Only it must pass the style: cases;\n"
     <> "// an alternate is the plain version kept for contrast.\n"
@@ -1279,15 +1690,55 @@ fn generate_ts_verifier(
     <> "    failures.push(`${module} [starter] passes every case: nothing left to do`);\n"
     <> "  }\n"
     <> "}\n"
+    <> "\n// A follow-up harness (drills/followups) keeps every case of the base\n"
+    <> "// harness, its `to` variant passes every case, and each `from` variant\n"
+    <> "// fails at least one follow-up case, or the follow-up tells nothing apart.\n"
+    <> "const isFollowUp = (name: string) => name.startsWith(\"follow-up: \") || name.startsWith(\"follow-up style: \");\n"
+    <> "const FOLLOWUPS: [string, () => Case[], () => Case[], [string, () => Case[]][]][] = [\n"
+    <> followup_table
+    <> "];\n\n"
+    <> "for (const [name, base, to, froms] of FOLLOWUPS) {\n"
+    <> "  let baseCases: Case[];\n"
+    <> "  let cases: Case[];\n"
+    <> "  try {\n"
+    <> "    baseCases = base();\n"
+    <> "    cases = to();\n"
+    <> "  } catch (error) {\n"
+    <> "    failures.push(`${name} [follow-up] threw ${error}`);\n"
+    <> "    continue;\n"
+    <> "  }\n"
+    <> "  const labels = new Set(cases.map(([label]) => label));\n"
+    <> "  for (const [label] of baseCases) {\n"
+    <> "    if (!labels.has(label)) failures.push(`${name} [follow-up] lost a base case: ${label}`);\n"
+    <> "  }\n"
+    <> "  if (!cases.some(([label]) => isFollowUp(label))) failures.push(`${name} [follow-up] has no follow-up cases`);\n"
+    <> "  for (const [label, expected, actual] of cases) {\n"
+    <> "    if (expected !== actual) failures.push(`${name} [follow-up, to] ${label}: expected ${expected}, got ${actual}`);\n"
+    <> "  }\n"
+    <> "  for (const [variant, run] of froms) {\n"
+    <> "    let fromCases: Case[];\n"
+    <> "    try {\n"
+    <> "      fromCases = run();\n"
+    <> "    } catch (error) {\n"
+    <> "      failures.push(`${name} [follow-up, from ${variant}] threw ${error}`);\n"
+    <> "      continue;\n"
+    <> "    }\n"
+    <> "    if (!fromCases.some(([label, expected, actual]) => isFollowUp(label) && expected !== actual)) {\n"
+    <> "      failures.push(`${name} [follow-up, from ${variant}] passes every follow-up case: it tells nothing apart`);\n"
+    <> "    }\n"
+    <> "  }\n"
+    <> "}\n"
     <> "for (const failure of failures) console.log(\"FAIL \" + failure);\n"
-    <> "console.log(`${VARIANTS.length} TypeScript variants and ${STARTERS.length} starters checked, ${failures.length} failures`);\n"
+    <> "console.log(`${VARIANTS.length} TypeScript variants, ${STARTERS.length} starters and ${FOLLOWUPS.length} follow-ups checked, ${failures.length} failures`);\n"
     <> "if (failures.length > 0) process.exit(1);\n"
 
   let assert Ok(Nil) = simplifile.write("ts/verify_all.ts", source)
   io.println(
     "verify_all.ts: "
     <> int.to_string(list.length(rows))
-    <> " TypeScript variants",
+    <> " TypeScript variants, "
+    <> int.to_string(list.length(followups))
+    <> " follow-ups",
   )
 }
 

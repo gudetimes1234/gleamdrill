@@ -1,0 +1,6 @@
+id: faster
+kind: faster
+ask: Say there are ten thousand events from fifty users. Can you count them so the work grows with the number of events, not with events times users?
+needs: none
+to: canonical
+from: __nested_loop
