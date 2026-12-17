@@ -377,7 +377,11 @@ pub fn a_session_with_the_daemon_test() -> Promise(Nil) {
       "help_nudged", "question_finished", "question_started",
       "question_finished", "question_started", "session_ended",
     ]
-  let assert [_, _, _, _, down, up, _, q2, skipped, _, ended_event] = events
+  let assert [_, _, run1, run2, down, up, _, q2, skipped, _, ended_event] =
+    events
+  // Runs name their failing cases (v1.2).
+  assert has(run1, "\"failing\":1,\"failing_cases\":[\"two\"]")
+  assert has(run2, "\"failing\":0,\"failing_cases\":[]")
   assert has(down, "\"delta\":-1") && has(up, "\"delta\":1")
   assert has(q2, "\"help\":6")
   assert has(skipped, "\"skipped\":true")
@@ -474,6 +478,60 @@ pub fn a_hint_asked_for_counts_apart_from_the_coach_s_own_test() -> Promise(Nil)
   assert has(done, "\"asked_hints\":1") && has(done, "\"auto_hints\":1")
   assert has(done, "\"rating\":3") && has(done, "\"runs_to_pass\":null")
   use _ <- promise.map(sleep(200))
+  let _ = runtime.take_posted()
+  sys.remove_dir(dir)
+}
+
+/// A coach that answers every turn with a hint on line 3, `words` long.
+fn wordy_coach(dir: String, words: String) -> String {
+  let script = dir <> "/coach.sh"
+  let reply =
+    "{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":false,\"result\":\"{\\\"kind\\\":\\\"hint\\\",\\\"line\\\":3,\\\"text\\\":\\\""
+    <> words
+    <> "\\\"}\"}"
+  let assert Ok(Nil) =
+    sys.write_file(
+      script,
+      "while IFS= read -r line; do\n  echo '" <> reply <> "'\ndone\n",
+    )
+  "sh " <> script
+}
+
+pub fn what_the_coach_said_reaches_the_daemon_test() -> Promise(Nil) {
+  let dir = sys.temp_dir("gleamdrill-coach-said-")
+  let told = dir <> "/told"
+  let _ = runtime.take_posted()
+  set_env("GLEAMDRILL_COACH", "1")
+  set_env("GLEAMDRILL_COACH_CMD", wordy_coach(dir, string.repeat("ab ", 150)))
+  let m = with_fake(told, False)
+  set_env("GLEAMDRILL_COACH", "0")
+  set_env("GLEAMDRILL_COACH_CMD", "exit 0")
+  // The concepts list starts the daemon.
+  let m = concepts_list.pick(m, "binary-search")
+  use _ <- promise.await(sleep(500))
+  let m = deliver(m)
+  assert coachd.is_ready(m.coachd)
+  use _ <- promise.await(sleep(200))
+  // The chat comes first with the coach on: esc skips it.
+  let m = deliver(m) |> press(["enter", "esc"])
+  let key = int.to_string(session(m).started)
+  use _ <- promise.await(sleep(300))
+  let m = deliver(m)
+  // Asked for: the strip shows the reply, and the daemon hears it.
+  let m = press(m, ["c"])
+  use _ <- promise.await(sleep(400))
+  let m = deliver(m)
+  assert session(m).asked_hints == 1
+  let m = press(m, ["ctrl+c"])
+  assert m.quit
+  use _ <- promise.map(sleep(400))
+  let events = events_of(lines_of(told), key)
+  let assert [hint, said] =
+    list.filter(events, fn(e) { e.kind == "hint" || e.kind == "coach_said" })
+  assert hint.kind == "hint" && said.kind == "coach_said"
+  assert has(said, "\"stem\":\"") && has(said, "\"line\":3")
+  // The text, cut to 300 characters.
+  assert has(said, "\"text\":\"" <> string.repeat("ab ", 100) <> "\"")
   let _ = runtime.take_posted()
   sys.remove_dir(dir)
 }

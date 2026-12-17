@@ -34,7 +34,7 @@ ev() { # ev <concept> <n> <type> <json fields>
 
 question() { # question <concept> <n> <stem>
   ev "$1" "$2" question_started "\"stem\":\"$3\",\"help\":10"
-  ev "$1" "$(($2 + 1))" ran "\"stem\":\"$3\",\"passed\":true,\"failing\":0,\"followup\":null"
+  ev "$1" "$(($2 + 1))" ran "\"stem\":\"$3\",\"passed\":true,\"failing\":0,\"failing_cases\":[],\"followup\":null"
   ev "$1" "$(($2 + 2))" question_finished "\"stem\":\"$3\",\"rating\":8,\"runs_to_pass\":1,\"runs_total\":1,\"asked_hints\":0,\"auto_hints\":0,\"seconds\":41,\"skipped\":false"
 }
 

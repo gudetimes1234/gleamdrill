@@ -1,6 +1,7 @@
 import coachd/event
 import coachd/state.{type State}
 import coachd/understanding
+import gleam/dict
 import gleam/float
 import gleam/int
 import gleam/json
@@ -338,6 +339,7 @@ pub fn event_decoder_reads_every_type_test() {
       stem: "x",
       passed: False,
       failing: 2,
+      failing_cases: [],
       followup: Some("log-n"),
     ),
     ..,
@@ -404,4 +406,50 @@ pub fn old_log_replays_to_the_same_state_test() {
     ])
   assert json.to_string(state.to_json(s))
     == "{\"score\":0.59687736,\"help\":4,\"questions\":7,\"last_e\":0.9400000000000001,\"sessions\":2,\"in_session\":true,\"session_score_start\":0.38546400000000003,\"recent\":[{\"stem\":\"g\",\"rating\":9,\"e\":0.9400000000000001,\"runs_to_pass\":1,\"asked_hints\":0,\"followups\":[{\"id\":\"y\",\"outcome\":\"declined\"}],\"skipped\":false},{\"stem\":\"f\",\"rating\":6,\"e\":0.6,\"runs_to_pass\":3,\"asked_hints\":1,\"followups\":[],\"skipped\":false},{\"stem\":\"e\",\"rating\":2,\"e\":0.12,\"runs_to_pass\":null,\"asked_hints\":0,\"followups\":[],\"skipped\":false},{\"stem\":\"d\",\"rating\":7,\"e\":0.779,\"runs_to_pass\":1,\"asked_hints\":2,\"followups\":[{\"id\":\"x\",\"outcome\":\"met_already\"}],\"skipped\":false},{\"stem\":\"c\",\"rating\":10,\"e\":0.5,\"runs_to_pass\":6,\"asked_hints\":0,\"followups\":[{\"id\":\"rec\",\"outcome\":\"failed\"}],\"skipped\":false},{\"stem\":\"b\",\"rating\":9,\"e\":0.8640000000000001,\"runs_to_pass\":2,\"asked_hints\":1,\"followups\":[{\"id\":\"log-n\",\"outcome\":\"passed\"}],\"skipped\":false},{\"stem\":\"a\",\"rating\":8,\"e\":0.88,\"runs_to_pass\":1,\"asked_hints\":0,\"followups\":[],\"skipped\":false}]}"
+}
+
+pub fn failing_cases_and_coach_words_are_kept_test() {
+  let ran = fn(id, labels: List(String)) {
+    ev(id, "ran", [
+      #("stem", json.string("cbs01")),
+      #("passed", json.bool(False)),
+      #("failing", json.int(list.length(labels))),
+      #("failing_cases", json.array(labels, json.string)),
+      #("followup", json.null()),
+    ])
+  }
+  let said = fn(id, line) {
+    ev(id, "coach_said", [
+      #("stem", json.string("cbs01")),
+      #("line", line),
+      #("text", json.string("look at mid " <> int.to_string(id))),
+    ])
+  }
+  let base = worked_example()
+  let richer =
+    list.flatten([
+      [ran(100, ["empty", "one item"]), ran(101, ["empty"])],
+      int.range(from: 224, to: 199, with: [], run: fn(acc, id) {
+        [said(id, json.int(3)), ..acc]
+      }),
+      [said(300, json.null())],
+      base,
+    ])
+  let plain = fold(base)
+  let s = fold(richer)
+  // Score and help don't move: old logs replay to the same numbers.
+  assert s.score == plain.score && s.help == plain.help
+  assert s.questions == plain.questions && s.recent == plain.recent
+  assert s.failing_cases == dict.from_list([#("empty", 2), #("one item", 1)])
+  // The last 20 of the coach's words, newest first.
+  assert list.length(s.coach_hints) == 20
+  let assert [newest, second, ..] = s.coach_hints
+  assert newest == state.CoachHint("cbs01", None, "look at mid 300")
+  assert second == state.CoachHint("cbs01", Some(3), "look at mid 224")
+  // A ran from before v1.2 has no labels; a bad label list is ignored.
+  let assert event.Event(body: event.Ran(failing_cases: [], ..), ..) =
+    event.from_json(
+      "{\"id\":\"a\",\"concept\":\"c\",\"type\":\"ran\",\"stem\":\"x\",\"passed\":true,\"failing_cases\":7}",
+    )
+  Nil
 }

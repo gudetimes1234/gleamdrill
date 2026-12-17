@@ -81,7 +81,7 @@ Common fields: `id` (string, unique; TUI makes it: `<session>-<n>`), `concept`,
 |---|---|
 | `session_started` | `r` (float 0..1, FSRS retrievability now; 1.0 if no card) |
 | `question_started` | `stem`, `help` (int 0..10, the help level shown) |
-| `ran` | `stem`, `passed` (bool), `failing` (int), `followup` (string id or null) |
+| `ran` | `stem`, `passed` (bool), `failing` (int), `followup` (string id or null); **v1.2:** `failing_cases` (list of the failing cases' labels, at most 20, each ≤120 chars; optional, `[]` when absent) |
 | `hint` | `stem`, `asked` (bool; true only for the `c` key) |
 | `help_nudged` | `stem`, `delta` (int, +1/-1) |
 | `followup_offered` | `stem`, `followup` |
@@ -90,6 +90,7 @@ Common fields: `id` (string, unique; TUI makes it: `<session>-<n>`), `concept`,
 | `judge_said` | `stem`, `approach`, `note` (≤200 chars); from Phase 2 also `req`, `pick` (id or null), `ask` (string or null) (written by the daemon itself, M3) |
 | `judge_failed` | `stem`, `req`, `pick` (the default), `why` (written by the daemon itself, Phase 2; `apply` ignores it) |
 | `session_ended` | `fsrs_rating` (1..4), `due_at` (unix ms) |
+| `coach_said` | **v1.2:** `stem`, `line` (int or null), `text` (≤300 chars): what the coach's strip showed on a concept's step (the TUI sends one per reply it shows, `silent` replies none) |
 
 Unknown types and unknown fields are ignored (never crash). Repeated `id`s are skipped.
 
@@ -135,6 +136,11 @@ for the next question (nudges don't change it). `score` and `help` follow §3 of
 - Follow-up outcomes count toward the `question_finished` with the same
   `stem` that follows them; `question_started` clears any left over.
 - Floats may arrive as integers (`"r":1`), as JavaScript writes them.
+- v1.2's `failing_cases` and `coach_said` don't move the score or help:
+  `apply` keeps, per concept, how many runs failed each case label and the
+  last 20 things the coach said, for the memory page's recurring mistakes
+  (Phase 3). STATE doesn't show them. A log from before v1.2 replays to the
+  same state.
 
 ## The judge (M3)
 

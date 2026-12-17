@@ -5,6 +5,7 @@
 
 import coachd/event.{type Body, type Event}
 import coachd/understanding.{type Outcome, type Params}
+import gleam/dict.{type Dict}
 import gleam/json.{type Json}
 import gleam/list
 import gleam/option.{type Option, None, Some}
@@ -12,6 +13,9 @@ import gleam/set.{type Set}
 
 /// How many finished questions `recent` keeps, and judge notes kept.
 pub const keep = 10
+
+/// How many of the coach's words `coach_hints` keeps.
+pub const keep_hints = 20
 
 pub type State {
   State(
@@ -32,6 +36,12 @@ pub type State {
     recent: List(Recent),
     /// What the judge said (M3), newest first.
     judge_notes: List(JudgeNote),
+    /// v1.2, for the memory page's recurring mistakes (Phase 3): how many
+    /// runs failed each case, by its label.
+    failing_cases: Dict(String, Int),
+    /// v1.2: what the coach's strip showed, newest first, the last
+    /// `keep_hints`.
+    coach_hints: List(CoachHint),
     /// Follow-up outcomes of the question in progress, oldest first.
     pending: List(#(String, String, Outcome)),
     /// Every event id in the log (unknown events included).
@@ -58,6 +68,10 @@ pub type JudgeNote {
   JudgeNote(stem: String, approach: String, note: String)
 }
 
+pub type CoachHint {
+  CoachHint(stem: String, line: Option(Int), text: String)
+}
+
 /// A concept with no history: score 0, full help.
 pub fn init(concept: String) -> State {
   State(
@@ -71,6 +85,8 @@ pub fn init(concept: String) -> State {
     session_score_start: 0.0,
     recent: [],
     judge_notes: [],
+    failing_cases: dict.new(),
+    coach_hints: [],
     pending: [],
     seen: set.new(),
     applied: 0,
@@ -195,8 +211,24 @@ fn step(params: Params, state: State, body: Body) -> State {
 
     event.SessionEnded(..) -> State(..state, in_session: False)
 
-    event.Ran(..)
-    | event.Hint(..)
+    event.Ran(failing_cases: labels, ..) ->
+      State(
+        ..state,
+        failing_cases: list.fold(labels, state.failing_cases, fn(counts, label) {
+          dict.upsert(counts, label, fn(n) { option.unwrap(n, 0) + 1 })
+        }),
+      )
+
+    event.CoachSaid(stem:, line:, text:) ->
+      State(
+        ..state,
+        coach_hints: list.take(
+          [CoachHint(stem:, line:, text:), ..state.coach_hints],
+          keep_hints,
+        ),
+      )
+
+    event.Hint(..)
     | event.HelpNudged(..)
     | event.FollowupOffered(..)
     | event.Unknown -> state
