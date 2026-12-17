@@ -5,6 +5,7 @@ import coachd/event
 import coachd/followup.{
   type Eligible, type Reply, type Request, Eligible, Request, Variant,
 }
+import coachd/history.{type Point}
 import coachd/state.{type State}
 import gleam/dynamic.{type Dynamic}
 import gleam/dynamic/decode.{type Decoder}
@@ -18,6 +19,8 @@ pub type Op {
   /// `event` is the event's JSON text, as it goes into the log.
   Append(concept: String, id: String, event: String)
   Get(req: Option(String), concept: String)
+  /// v1.2: the concept's score and help after each rated question.
+  History(req: Option(String), concept: String)
   OfferFollowup(Request)
   Quit
   /// A line that isn't a valid op. `req` is echoed back when there was one.
@@ -74,6 +77,17 @@ fn op_decoder() -> Decoder(Op) {
       decode.success(case concept {
         Some(concept) -> Get(req:, concept:)
         None -> Invalid(req:, message: "get: needs a string \"concept\"")
+      })
+    }
+    "history" -> {
+      use concept <- decode.optional_field(
+        "concept",
+        None,
+        decode.optional(decode.string),
+      )
+      decode.success(case concept {
+        Some(concept) -> History(req:, concept:)
+        None -> Invalid(req:, message: "history: needs a string \"concept\"")
       })
     }
     "offer_followup" -> {
@@ -162,6 +176,21 @@ pub fn state_line(
     #("concept", json.string(concept)),
     #("req", json.nullable(req, json.string)),
     #("state", state.to_json(state)),
+  ])
+  |> json.to_string
+}
+
+/// The reply to `history` (v1.2).
+pub fn history_line(
+  concept: String,
+  req: Option(String),
+  points: List(Point),
+) -> String {
+  json.object([
+    #("type", json.string("history")),
+    #("req", json.nullable(req, json.string)),
+    #("concept", json.string(concept)),
+    #("points", json.array(points, history.point_to_json)),
   ])
   |> json.to_string
 }

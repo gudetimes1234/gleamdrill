@@ -21,7 +21,15 @@ pub type Event {
 pub type Body {
   SessionStarted(r: Float)
   QuestionStarted(stem: String, help: Int)
-  Ran(stem: String, passed: Bool, failing: Int, followup: Option(String))
+  /// v1.2: `failing_cases`, the labels of the cases that failed (empty when
+  /// an older TUI sent none).
+  Ran(
+    stem: String,
+    passed: Bool,
+    failing: Int,
+    failing_cases: List(String),
+    followup: Option(String),
+  )
   Hint(stem: String, asked: Bool)
   HelpNudged(stem: String, delta: Int)
   FollowupOffered(stem: String, followup: String)
@@ -37,6 +45,8 @@ pub type Body {
     skipped: Bool,
   )
   JudgeSaid(stem: String, approach: String, note: String)
+  /// v1.2: what the coach's strip showed on a step.
+  CoachSaid(stem: String, line: Option(Int), text: String)
   SessionEnded(fsrs_rating: Int, due_at: Int)
   Unknown
 }
@@ -87,7 +97,12 @@ fn body_decoder(kind: String) -> Decoder(Body) {
         None,
         decode.optional(decode.string),
       )
-      decode.success(Ran(stem:, passed:, failing:, followup:))
+      use failing_cases <- decode.optional_field(
+        "failing_cases",
+        [],
+        decode.one_of(decode.list(decode.string), [decode.success([])]),
+      )
+      decode.success(Ran(stem:, passed:, failing:, failing_cases:, followup:))
     }
     "hint" -> {
       use stem <- decode.field("stem", decode.string)
@@ -143,6 +158,16 @@ fn body_decoder(kind: String) -> Decoder(Body) {
       use approach <- decode.optional_field("approach", "", decode.string)
       use note <- decode.optional_field("note", "", decode.string)
       decode.success(JudgeSaid(stem:, approach:, note:))
+    }
+    "coach_said" -> {
+      use stem <- decode.field("stem", decode.string)
+      use line <- decode.optional_field(
+        "line",
+        None,
+        decode.one_of(decode.optional(whole()), [decode.success(None)]),
+      )
+      use text <- decode.optional_field("text", "", decode.string)
+      decode.success(CoachSaid(stem:, line:, text:))
     }
     "session_ended" -> {
       use fsrs_rating <- decode.optional_field("fsrs_rating", 0, whole())

@@ -4,7 +4,8 @@
 //// comes back to the same state.
 
 import coachd/event.{type Body, type Event}
-import coachd/understanding.{type Outcome}
+import coachd/understanding.{type Outcome, type Params}
+import gleam/dict.{type Dict}
 import gleam/json.{type Json}
 import gleam/list
 import gleam/option.{type Option, None, Some}
@@ -12,6 +13,9 @@ import gleam/set.{type Set}
 
 /// How many finished questions `recent` keeps, and judge notes kept.
 pub const keep = 10
+
+/// How many of the coach's words `coach_hints` keeps.
+pub const keep_hints = 20
 
 pub type State {
   State(
@@ -32,6 +36,12 @@ pub type State {
     recent: List(Recent),
     /// What the judge said (M3), newest first.
     judge_notes: List(JudgeNote),
+    /// v1.2, for the memory page's recurring mistakes (Phase 3): how many
+    /// runs failed each case, by its label.
+    failing_cases: Dict(String, Int),
+    /// v1.2: what the coach's strip showed, newest first, the last
+    /// `keep_hints`.
+    coach_hints: List(CoachHint),
     /// Follow-up outcomes of the question in progress, oldest first.
     pending: List(#(String, String, Outcome)),
     /// Every event id in the log (unknown events included).
@@ -58,6 +68,10 @@ pub type JudgeNote {
   JudgeNote(stem: String, approach: String, note: String)
 }
 
+pub type CoachHint {
+  CoachHint(stem: String, line: Option(Int), text: String)
+}
+
 /// A concept with no history: score 0, full help.
 pub fn init(concept: String) -> State {
   State(
@@ -71,6 +85,8 @@ pub fn init(concept: String) -> State {
     session_score_start: 0.0,
     recent: [],
     judge_notes: [],
+    failing_cases: dict.new(),
+    coach_hints: [],
     pending: [],
     seen: set.new(),
     applied: 0,
@@ -82,7 +98,16 @@ pub fn apply_json(state: State, text: String) -> State {
   apply(state, event.from_json(text))
 }
 
+/// `apply_json` with other formula numbers (`coachd tune`).
+pub fn apply_json_with(params: Params) -> fn(State, String) -> State {
+  fn(state, text) { apply_with(params, state, event.from_json(text)) }
+}
+
 pub fn apply(state: State, ev: Event) -> State {
+  apply_with(understanding.default_params(), state, ev)
+}
+
+pub fn apply_with(params: Params, state: State, ev: Event) -> State {
   case ev.id == "" || set.contains(state.seen, ev.id) {
     True -> state
     False -> {
@@ -91,13 +116,13 @@ pub fn apply(state: State, ev: Event) -> State {
       let state = State(..state, seen: set.insert(state.seen, ev.id))
       case ev.body {
         event.Unknown -> state
-        body -> step(State(..state, applied: state.applied + 1), body)
+        body -> step(params, State(..state, applied: state.applied + 1), body)
       }
     }
   }
 }
 
-fn step(state: State, body: Body) -> State {
+fn step(params: Params, state: State, body: Body) -> State {
   case body {
     event.SessionStarted(r:) -> {
       let score = understanding.forget(state.score, r)
@@ -140,11 +165,17 @@ fn step(state: State, body: Body) -> State {
             _ -> Error(Nil)
           }
         })
-      let p = understanding.performance(runs_to_pass, asked_hints)
+      let p = understanding.performance(params, runs_to_pass, asked_hints)
       let e =
-        understanding.evidence(rating, p, list.map(followups, fn(f) { f.1 }))
-      let score = understanding.update(state.score, e, state.questions)
-      let help = understanding.next_help(state.help, state.score, e, score)
+        understanding.evidence(
+          params,
+          rating,
+          p,
+          list.map(followups, fn(f) { f.1 }),
+        )
+      let score = understanding.update(params, state.score, e, state.questions)
+      let help =
+        understanding.next_help(params, state.help, state.score, e, score)
       let recent =
         Recent(
           stem:,
@@ -166,6 +197,9 @@ fn step(state: State, body: Body) -> State {
       )
     }
 
+    // A judge's answer with nothing to say about the approach adds no note.
+    event.JudgeSaid(approach: "", note: "", ..) -> state
+
     event.JudgeSaid(stem:, approach:, note:) ->
       State(
         ..state,
@@ -177,8 +211,24 @@ fn step(state: State, body: Body) -> State {
 
     event.SessionEnded(..) -> State(..state, in_session: False)
 
-    event.Ran(..)
-    | event.Hint(..)
+    event.Ran(failing_cases: labels, ..) ->
+      State(
+        ..state,
+        failing_cases: list.fold(labels, state.failing_cases, fn(counts, label) {
+          dict.upsert(counts, label, fn(n) { option.unwrap(n, 0) + 1 })
+        }),
+      )
+
+    event.CoachSaid(stem:, line:, text:) ->
+      State(
+        ..state,
+        coach_hints: list.take(
+          [CoachHint(stem:, line:, text:), ..state.coach_hints],
+          keep_hints,
+        ),
+      )
+
+    event.Hint(..)
     | event.HelpNudged(..)
     | event.FollowupOffered(..)
     | event.Unknown -> state

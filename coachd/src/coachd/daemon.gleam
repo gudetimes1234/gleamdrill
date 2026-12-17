@@ -4,18 +4,19 @@
 //// a test can drive the daemon without a terminal.
 ////
 //// - `append` folds an event into its concept's run (the log is the truth).
-//// - After every applied event the scribe gets the step from `waggle.subscribe`,
-////   emits the unprompted `state` line and rewrites `memory/<concept>.md`.
-////   Never `apply`: it is pure.
+//// - After every applied event the scribe gets the step from its
+////   `hive.subscribe` subscription, emits the unprompted `state` line and
+////   rewrites `memory/<concept>.md`. Never `apply`: it is pure.
 //// - A run that crashes is restarted by the hive and replays its log; one that
-////   idles for a minute stops and is woken by the next op. Either way it comes
-////   back as a new process without subscribers, so every op checks the run's
-////   pid and subscribes the scribe again when it changed.
-//// - `offer_followup` asks the judge in a process of its own, so stdin keeps
-////   being read; the judge's note comes back as an `append` line through
-////   `feed_back`, the same path as the TUI's events.
+////   idles for a minute stops and is woken by the next op. The hive keeps the
+////   scribe's subscription across both.
+//// - `offer_followup` asks the judge as waggle background work on the
+////   concept's run, so stdin keeps being read; its answer lands in the log
+////   as an event, and the scribe writes the `followup` reply from it.
+//// - `history` reads a concept's log, and starts no run.
 
 import coachd/followup
+import coachd/history
 import coachd/judge.{type Judge}
 import coachd/memory
 import coachd/protocol
@@ -29,10 +30,10 @@ import gleam/list
 import gleam/option.{None}
 import gleam/otp/actor
 import gleam/result
-import gleam/set
+import gleam/set.{type Set}
 import gleam/string
 import simplifile
-import waggle.{type Run, type Step, Step}
+import waggle.{type Log, type Update, Applied, Current}
 import waggle/disk
 import waggle/hive.{type Hive}
 
@@ -92,37 +93,27 @@ pub opaque type Daemon {
     config: Config,
     hive: Coach,
     scribe: Subject(ScribeMsg),
-    /// The run each concept's scribe subscription is for.
-    watched: Dict(String, Pid),
+    /// Concepts the scribe is subscribed to.
+    watched: Set(String),
     emit: fn(String) -> Nil,
-    feed_back: fn(String) -> Nil,
-    /// Judges asked and maybe still running, with their folders.
-    judges: List(#(Pid, String)),
+    /// Judges asked and maybe still running: the concept and the process
+    /// that watches the judge's work.
+    judges: List(#(String, Pid)),
   )
 }
 
-/// Start the hive and the scribe. `emit` writes one protocol line;
-/// `feed_back` hands the daemon a line of its own to handle, after the ones
-/// already waiting (the judge's `judge_said` append).
+/// Start the hive and the scribe. `emit` writes one protocol line.
 pub fn start(
   config: Config,
   emit: fn(String) -> Nil,
-  feed_back: fn(String) -> Nil,
 ) -> Result(Daemon, actor.StartError) {
   use coach <- result.map(
     hive.new(disk.logs(config.runs_dir), state.init, state.apply_json)
     |> hive.start,
   )
-  let scribe = start_scribe(config.memory_dir, emit)
-  Daemon(
-    config:,
-    hive: coach,
-    scribe:,
-    watched: dict.new(),
-    emit:,
-    feed_back:,
-    judges: [],
-  )
+  let scribe =
+    start_scribe(coach, disk.logs(config.runs_dir), config.memory_dir, emit)
+  Daemon(config:, hive: coach, scribe:, watched: set.new(), emit:, judges: [])
 }
 
 /// The hive, for tests that kill a run.
@@ -144,15 +135,31 @@ pub fn handle_line(daemon: Daemon, line: String) -> #(Daemon, Bool) {
       True,
     )
     protocol.Get(req:, concept:) -> {
-      let daemon = case current_state(daemon, concept) {
-        Ok(#(daemon, state)) -> {
-          daemon.emit(protocol.state_line(concept, req, state))
-          daemon
+      // The state lines of events appended before the get come before its
+      // reply.
+      flush(daemon)
+      case hive.get(daemon.hive, concept) {
+        Ok(state) -> daemon.emit(protocol.state_line(concept, req, state))
+        Error(e) ->
+          daemon.emit(protocol.error_line(
+            req,
+            "couldn't read " <> concept <> ": " <> describe(e),
+          ))
+      }
+      #(daemon, True)
+    }
+    protocol.History(req:, concept:) -> {
+      // Read from the log, which every confirmed append has reached.
+      case rescue(fn() { disk.logs(daemon.config.runs_dir)(concept).read() }) {
+        Ok(events) -> {
+          let points = history.points(events, concept, state.apply_json)
+          daemon.emit(protocol.history_line(concept, req, points))
         }
-        Error(#(daemon, message)) -> {
-          daemon.emit(protocol.error_line(req, message))
-          daemon
-        }
+        Error(why) ->
+          daemon.emit(protocol.error_line(
+            req,
+            "couldn't read the log of " <> concept <> ": " <> why,
+          ))
       }
       #(daemon, True)
     }
@@ -162,16 +169,7 @@ pub fn handle_line(daemon: Daemon, line: String) -> #(Daemon, Bool) {
           daemon.emit(protocol.followup_line(followup.default(request)))
           #(daemon, True)
         }
-        _, _ -> {
-          let dir = judge.folder(daemon.config.tmp_dir)
-          let pid =
-            process.spawn_unlinked(fn() { judge_offer(daemon, request, dir) })
-          let judges = [
-            #(pid, dir),
-            ..list.filter(daemon.judges, fn(j) { process.is_alive(j.0) })
-          ]
-          #(Daemon(..daemon, judges:), True)
-        }
+        _, _ -> #(ask_judge(daemon, request), True)
       }
     }
     protocol.Quit -> {
@@ -181,31 +179,59 @@ pub fn handle_line(daemon: Daemon, line: String) -> #(Daemon, Bool) {
   }
 }
 
-/// Before exiting (`quit` or EOF): stop every judge still running (its
-/// child and their children are killed, its folder removed; the offer gets
-/// no reply), then `flush`.
+/// Before exiting (`quit` or EOF): cancel every judge still running (its
+/// child and the processes under it are killed, its folder removed; the
+/// offer gets no reply), then `flush`.
 pub fn shutdown(daemon: Daemon) -> Nil {
-  list.each(daemon.judges, fn(j) {
-    let #(pid, dir) = j
-    stop_judge(pid, 2000)
-    let _ = simplifile.delete(dir)
-    Nil
+  let running = list.filter(daemon.judges, fn(j) { process.is_alive(j.1) })
+  running
+  |> list.map(fn(j) { j.0 })
+  |> list.unique
+  |> list.each(fn(concept) {
+    case hive.wake(daemon.hive, concept) {
+      Ok(run) -> waggle.cancel(run)
+      Error(_) -> Nil
+    }
   })
+  list.each(running, fn(j) { await_cancelled(j.1) })
   flush(daemon)
+}
+
+/// Wait until a cancelled judge's watcher has run its cleanups and gone.
+/// One whose run was replaced after a crash didn't get the cancel: it is
+/// sent the same exit signal `waggle.cancel` sends. Killed as a last resort.
+fn await_cancelled(watcher: Pid) -> Nil {
+  case wait_down(watcher, 3000) {
+    True -> Nil
+    False -> {
+      process.send_abnormal_exit(watcher, "cancel")
+      case wait_down(watcher, 3000) {
+        True -> Nil
+        False -> {
+          log("a judge didn't stop when cancelled: killed")
+          process.kill(watcher)
+        }
+      }
+    }
+  }
+}
+
+fn wait_down(pid: Pid, timeout: Int) -> Bool {
+  let monitor = process.monitor(pid)
+  let down =
+    process.new_selector()
+    |> process.select_specific_monitor(monitor, fn(_) { Nil })
+    |> process.selector_receive(timeout)
+  process.demonitor_process(monitor)
+  down == Ok(Nil)
 }
 
 /// Every applied event has had its state line written and its memory page
 /// rewritten. Logs are synced on every append, so nothing else is pending.
 pub fn flush(daemon: Daemon) -> Nil {
-  // A snapshot answers only after every earlier append to the run has been
-  // applied, and so after its step was sent to the scribe.
-  dict.each(daemon.watched, fn(concept, _pid) {
-    let _ =
-      rescue(fn() {
-        hive.wake(daemon.hive, concept) |> result.map(waggle.snapshot)
-      })
-    Nil
-  })
+  // A confirmed append returns after its run sent the step to the scribe,
+  // so the scribe has every step by now; Flush answers once it has written
+  // them.
   let _ = rescue(fn() { process.call(daemon.scribe, 10_000, Flush) })
   Nil
 }
@@ -243,151 +269,130 @@ pub fn replay_pending(daemon: Daemon) -> Daemon {
   }
 }
 
-/// How many times an op tries a concept's run before it gives up: a run can
-/// stop (idle) or crash between being woken and being asked.
-const attempts = 5
-
-/// Append an event and make sure it landed. `waggle.append` is a plain
-/// message: sent to a run that has just died, it is lost. So every append is
-/// followed by a snapshot from the same run, which answers only after the
-/// append was written and applied, and must show the event's id. If the run
-/// died, or the id is missing, the next attempt wakes the run that replaced
-/// it and appends again; `apply` skips the id if the first try did land.
-///
-/// Once the id is in, the scribe is handed the state (`Settle`). The
-/// subscription normally delivered that step already; if it was lost to a
-/// restart, the scribe writes the line and page from this state instead.
+/// Append an event: `hive.append` returns once the event is in the log and
+/// the state, and tries once more on the run that replaced one that died.
+/// That retry can write the event twice; `apply` skips the id the second
+/// time. Before the first append for a concept the scribe subscribes to it,
+/// so every applied step reaches it.
 fn append(
   daemon: Daemon,
   concept: String,
   id: String,
   event: String,
 ) -> Daemon {
-  deliver(daemon, concept, id, event, 1, "")
-}
-
-fn deliver(
-  daemon: Daemon,
-  concept: String,
-  id: String,
-  event: String,
-  attempt: Int,
-  why: String,
-) -> Daemon {
-  case attempt > attempts {
-    True -> {
+  let appended = {
+    use daemon <- result.try(watch(daemon, concept))
+    hive.append(daemon.hive, concept, event)
+    |> result.map(fn(_) { daemon })
+    |> result.map_error(fn(e) { #(daemon, describe(e)) })
+  }
+  case appended {
+    Ok(daemon) -> daemon
+    Error(#(daemon, why)) -> {
       let message = "couldn't append " <> id <> " to " <> concept <> ": " <> why
       log(message)
       daemon.emit(protocol.error_line(None, message))
       daemon
     }
-    False -> {
-      let landed = {
-        use #(daemon, run) <- result.try(run_for(daemon, concept))
-        waggle.append(run, event)
-        case rescue(fn() { waggle.snapshot(run) }) {
-          Ok(state) ->
-            case set.contains(state.seen, id) {
-              True -> Ok(#(daemon, state))
-              False -> Error(#(daemon, "the run lost the event"))
-            }
-          Error(why) -> Error(#(daemon, why))
-        }
-      }
-      case landed {
-        Ok(#(daemon, state)) -> {
-          process.send(daemon.scribe, Settle(state))
-          daemon
-        }
-        Error(#(daemon, why)) -> {
-          process.sleep(10 * attempt)
-          deliver(daemon, concept, id, event, attempt + 1, why)
-        }
-      }
-    }
   }
 }
 
-fn current_state(
-  daemon: Daemon,
-  concept: String,
-) -> Result(#(Daemon, State), #(Daemon, String)) {
-  current_state_loop(daemon, concept, 1)
-}
-
-fn current_state_loop(
-  daemon: Daemon,
-  concept: String,
-  attempt: Int,
-) -> Result(#(Daemon, State), #(Daemon, String)) {
-  let found = {
-    use #(daemon, run) <- result.try(run_for(daemon, concept))
-    rescue(fn() { waggle.snapshot(run) })
-    |> result.map(fn(state) { #(daemon, state) })
-    |> result.map_error(fn(why) { #(daemon, why) })
-  }
-  case found, attempt < attempts {
-    Ok(found), _ -> Ok(found)
-    Error(failed), False -> Error(failed)
-    // The run stopped or crashed between the wake and the snapshot; the
-    // next wake gets the one that replaced it.
-    Error(#(daemon, _)), True -> {
-      process.sleep(10 * attempt)
-      current_state_loop(daemon, concept, attempt + 1)
-    }
-  }
-}
-
-/// The run for `concept`, woken if asleep, with the scribe subscribed to it.
-fn run_for(
-  daemon: Daemon,
-  concept: String,
-) -> Result(#(Daemon, Run(State, String)), #(Daemon, String)) {
-  case rescue(fn() { hive.wake(daemon.hive, concept) }) {
-    Ok(Ok(run)) -> {
-      let pid = waggle.pid(run)
-      case dict.get(daemon.watched, concept) {
-        Ok(watched) if watched == pid -> Ok(#(daemon, run))
-        _ ->
-          case
-            rescue(fn() {
-              process.call(daemon.scribe, 5000, Watch(concept, run, _))
-            })
-          {
-            Ok(Nil) -> {
-              let watched = dict.insert(daemon.watched, concept, pid)
-              Ok(#(Daemon(..daemon, watched:), run))
-            }
-            Error(why) ->
-              Error(#(daemon, "couldn't watch " <> concept <> ": " <> why))
-          }
+/// Have the scribe subscribe to `concept`, once per concept: the hive keeps
+/// the subscription across crashes and idle stops.
+fn watch(daemon: Daemon, concept: String) -> Result(Daemon, #(Daemon, String)) {
+  case set.contains(daemon.watched, concept) {
+    True -> Ok(daemon)
+    False ->
+      case
+        rescue(fn() { process.call(daemon.scribe, 15_000, Watch(concept, _)) })
+      {
+        Ok(Ok(Nil)) ->
+          Ok(Daemon(..daemon, watched: set.insert(daemon.watched, concept)))
+        Ok(Error(why)) | Error(why) ->
+          Error(#(daemon, "couldn't watch " <> concept <> ": " <> why))
       }
-    }
-    Ok(Error(why)) ->
-      Error(#(
-        daemon,
-        "couldn't start " <> concept <> ": " <> string.inspect(why),
-      ))
-    Error(why) -> Error(#(daemon, "couldn't wake " <> concept <> ": " <> why))
+  }
+}
+
+fn describe(error: waggle.RunError) -> String {
+  case error {
+    waggle.RunDown(reason) -> "the run went down (" <> reason <> ")"
+    waggle.NoReply -> "the run didn't answer in time"
+    waggle.NotStarted(why) -> "couldn't start the run: " <> string.inspect(why)
   }
 }
 
 // ---------------------------------------------------------------- judge
 
-/// Ask the judge and answer the offer: with its pick if it is accepted in
-/// time, else the default. An accepted answer's note goes into the log as a
-/// `judge_said` event first (fed back as an `append` line), then the reply
-/// is written. A failed judge writes nothing to the log.
-fn judge_offer(daemon: Daemon, request: followup.Request, dir: String) -> Nil {
-  let config = daemon.config
+/// Ask the judge as `waggle.background_with` work on the concept's run, so
+/// stdin keeps being read. Its answer lands in the log as an event (an
+/// accepted answer as `judge_said`; anything else, the time limit included,
+/// as `judge_failed`), and the scribe writes the `followup` reply from that
+/// event. If the run can't be had, the default answers at once.
+fn ask_judge(daemon: Daemon, request: followup.Request) -> Daemon {
+  let concept = request.concept
+  let woken = {
+    use daemon <- result.try(case concept {
+      "" -> Error(#(daemon, "the offer has no concept"))
+      _ -> watch(daemon, concept)
+    })
+    hive.wake(daemon.hive, concept)
+    |> result.map(fn(run) { #(daemon, run) })
+    |> result.map_error(fn(e) { #(daemon, string.inspect(e)) })
+  }
+  case woken {
+    Error(#(daemon, why)) -> {
+      log("judge not asked (" <> why <> "); the default answers")
+      daemon.emit(protocol.followup_line(followup.default(request)))
+      daemon
+    }
+    Ok(#(daemon, run)) -> {
+      let config = daemon.config
+      let dir = judge.folder(config.tmp_dir)
+      let started = now_ms()
+      let watcher =
+        waggle.background_with(
+          run,
+          fn() { judge_work(config, request, dir, started) },
+          waggle.options()
+            |> waggle.timeout(config.judge_timeout_ms)
+            |> waggle.on_cancel(fn() {
+              let _ = simplifile.delete(dir)
+              Nil
+            })
+            |> waggle.on_failure(fn(ending) {
+              let why = case ending {
+                waggle.TimedOut -> "timed out"
+                waggle.Crashed(reason) -> "crashed: " <> reason
+                waggle.NoneAccepted -> "no answer"
+                waggle.Cancelled -> "cancelled"
+              }
+              judge_failed(request, why, started)
+            }),
+        )
+      let judges = [
+        #(concept, watcher),
+        ..list.filter(daemon.judges, fn(j) { process.is_alive(j.1) })
+      ]
+      Daemon(..daemon, judges:)
+    }
+  }
+}
+
+/// The judge's work: ask it, and return the event its answer lands as.
+fn judge_work(
+  config: Config,
+  request: followup.Request,
+  dir: String,
+  started: Int,
+) -> String {
   let page = case
     simplifile.read(memory.path(config.memory_dir, request.concept))
   {
     Ok(page) -> page
     Error(_) -> ""
   }
-  let started = now_ms()
-  case judge.ask(config.judge, request, page, dir, config.judge_timeout_ms) {
+  case judge.ask(config.judge, request, page, dir) {
     Ok(verdict) -> {
       log(
         "judge answered "
@@ -397,96 +402,69 @@ fn judge_offer(daemon: Daemon, request: followup.Request, dir: String) -> Nil {
         <> " ms: pick "
         <> option.unwrap(verdict.pick, "null"),
       )
-      case request.concept, verdict.note, verdict.approach {
-        "", _, _ | _, "", "" -> Nil
-        _, _, _ -> daemon.feed_back(judge_said_line(request, verdict))
-      }
-      daemon.emit(protocol.followup_line(judge.reply(request, verdict)))
+      judge.said_event(request, verdict, now_ms())
     }
-    Error(why) if why == judge.stopped ->
-      log(
-        "judge for " <> option.unwrap(request.req, "-") <> " stopped: quitting",
-      )
-    Error(why) -> {
-      log(
-        "judge failed for "
-        <> option.unwrap(request.req, "-")
-        <> " after "
-        <> int.to_string(now_ms() - started)
-        <> " ms ("
-        <> why
-        <> "); the default answers",
-      )
-      daemon.emit(protocol.followup_line(followup.default(request)))
-    }
+    Error(why) -> judge_failed(request, why, started)
   }
 }
 
-fn judge_said_line(
+fn judge_failed(
   request: followup.Request,
-  verdict: judge.Verdict,
+  why: String,
+  started: Int,
 ) -> String {
-  let at = now_ms()
-  // The time keeps the id unique when a later TUI session reuses a req id.
-  let id =
-    "judge-" <> option.unwrap(request.req, "") <> "-" <> int.to_string(at)
-  json.object([
-    #("op", json.string("append")),
-    #(
-      "event",
-      json.object([
-        #("id", json.string(id)),
-        #("concept", json.string(request.concept)),
-        #("session", json.string("coachd")),
-        #("at", json.int(at)),
-        #("type", json.string("judge_said")),
-        #("stem", json.string(request.stem)),
-        #("approach", json.string(judge.clip(verdict.approach, 200))),
-        #("note", json.string(judge.clip(verdict.note, 200))),
-      ]),
-    ),
-  ])
-  |> json.to_string
+  log(
+    "judge failed for "
+    <> option.unwrap(request.req, "-")
+    <> " after "
+    <> int.to_string(now_ms() - started)
+    <> " ms ("
+    <> why
+    <> "); the default answers",
+  )
+  judge.failed_event(request, why, now_ms())
 }
 
 @external(erlang, "coachd_ffi", "now_ms")
 fn now_ms() -> Int
 
-@external(erlang, "coachd_ffi", "stop_judge")
-fn stop_judge(pid: Pid, timeout_ms: Int) -> Nil
-
 // ---------------------------------------------------------------- scribe
 
 type ScribeMsg {
-  /// Subscribe to `run`, the current run for `concept`. Replies once the
-  /// subscription is in place, so an append sent after the reply is seen.
-  Watch(concept: String, run: Run(State, String), reply: Subject(Nil))
-  /// The state after an append the daemon has confirmed: write its line and
-  /// page if the subscription hasn't already.
-  Settle(state: State)
-  /// Replies after every step received before it has been handled.
+  /// Subscribe to `concept` through the hive. Replies once the subscription
+  /// is in place, so an append sent after the reply is seen.
+  Watch(concept: String, reply: Subject(Result(Nil, String)))
+  /// Replies after every update received before it has been handled.
   Flush(reply: Subject(Nil))
 }
 
 type Incoming {
   Control(ScribeMsg)
-  Stepped(Step(State, String))
+  Updated(Update(State, String))
 }
 
 type Scribe {
   Scribe(
+    hive: Coach,
+    /// The concepts' logs, read for the events a `Current` update folds in.
+    logs: fn(String) -> Log(String),
     control: Subject(ScribeMsg),
     memory_dir: String,
     emit: fn(String) -> Nil,
-    subscriptions: Dict(String, Subject(Step(State, String))),
-    /// The last state written per concept. A state whose `applied` count
-    /// isn't higher (a repeated id, an unknown event, a step already written
-    /// through the other path) writes nothing.
-    last: Dict(String, State),
+    subscriptions: List(Subject(Update(State, String))),
+    /// Per concept, the step count `n` last seen and the state last written.
+    /// An update whose `n` isn't higher was seen already; a state whose
+    /// `applied` count isn't higher (a repeated id, an unknown event) writes
+    /// nothing.
+    last: Dict(String, #(Int, State)),
+    /// Ids of judge events whose `followup` reply has been written.
+    replied: Set(String),
   )
 }
 
 fn start_scribe(
+  hive: Coach,
+  logs: fn(String) -> Log(String),
   memory_dir: String,
   emit: fn(String) -> Nil,
 ) -> Subject(ScribeMsg) {
@@ -495,11 +473,14 @@ fn start_scribe(
     let control = process.new_subject()
     process.send(ready, control)
     scribe_loop(Scribe(
+      hive:,
+      logs:,
       control:,
       memory_dir:,
       emit:,
-      subscriptions: dict.new(),
+      subscriptions: [],
       last: dict.new(),
+      replied: set.new(),
     ))
   })
   let assert Ok(control) = process.receive(ready, 5000)
@@ -507,57 +488,96 @@ fn start_scribe(
 }
 
 fn scribe_selector(scribe: Scribe) -> process.Selector(Incoming) {
-  dict.fold(
+  list.fold(
     scribe.subscriptions,
     process.new_selector() |> process.select_map(scribe.control, Control),
-    fn(selector, _concept, steps) {
-      process.select_map(selector, steps, Stepped)
-    },
+    fn(selector, updates) { process.select_map(selector, updates, Updated) },
   )
 }
 
 fn scribe_loop(scribe: Scribe) -> Nil {
   case process.selector_receive_forever(scribe_selector(scribe)) {
-    Control(Watch(concept:, run:, reply:)) -> {
-      // Replaces any subscription to the concept's previous run.
-      let steps = waggle.subscribe(run)
-      // The snapshot is answered after the Subscribe message (both are from
-      // this process), so the subscription is live before the reply. Its
-      // state is the starting point only the first time a concept is
-      // watched: after a restart, `last` stays at what was last written, so
-      // a step the old run never sent is still written on `Settle`.
-      let last = case dict.has_key(scribe.last, concept) {
-        True -> scribe.last
-        False ->
-          case rescue(fn() { waggle.snapshot(run) }) {
-            Ok(state) -> dict.insert(scribe.last, concept, state)
-            Error(_) -> scribe.last
-          }
+    Control(Watch(concept:, reply:)) ->
+      case hive.subscribe(scribe.hive, concept) {
+        Ok(#(n, state, updates)) -> {
+          process.send(reply, Ok(Nil))
+          // The state it starts from was written (or needed no line) before.
+          scribe_loop(
+            Scribe(
+              ..scribe,
+              subscriptions: [updates, ..scribe.subscriptions],
+              last: dict.insert(scribe.last, concept, #(n, state)),
+            ),
+          )
+        }
+        Error(e) -> {
+          process.send(reply, Error(describe(e)))
+          scribe_loop(scribe)
+        }
       }
-      process.send(reply, Nil)
-      scribe_loop(
-        Scribe(
-          ..scribe,
-          subscriptions: dict.insert(scribe.subscriptions, concept, steps),
-          last:,
-        ),
-      )
-    }
-    Control(Settle(state:)) -> scribe_loop(write(scribe, state))
     Control(Flush(reply:)) -> {
       process.send(reply, Nil)
       scribe_loop(scribe)
     }
-    Stepped(Step(state:, ..)) -> scribe_loop(write(scribe, state))
+    Updated(Applied(n:, event:, state:)) ->
+      scribe_loop(case seen(scribe, state.concept, n) {
+        True -> scribe
+        False -> write(scribe, n, state) |> reply(event)
+      })
+    // A run that replaced a crashed one starts with `Current`: the steps the
+    // crashed run never sent are folded into its state, written here, and
+    // their events are read from the log for any judge reply among them.
+    Updated(Current(n:, state:)) -> {
+      let concept = state.concept
+      scribe_loop(case dict.get(scribe.last, concept) {
+        Ok(#(last_n, _)) if n <= last_n -> scribe
+        last -> {
+          let from = case last {
+            Ok(#(last_n, _)) -> last_n
+            Error(Nil) -> n
+          }
+          let missed =
+            scribe.logs(concept).read()
+            |> list.drop(from)
+            |> list.take(n - from)
+          list.fold(missed, write(scribe, n, state), reply)
+        }
+      })
+    }
   }
 }
 
-/// Write the state line and the memory page for `new`, unless a state at
-/// least as far along has been written already.
-fn write(scribe: Scribe, new: State) -> Scribe {
+fn seen(scribe: Scribe, concept: String, n: Int) -> Bool {
+  case dict.get(scribe.last, concept) {
+    Ok(#(last_n, _)) -> n <= last_n
+    Error(Nil) -> False
+  }
+}
+
+/// Write the `followup` reply a judge event stands for, once per event id
+/// (an append retried after a crash can put an event in the log twice).
+fn reply(scribe: Scribe, event: String) -> Scribe {
+  case judge.reply_of(event) {
+    Ok(#(id, answer)) ->
+      case set.contains(scribe.replied, id) {
+        True -> scribe
+        False -> {
+          scribe.emit(protocol.followup_line(answer))
+          Scribe(..scribe, replied: set.insert(scribe.replied, id))
+        }
+      }
+    Error(Nil) -> scribe
+  }
+}
+
+/// Write the state line and the memory page for step `n`, unless it was seen
+/// already or its state is no further along than the last one written.
+fn write(scribe: Scribe, n: Int, new: State) -> Scribe {
   let concept = new.concept
   case dict.get(scribe.last, concept) {
-    Ok(old) if new.applied <= old.applied -> scribe
+    Ok(#(last_n, _)) if n <= last_n -> scribe
+    Ok(#(_, old)) if new.applied <= old.applied ->
+      Scribe(..scribe, last: dict.insert(scribe.last, concept, #(n, old)))
     _ -> {
       scribe.emit(protocol.state_line(concept, None, new))
       case memory.write(scribe.memory_dir, new) {
@@ -570,7 +590,7 @@ fn write(scribe: Scribe, new: State) -> Scribe {
             <> simplifile.describe_error(e),
           )
       }
-      Scribe(..scribe, last: dict.insert(scribe.last, concept, new))
+      Scribe(..scribe, last: dict.insert(scribe.last, concept, #(n, new)))
     }
   }
 }

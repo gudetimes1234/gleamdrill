@@ -123,3 +123,41 @@ pub fn check_test() {
   let assert Error(_) =
     judge.check(request(), Verdict(..ok, ask: Some(string.repeat("a", 201))))
 }
+
+pub fn events_and_replies_test() {
+  let said =
+    judge.said_event(
+      request(),
+      Verdict(Some("log-n"), "scan", False, Some("Faster?"), "note"),
+      1_700_000_000_000,
+    )
+  assert said
+    == "{\"id\":\"judge-r13-1700000000000\",\"concept\":\"binary-search\",\"session\":\"coachd\",\"at\":1700000000000,\"type\":\"judge_said\",\"stem\":\"cbs05_finish_min_rotated\",\"req\":\"r13\",\"approach\":\"scan\",\"note\":\"note\",\"pick\":\"log-n\",\"ask\":\"Faster?\"}"
+  assert judge.reply_of(said)
+    == Ok(#(
+      "judge-r13-1700000000000",
+      followup.Reply(
+        Some("r13"),
+        Some("log-n"),
+        Some("Faster?"),
+        followup.Judge,
+      ),
+    ))
+  let failed = judge.failed_event(request(), "timed out", 5)
+  assert string.contains(failed, "\"type\":\"judge_failed\"")
+  assert string.contains(failed, "\"why\":\"timed out\"")
+  // The default: the first eligible id.
+  assert judge.reply_of(failed)
+    == Ok(#(
+      "judge-r13-5",
+      followup.Reply(Some("r13"), Some("log-n"), None, followup.Default),
+    ))
+  // A judge_said from before replies came from the log, and other events,
+  // stand for no reply.
+  assert judge.reply_of(
+      "{\"id\":\"j\",\"type\":\"judge_said\",\"stem\":\"s\",\"note\":\"n\"}",
+    )
+    == Error(Nil)
+  assert judge.reply_of("{\"id\":\"x\",\"type\":\"ran\",\"pick\":null}")
+    == Error(Nil)
+}

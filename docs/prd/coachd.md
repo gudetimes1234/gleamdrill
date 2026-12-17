@@ -7,7 +7,7 @@ Status: M2 built (2026-12-17), tsk T411; the judge (M3) built the same day, tsk 
 A small Erlang program, written in Gleam, that keeps the learner's
 understanding of each concept. The TUI starts it and talks to it in JSON
 lines over stdin and stdout. It is built on
-[waggle](https://hex.pm/packages/waggle): one waggle run per concept id,
+[waggle](https://hex.pm/packages/waggle) 0.2: one waggle run per concept id,
 in a hive whose logs are files.
 
 - **The log is the truth.** Every event the TUI sends goes into its
@@ -24,7 +24,9 @@ in a hive whose logs are files.
   `U·(0.5 + 0.5r)` at session start, a help target of `round(10(1 − U))`
   that help backs off toward by at most 2 a question and returns to fast
   (target + 2) after a slip. At session start help also rises to the target
-  of the decayed score if that is higher.
+  of the decayed score if that is higher. The numbers live in one
+  `understanding.Params` record; `apply` uses `default_params()`, and
+  `coachd tune` replays logs with others.
 - **Memory pages** (`memory/<concept>.md`) are written by a subscriber
   process after every applied event, never by `apply`.
 - **The TUI keeps working without it.** If the daemon is off or dies, the TUI
@@ -34,7 +36,9 @@ in a hive whose logs are files.
 ## Protocol v1
 
 The contract between the TUI and the daemon, fixed. Changes need the
-coordinator's OK.
+coordinator's OK. v1.1 and v1.2 are additive: an old TUI never sends what
+they add and can ignore what they add to its lines; the `ready` line still
+says `"protocol":1`.
 
 Transport: the TUI spawns the daemon; one JSON object per line on stdin (TUI → daemon)
 and stdout (daemon → TUI). stderr is free-form logs (the TUI ignores it). UTF-8.
@@ -59,6 +63,14 @@ daemon → `{"type":"ready","protocol":1}` once its hive is up.
    v1 (M2): answers at once with the first eligible id, `"source":"default"`.
    M3: may ask the judge (Sonnet, ≤15 s), `"source":"judge"`; falls back to default.
 4. `{"op":"quit"}`: flush and exit 0. (EOF on stdin means the same.)
+5. **v1.2:** `{"op":"history","req":"r1","concept":"binary-search"}` → a
+   `history` line with the same `req`: the concept's score, help level and
+   question count after each rated question, oldest first (Phase 2 of
+   `docs/prd/coach-next.md`; the TUI's sparkline). Read from the concept's
+   log (safe while its run writes) with `waggle.history`, so no run is
+   started. A point is a `question_finished` that raised `questions`; a
+   repeated id, an unknown event or a question finished without a rating
+   adds none. `at` is that event's own `at`.
 
 ### EVENT (every event)
 
@@ -69,14 +81,16 @@ Common fields: `id` (string, unique; TUI makes it: `<session>-<n>`), `concept`,
 |---|---|
 | `session_started` | `r` (float 0..1, FSRS retrievability now; 1.0 if no card) |
 | `question_started` | `stem`, `help` (int 0..10, the help level shown) |
-| `ran` | `stem`, `passed` (bool), `failing` (int), `followup` (string id or null) |
+| `ran` | `stem`, `passed` (bool), `failing` (int), `followup` (string id or null); **v1.2:** `failing_cases` (list of the failing cases' labels, at most 20, each ≤120 chars; optional, `[]` when absent) |
 | `hint` | `stem`, `asked` (bool; true only for the `c` key) |
 | `help_nudged` | `stem`, `delta` (int, +1/-1) |
 | `followup_offered` | `stem`, `followup` |
 | `followup_outcome` | `stem`, `followup`, `outcome` (`met_already`/`passed`/`failed`/`declined`) |
 | `question_finished` | `stem`, `rating` (int 0..10 or null), `runs_to_pass` (int or null), `runs_total`, `asked_hints`, `auto_hints`, `seconds`, `skipped` (bool) |
-| `judge_said` | `stem`, `approach`, `note` (≤200 chars) (written by the daemon itself, M3) |
+| `judge_said` | `stem`, `approach`, `note` (≤200 chars); from Phase 2 also `req`, `pick` (id or null), `ask` (string or null) (written by the daemon itself, M3) |
+| `judge_failed` | `stem`, `req`, `pick` (the default), `why` (written by the daemon itself, Phase 2; `apply` ignores it) |
 | `session_ended` | `fsrs_rating` (1..4), `due_at` (unix ms) |
+| `coach_said` | **v1.2:** `stem`, `line` (int or null), `text` (≤300 chars): what the coach's strip showed on a concept's step (the TUI sends one per reply it shows, `silent` replies none) |
 
 Unknown types and unknown fields are ignored (never crash). Repeated `id`s are skipped.
 
@@ -86,6 +100,7 @@ Unknown types and unknown fields are ignored (never crash). Repeated `id`s are s
   unprompted after every applied event (req null).
 - `{"type":"followup","req":"r13","pick":"log-n"|null,"ask":"…"|null,"source":"default"|"judge"}`
 - `{"type":"error","req":…|null,"message":"…"}`
+- **v1.2:** `{"type":"history","req":"r1","concept":"…","points":[{"at":1765900060000,"score":0.44,"help":8,"questions":1}, …]}`
 
 STATE:
 ```json
@@ -110,6 +125,8 @@ for the next question (nudges don't change it). `score` and `help` follow §3 of
   of a known type, including `question_started`, `ran` and `hint`, whose
   state lines look the same as the one before. Repeated ids and unknown
   types write no line.
+- A `get` reply comes after the state lines of every event appended
+  before it.
 - `last_e` is `0.0` before the first rated question. In `recent`,
   `runs_to_pass` is `null` for a question that never passed.
 - A `question_finished` with `rating: null` (skipped with no run) changes
@@ -119,12 +136,19 @@ for the next question (nudges don't change it). `score` and `help` follow §3 of
 - Follow-up outcomes count toward the `question_finished` with the same
   `stem` that follows them; `question_started` clears any left over.
 - Floats may arrive as integers (`"r":1`), as JavaScript writes them.
+- v1.2's `failing_cases` and `coach_said` don't move the score or help:
+  `apply` keeps, per concept, how many runs failed each case label and the
+  last 20 things the coach said, for the memory page's recurring mistakes
+  (Phase 3). STATE doesn't show them. A log from before v1.2 replays to the
+  same state.
 
 ## The judge (M3)
 
 On `offer_followup` with at least one eligible follow-up, and the judge on,
-the daemon starts a process of its own for the judge and goes back to
-reading stdin. That process:
+the daemon starts the judge as `waggle.background_with` work on the
+concept's run (Phase 2 of `docs/prd/coach-next.md`) and goes back to
+reading stdin. (An offer with no `concept` gets the default at once.) The
+work:
 
 1. Reads `memory/<concept>.md` (empty if missing).
 2. Makes a fresh folder under `$TMPDIR` (default `/tmp`), writes the turn to
@@ -134,8 +158,10 @@ reading stdin. That process:
    score and help level, the learner's code with line numbers, the
    reference variants and their complexities, the eligible follow-ups (id,
    kind, authored ask) and the memory page.
-3. Waits up to 15 s (`GLEAMDRILL_JUDGE_TIMEOUT_MS`), then kills it (and its
-   direct children).
+3. Has 15 s (`GLEAMDRILL_JUDGE_TIMEOUT_MS`, waggle's `timeout`). Its
+   cleanups are deferred with `waggle.defer_cleanup`: when the time runs
+   out, the child and every process under it are killed and the folder is
+   removed.
 4. Reads its stdout: `claude --output-format json`'s envelope with the
    answer in `result`, or the answer object on its own (a fake judge). The
    answer may sit in a code fence; the outermost `{…}` is read. It must be
@@ -147,19 +173,25 @@ reading stdin. That process:
    `pick: null`) and its ask (null when empty or with no pick). Anything
    else, the default: the first eligible id, `ask: null`, `source:
    "default"`.
-6. On accept, first feeds the daemon an `append` of its own: a `judge_said`
-   event (id `judge-<req>-<unix ms>`, the time because a later TUI session
-   may reuse a req id; `stem`, `approach` and `note`, each cut to 200
-   characters; written only when there is a note or an approach). It goes
-   through the same confirmed path as the TUI's events, and the memory
-   page's "Notes from the judge" shows the last 5. A failed judge writes
-   nothing to the log.
+6. Returns an event, which waggle appends to the concept's log (confirmed,
+   and retried once on the run that replaced one that crashed). An accepted
+   answer is a `judge_said` event; anything else (the time limit, a crash,
+   an answer step 5 refuses) is a `judge_failed` event, waggle's
+   `on_failure` writing the one for a timeout or a crash. Both have the id
+   `judge-<req>-<unix ms>` (the time because a later TUI session may reuse
+   a req id) and carry the offer's `req`. The scribe writes the `followup`
+   reply from that event, after its state line, once per event id:
+   `judge_said` → `source: "judge"` with its `pick` and `ask`;
+   `judge_failed` → the default. The memory page's "Notes from the judge"
+   shows the last 5 `judge_said` notes (one with neither a note nor an
+   approach adds none).
 7. Logs the raw reply (cut to 4000 characters), the outcome and the time
    taken to stderr.
 
-On `quit` or EOF, every judge still running is stopped first: its child and
-the child's own children are killed, its folder is removed, and its offer
-gets no reply. Then the daemon flushes and exits.
+On `quit` or EOF, every judge still running is cancelled first
+(`waggle.cancel` on its run): its child and every process under it are
+killed, its folder is removed, nothing is logged and its offer gets no
+reply. Then the daemon flushes and exits.
 
 The command, run as `/bin/sh -c 'exec 0<turn.txt; exec "$@"' sh claude …`:
 
@@ -194,6 +226,32 @@ O(n) time, O(1) space. Ignores the sorted-rotated structure.",
 use the array's structure to find the minimum with far fewer comparisons,
 say in logarithmic time?", "note": "..."}`.
 
+## Tuning: `coachd tune` (Phase 2)
+
+```sh
+coachd/build/erlang-shipment/entrypoint.sh run tune [--runs-dir DIR] [key=value ...]
+```
+
+Replays every concept's log (`waggle.history` with an `apply` closed over
+the candidate numbers) and prints, per concept, its rated questions and its
+score and help now beside where they would have ended. Read-only: it reads
+the log files and starts no run, so it is safe while a daemon runs. The
+runs folder defaults to the daemon's. Keys, with their defaults: `run_cost`
+0.15, `hint_cost` 0.1, `rating_weight` 0.6, `performance_weight` 0.4, `cap`
+0.3, `alpha_fast` 0.5, `alpha_slow` 0.3, `fast_questions` 3,
+`followup_gain` 0.15, `followup_loss` 0.05, `followup_floor` 0.6,
+`help_max_drop` 2, `fast_return` 2, `slip` 0.2. A bad key or value prints
+the usage on stderr and exits 2.
+
+```
+$ entrypoint.sh run tune alpha_slow=0.5 help_max_drop=3
+candidate: alpha_slow=0.5 (was 0.3), help_max_drop=3 (was 2)
+
+concept        questions  score now  score new   help now   help new
+binary-search          4       0.65       0.57          6          6
+linked-list            1       0.35       0.35          8          7
+```
+
 ## Files
 
 Under `$XDG_DATA_HOME/gleamdrill/` (default `~/.local/share/gleamdrill/`):
@@ -213,7 +271,7 @@ Under `$XDG_DATA_HOME/gleamdrill/` (default `~/.local/share/gleamdrill/`):
 | `GLEAMDRILL_COACHD_CMD` | Shell command the TUI runs instead (tests: a fake). |
 | `GLEAMDRILL_JUDGE=0\|off\|false` | The judge is off: every `offer_followup` gets the default answer at once. |
 | `GLEAMDRILL_JUDGE_CMD` | The command the daemon runs instead of `claude -p --model sonnet …`, with `/bin/sh -c`, in the judge's temp folder, the turn on stdin. It prints the answer object, or claude's JSON envelope. |
-| `GLEAMDRILL_JUDGE_TIMEOUT_MS` | The judge's time limit (default 15000). |
+| `GLEAMDRILL_JUDGE_TIMEOUT_MS` | The judge's time limit (default 15000), as waggle's `timeout`. |
 | `TMPDIR` | Where the judge's temp folders go (default `/tmp`); each is removed after. |
 
 ## Building and running
@@ -261,12 +319,13 @@ Erlang's crash and supervisor reports included.
   the run at random. The judge: its command, turn and reply parsing, and
   fake judges through the daemon (a good pick, a null pick, a pick that
   isn't eligible, an ask too long, garbage, a non-zero exit, a hang killed
-  at a 300 ms limit, a running judge killed by `quit` (no `sleep` left, the
-  folder gone), the prompt's rules as the judge receives them, the judge
-  off, no eligible ids).
+  at a 300 ms limit and a running judge cancelled by `quit` (no process
+  under the judge left, grandchildren included, the folder gone), a run
+  killed while the judge thinks (the reply still comes, once), the prompt's
+  rules as the judge receives them, the judge off, no eligible ids).
 - `coachd/test/roundtrip.sh` (by hand, after `make coachd`): the real
   shipment over stdin and stdout in a throwaway `XDG_DATA_HOME`: a scripted
-  session, a restart, `kill -9` mid-session, pending events, start-up time.
+  session, a restart with `get` and `history`, `kill -9` mid-session, pending events, start-up time.
 
 ## How replay works
 
@@ -277,22 +336,19 @@ Erlang's crash and supervisor reports included.
 - A run stops after 60 s with nothing to do, and the next op for its
   concept starts it again from the log. A run that crashes is restarted by
   the hive's supervisor and replays the same way; other concepts carry on.
-- A restarted run has no subscribers, so the daemon checks the run's pid on
-  every op and subscribes its scribe again when the pid has changed, before
-  it appends.
-- **Every append is confirmed.** `waggle.append` is a plain message: sent
-  to a run that dies at that moment, it is lost. So after each append the
-  daemon asks the same run for a snapshot, which answers only after the
-  append was written and applied, and checks the event's id is in it (the
-  ids of unknown events are recorded too, for this). If the run died or the
-  id is missing, it wakes the run that replaced it and appends again, up to
-  5 times; `apply` skips the id if the first try landed after all. Only
-  then does it read the next line. Giving up writes an `error` line.
-- **No state line is lost to a restart.** The confirmed state also goes to
-  the scribe (`Settle`). The scribe writes a line and a page only when a
-  state's count of applied events is higher than the last one it wrote, so
-  the step from the subscription and the `Settle` write it once between
-  them, and a step a dying run never sent is written from the `Settle`.
+- **Every append is confirmed.** The daemon appends with `hive.append`
+  (waggle 0.2), which returns once the event is written and applied. If the
+  run dies first, waggle tries once more on the run that replaced it; if the
+  first try had written the event after all, `apply` skips the repeated id.
+  Only then does the daemon read the next line. A failed append writes an
+  `error` line.
+- **No state line is lost to a restart.** The scribe subscribes to each
+  concept with `hive.subscribe`, which the hive keeps across crashes and
+  idle stops. Every update carries the run's step count `n`; a run that
+  replaced a crashed one first sends its current state (`Current`), which
+  holds any step the crashed run applied but never sent. The scribe skips
+  an update whose `n` it has seen, and writes a line and a page only when
+  the state's count of applied events is higher than the last one it wrote.
 - The tests kill the run at random moments while 40 events are appended
   (`appends_survive_a_run_killed_at_any_moment_test`): every event lands
   once and gets one state line, in order.
@@ -309,13 +365,15 @@ Erlang's crash and supervisor reports included.
 
 | Module | What |
 |---|---|
-| `coachd.gleam` | `main`: stdin reader process, the op loop, exit. |
-| `coachd/daemon.gleam` | The hive, the scribe (subscriber: state lines and memory pages), ops, pending replay, flush. |
-| `coachd/understanding.gleam` | §3: `p`, `e`, `U`, forgetting, help. Pure. |
+| `coachd.gleam` | `main`: `tune`, or the daemon: stdin reader process, the op loop, exit. |
+| `coachd/daemon.gleam` | The hive, the scribe (subscriber: state lines, memory pages, judge replies), ops, the judge as waggle work, pending replay, flush. |
+| `coachd/understanding.gleam` | §3: `p`, `e`, `U`, forgetting, help, and `Params`, the formula's numbers. Pure. |
+| `coachd/tune.gleam` | `coachd tune`: replays the logs with candidate numbers. Read-only. |
 | `coachd/state.gleam` | `init`, `apply`, STATE JSON. Pure. |
 | `coachd/event.gleam` | EVENT decoding into a sum type with `Unknown`. |
 | `coachd/protocol.gleam` | Op parsing, the lines the daemon writes. |
+| `coachd/history.gleam` | Score and help after each rated question, from a log with `waggle.history` (the `history` op, `tune`). Pure. |
 | `coachd/memory.gleam` | The memory page. |
 | `coachd/followup.gleam` | The `offer_followup` request, the default answer, `accept`. |
-| `coachd/judge.gleam` | The judge: env, prompt, turn, running it, reading and checking its reply. |
-| `coachd_ffi.erl` | stdin and stdout lines, logger to stderr, `rescue`, halt, running a command with a time limit. |
+| `coachd/judge.gleam` | The judge: env, prompt, turn, running it, reading and checking its reply, its events. |
+| `coachd_ffi.erl` | stdin and stdout lines, `rescue`, halt, starting a command and killing it with every process under it. Logger reports go to stderr through `waggle.log_to_stderr()`. |

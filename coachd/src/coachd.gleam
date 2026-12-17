@@ -7,8 +7,10 @@
 
 import coachd/daemon
 import coachd/protocol
+import coachd/tune
 import gleam/erlang/process.{type Subject}
 import gleam/string
+import waggle
 
 type Input {
   Line(String)
@@ -17,12 +19,29 @@ type Input {
 
 pub fn main() -> Nil {
   setup_io()
+  // Crash and supervisor reports would go to stdout and break the protocol.
+  waggle.log_to_stderr()
+  case plain_arguments() {
+    ["tune", ..args] ->
+      case tune.run(args, daemon.config_from_env().runs_dir) {
+        Ok(text) -> {
+          put_line(text)
+          halt(0)
+        }
+        Error(why) -> {
+          daemon.log(why)
+          halt(2)
+        }
+      }
+    _ -> serve()
+  }
+}
+
+/// The daemon: protocol v1 over stdin and stdout.
+fn serve() -> Nil {
   let config = daemon.config_from_env()
   let inputs = process.new_subject()
-  // The judge's notes come back as lines of the daemon's own, queued after
-  // whatever stdin has sent so far.
-  let feed_back = fn(line) { process.send(inputs, Line(line)) }
-  case daemon.start(config, put_line, feed_back) {
+  case daemon.start(config, put_line) {
     Error(why) -> {
       daemon.log("couldn't start the hive: " <> string.inspect(why))
       halt(1)
@@ -63,6 +82,10 @@ fn read_lines(inputs: Subject(Input)) -> Nil {
 
 @external(erlang, "coachd_ffi", "setup_io")
 fn setup_io() -> Nil
+
+/// `entrypoint.sh run`'s arguments.
+@external(erlang, "coachd_ffi", "plain_arguments")
+fn plain_arguments() -> List(String)
 
 @external(erlang, "coachd_ffi", "get_line")
 fn get_line() -> Result(String, Nil)

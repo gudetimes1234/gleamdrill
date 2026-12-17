@@ -3084,12 +3084,12 @@ fn coach_replied(m: Model, id: Int, text: String, is_error: Bool) -> Model {
             _ -> False
           }
           coach.log_reply(c, reply, took, stale)
-          Model(..m, coach: c) |> hinted(reason, reply)
+          Model(..m, coach: c) |> hinted(reason, reply) |> told(reply)
         }
         None, False, Ok(reply) -> {
           let c = coach.answered(c, reply, now)
           coach.log_reply(c, reply, took, False)
-          Model(..m, coach: c)
+          Model(..m, coach: c) |> told(reply)
         }
         _, True, _ -> {
           coach.log_here(c, "failed", [
@@ -3435,6 +3435,7 @@ fn step_ran(m: Model, state: web.RunState) -> Model {
           #("stem", json.string(stem_of(s, session))),
           #("passed", json.bool(passed)),
           #("failing", json.int(failing(state))),
+          #("failing_cases", json.array(failing_cases(state), json.string)),
           #("followup", json.nullable(following, json.string)),
         ])
       case session.offer, session.runs_to_pass, passed {
@@ -3462,6 +3463,18 @@ pub fn failing(state: web.RunState) -> Int {
     web.Ran(web.Cases(results), _) -> list.count(results, fn(c) { !c.passed })
     web.Ran(_, _) -> 1
     _ -> 0
+  }
+}
+
+/// The labels of the cases a run failed, at most 20, each cut to 120
+/// characters (none when it errored or timed out: no case ran).
+pub fn failing_cases(state: web.RunState) -> List(String) {
+  case state {
+    web.Ran(web.Cases(results), _) ->
+      list.filter(results, fn(c) { !c.passed })
+      |> list.take(20)
+      |> list.map(fn(c) { string.slice(c.label, 0, 120) })
+    _ -> []
   }
 }
 
@@ -3903,6 +3916,23 @@ fn hinted(m: Model, reason: coach.Reason, reply: coach.Reply) -> Model {
       }
     }
     _ -> m
+  }
+}
+
+/// The strip shows the coach's reply on a concept's step: the daemon hears
+/// what it said (`coach_said`, the text cut to 300 characters).
+fn told(m: Model, reply: coach.Reply) -> Model {
+  case m.sitting, reply.kind {
+    _, coach.Silent -> m
+    Some(Sitting(concept: Some(session), done: False, ..) as s), _
+      if !session.asking
+    ->
+      emit(m, "coach_said", [
+        #("stem", json.string(stem_of(s, session))),
+        #("line", json.nullable(reply.line, json.int)),
+        #("text", json.string(string.slice(reply.text, 0, 300))),
+      ])
+    _, _ -> m
   }
 }
 

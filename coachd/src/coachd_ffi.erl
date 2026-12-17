@@ -1,24 +1,14 @@
 -module(coachd_ffi).
 -export([setup_io/0, get_line/0, put_line/1, log/1, halt/1, rescue/1,
          encode_dynamic/1, unique/0, my_notes/1, run_command/4, now_ms/0,
-         stop_judge/2]).
+         start_command/3, wait_command/1, kill_tree/1, plain_arguments/0]).
 
-%% stdin and stdout carry the protocol as UTF-8 binaries. Logger reports
-%% (a run crashing, the supervisor restarting it) would go to stdout by
-%% default and break the protocol, so the default handler moves to stderr.
+%% stdin and stdout carry the protocol as UTF-8 binaries. (Logger reports go
+%% to stderr through waggle.log_to_stderr.)
 setup_io() ->
     ok = io:setopts(standard_io, [binary, {encoding, unicode}]),
     _ = io:setopts(standard_error, [{encoding, unicode}]),
-    case logger:get_handler_config(default) of
-        {ok, Config} ->
-            _ = logger:remove_handler(default),
-            Keep = maps:with([level, filters, filter_default, formatter], Config),
-            _ = logger:add_handler(default, logger_std_h,
-                                   Keep#{config => #{type => standard_error}}),
-            nil;
-        _ ->
-            nil
-    end.
+    nil.
 
 %% One line from stdin without its line ending, or {error, nil} at the end.
 %% Blocks only the calling process.
@@ -73,12 +63,11 @@ my_notes(Bin) ->
 now_ms() ->
     erlang:system_time(millisecond).
 
-%% Run Program with Args in Cwd and collect its stdout until it exits, or
-%% until TimeoutMs have passed: then the process (and its direct children)
-%% are killed. stderr is not captured: it goes to the daemon's stderr, which
-%% is a log. The child's stdin is a pipe nothing is written to.
-%% -> {ok, {ExitStatus, Stdout}} | {error, Reason}
-run_command(Program, Args, Cwd, TimeoutMs) ->
+%% Start Program with Args in Cwd. Its stdout comes to the calling process
+%% (wait_command/1); stderr is not captured: it goes to the daemon's stderr,
+%% which is a log. Its stdin is a pipe nothing is written to.
+%% -> {ok, {Port, OsPid}} | {error, Reason}
+start_command(Program, Args, Cwd) ->
     case os:find_executable(binary_to_list(Program)) of
         false ->
             {error, <<"not found: ", Program/binary>>};
@@ -87,8 +76,8 @@ run_command(Program, Args, Cwd, TimeoutMs) ->
                           [{args, Args}, {cd, Cwd}, binary, exit_status,
                            stream, use_stdio, hide]) of
                 Port ->
-                    Deadline = erlang:monotonic_time(millisecond) + TimeoutMs,
-                    collect(Port, Deadline, [])
+                    {os_pid, OsPid} = erlang:port_info(Port, os_pid),
+                    {ok, {Port, OsPid}}
             catch
                 _:Reason ->
                     {error, unicode:characters_to_binary(
@@ -96,51 +85,56 @@ run_command(Program, Args, Cwd, TimeoutMs) ->
             end
     end.
 
-collect(Port, Deadline, Acc) ->
+%% Its stdout until it exits. -> {ExitStatus, Stdout}
+wait_command(Port) ->
+    wait_command(Port, []).
+
+wait_command(Port, Acc) ->
+    receive
+        {Port, {data, Data}} -> wait_command(Port, [Data | Acc]);
+        {Port, {exit_status, Status}} ->
+            {Status, iolist_to_binary(lists:reverse(Acc))}
+    end.
+
+%% Kill OsPid and every process under it: each is stopped first, so it
+%% can't start another while its children are found, then killed.
+kill_tree(OsPid) ->
+    P = integer_to_list(OsPid),
+    _ = os:cmd("kt() { kill -STOP \"$1\" 2>/dev/null; "
+               "for c in $(pgrep -P \"$1\"); do kt \"$c\"; done; "
+               "kill -KILL \"$1\" 2>/dev/null; }; kt " ++ P),
+    nil.
+
+%% Run Program with Args in Cwd and collect its stdout until it exits, or
+%% until TimeoutMs have passed: then it and everything under it is killed.
+%% (The tests use it.) -> {ok, {ExitStatus, Stdout}} | {error, Reason}
+run_command(Program, Args, Cwd, TimeoutMs) ->
+    case start_command(Program, Args, Cwd) of
+        {error, Reason} -> {error, Reason};
+        {ok, {Port, OsPid}} ->
+            Deadline = erlang:monotonic_time(millisecond) + TimeoutMs,
+            collect(Port, OsPid, Deadline, [])
+    end.
+
+collect(Port, OsPid, Deadline, Acc) ->
     Left = max(0, Deadline - erlang:monotonic_time(millisecond)),
     receive
         {Port, {data, Data}} ->
-            collect(Port, Deadline, [Data | Acc]);
+            collect(Port, OsPid, Deadline, [Data | Acc]);
         {Port, {exit_status, Status}} ->
-            {ok, {Status, iolist_to_binary(lists:reverse(Acc))}};
-        %% stop_judge/2: the daemon is quitting.
-        {coachd_stop, From, Ref} ->
-            kill_port(Port),
-            From ! {coachd_stopped, Ref},
-            {error, <<"stopped">>}
+            {ok, {Status, iolist_to_binary(lists:reverse(Acc))}}
     after Left ->
-        kill_port(Port),
+        kill_tree(OsPid),
+        try port_close(Port) catch _:_ -> ok end,
+        drop(Port),
         {error, <<"timed out">>}
     end.
-
-kill_port(Port) ->
-    case erlang:port_info(Port, os_pid) of
-        {os_pid, OsPid} ->
-            P = integer_to_list(OsPid),
-            _ = os:cmd("pkill -KILL -P " ++ P ++ " 2>/dev/null; kill -KILL " ++ P ++ " 2>/dev/null"),
-            ok;
-        _ ->
-            ok
-    end,
-    try port_close(Port) catch _:_ -> ok end,
-    drop(Port).
 
 %% Drop anything the port sent before it closed.
 drop(Port) ->
     receive {Port, _} -> drop(Port) after 0 -> ok end.
 
-%% Stop a judge process running run_command (its child and the child's
-%% children are killed) and wait until it has exited, up to TimeoutMs; then
-%% kill it outright. A judge that hasn't reached run_command yet finds the
-%% stop message waiting there.
-stop_judge(Pid, TimeoutMs) ->
-    Ref = erlang:monitor(process, Pid),
-    Pid ! {coachd_stop, self(), Ref},
-    receive
-        {'DOWN', Ref, process, Pid, _} -> ok
-    after TimeoutMs ->
-        exit(Pid, kill),
-        receive {'DOWN', Ref, process, Pid, _} -> ok after 1000 -> ok end
-    end,
-    receive {coachd_stopped, Ref} -> ok after 0 -> ok end,
-    nil.
+%% The arguments after `-extra` on erl's command line (entrypoint.sh run's
+%% arguments), as binaries.
+plain_arguments() ->
+    [unicode:characters_to_binary(A) || A <- init:get_plain_arguments()].

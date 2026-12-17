@@ -6,7 +6,8 @@
 # 1. A scripted session (session_started, three questions rated 8 that pass
 #    on the first run, session_ended) piped in: checks the state lines and
 #    the memory page.
-# 2. Started again on the same folder: `get` gives the same state (replay).
+# 2. Started again on the same folder: `get` gives the same state (replay),
+#    and `history` (v1.2) a point per rated question.
 # 3. kill -9 in the middle of a second concept's session, started again:
 #    the same state, and the session finishes as if nothing happened.
 # 4. pending.jsonl is appended on start and emptied.
@@ -33,7 +34,7 @@ ev() { # ev <concept> <n> <type> <json fields>
 
 question() { # question <concept> <n> <stem>
   ev "$1" "$2" question_started "\"stem\":\"$3\",\"help\":10"
-  ev "$1" "$(($2 + 1))" ran "\"stem\":\"$3\",\"passed\":true,\"failing\":0,\"followup\":null"
+  ev "$1" "$(($2 + 1))" ran "\"stem\":\"$3\",\"passed\":true,\"failing\":0,\"failing_cases\":[],\"followup\":null"
   ev "$1" "$(($2 + 2))" question_finished "\"stem\":\"$3\",\"rating\":8,\"runs_to_pass\":1,\"runs_total\":1,\"asked_hints\":0,\"auto_hints\":0,\"seconds\":41,\"skipped\":false"
 }
 
@@ -67,10 +68,15 @@ printf '\n- lo + (hi - lo) / 2, not (lo + hi) / 2\r\n\ttabs kept  \n' >> "$page"
 notes_before=$(sed -n '/^## My notes/,$p' "$page" | od -c)
 
 # ---- 2. replay: a new process, same folder
-out=$(printf '%s\n' '{"op":"get","req":"r1","concept":"binary-search"}' '{"op":"quit"}' \
+out=$(printf '%s\n' '{"op":"get","req":"r1","concept":"binary-search"}' \
+    '{"op":"history","req":"h1","concept":"binary-search"}' '{"op":"quit"}' \
   | prlimit --core=1:1 -- "$entry" run 2>>"$XDG_DATA_HOME/stderr2")
 echo "$out" | grep -F '"req":"r1"' | grep -qF "$final" || fail "replayed state: $out"
 ok "replay: get after a restart gives the same state"
+points='"points":[{"at":1765900000012,"score":0.44,"help":8,"questions":1},{"at":1765900000022,"score":0.66,"help":6,"questions":2},{"at":1765900000032,"score":0.77,"help":4,"questions":3}]'
+echo "$out" | grep -F '"type":"history","req":"h1","concept":"binary-search"' | grep -qF "$points" \
+  || fail "history: $(echo "$out" | grep h1)"
+ok "history (v1.2): a point per rated question, U .44 .66 .77"
 
 # ---- 3. kill -9 mid-session
 fifo="$XDG_DATA_HOME/in"; mkfifo "$fifo"
