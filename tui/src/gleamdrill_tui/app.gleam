@@ -11,6 +11,7 @@ import etui/geometry.{type Rect, Fill, Horizontal, Length, Percentage, Vertical}
 import etui/widgets/input
 import fsrs
 import gleam/dict
+import gleam/float
 import gleam/int
 import gleam/json
 import gleam/list
@@ -30,6 +31,7 @@ import gleamdrill/shared/common
 import gleamdrill/ui/tmux/command.{type Command}
 import gleamdrill/ui/tmux/windows
 import gleamdrill_tui/coach
+import gleamdrill_tui/coachd
 import gleamdrill_tui/concept
 import gleamdrill_tui/editor.{type Editor}
 import gleamdrill_tui/keymap.{type Action, type Context, type Motion}
@@ -79,6 +81,8 @@ pub type Model {
     clock: Int,
     /// Claude watching the drill: `coach.gleam`.
     coach: coach.Coach,
+    /// The coach daemon, keeping each concept's score: `coachd.gleam`.
+    coachd: coachd.Daemon,
     /// The concepts list, open, with its cursor.
     concepts: Option(Int),
     quit: Bool,
@@ -158,8 +162,9 @@ pub type Sitting {
 }
 
 /// A concept session riding on a sitting: which concept, its steps, how
-/// each went, and, at the end, the rating. Its steps aren't graded one by
-/// one: the concept's card is the unit.
+/// each went, and the question being played. Each step is a question, rated
+/// 0-10 as it ends; the concept's card is reviewed once, when the session
+/// ends, by the questions' mean evidence.
 pub type Session {
   Session(
     id: String,
@@ -167,21 +172,64 @@ pub type Session {
     summary: String,
     /// The concept record's summary, for the coach's turns.
     record: String,
-    /// When it started, in ms: its id in the record.
+    /// When it started, in ms: its id in the record and the daemon's log.
     started: Int,
     /// The steps' stems, in the order served: the sitting's refs, by name.
     steps: List(String),
     /// How the steps went, newest first.
     played: List(StepResult),
-    /// The step being played: its runs, whether one passed, and the
-    /// questions asked before its code.
+    /// The question being played: its runs, whether one passed, the run it
+    /// first passed on, the questions asked before its code, the hints the
+    /// coach gave when asked (`c`) and of its own, and when it started.
     runs: Int,
     passed: Bool,
+    runs_to_pass: Option(Int),
     asked: Int,
-    /// The steps are done and the rating question is up.
+    asked_hints: Int,
+    auto_hints: Int,
+    question_at: Int,
+    /// The help level the question started at, as the daemon has it; None
+    /// while unknown (the daemon off, or not yet heard).
+    help: Option(Int),
+    /// `+`/`-` on this question.
+    nudge: Int,
+    /// `question_started` has gone out for the question.
+    announced: Bool,
+    /// Waiting, since then, for the daemon's state after `session_started`
+    /// or `question_finished` (each changes the help level) before
+    /// announcing the next question.
+    awaiting: Option(Int),
+    /// The number of the last event made: ids are `<started>-<n>`.
+    seq: Int,
+    /// The question is over and its rating is up.
     asking: Bool,
-    /// The rating given, and the seconds until the concept is due again.
-    rated: Option(#(fsrs.Rating, Int)),
+    /// The questions finished, newest first.
+    finished: List(Finished),
+    /// The steps are done: waiting, since then, for the daemon's evidence
+    /// of the last question before the card is reviewed.
+    ending: Option(Int),
+    /// The card's review, once the session is over.
+    ended: Option(Ended),
+  )
+}
+
+/// A finished question: its rating (None: skipped with no run) and the
+/// daemon's evidence for it, once heard.
+pub type Finished {
+  Finished(stem: String, rating: Option(Int), e: Option(Float))
+}
+
+/// How a session ended: the card's rating and the seconds until it is due,
+/// the mean it was graded by, whether that was the daemon's evidence (or the
+/// ratings alone, with the daemon off), and the score before and after with
+/// the help level now, when the daemon said them.
+pub type Ended {
+  Ended(
+    rating: fsrs.Rating,
+    seconds: Int,
+    mean: Float,
+    evidence: Bool,
+    score: Option(#(Float, Float, Int)),
   )
 }
 
@@ -197,6 +245,8 @@ pub type StepResult {
     peeked: Bool,
     /// Questions asked in the check for understanding.
     asked: Int,
+    /// Rated 0-10 as it ended; None when skipped with no run.
+    rating: Option(Int),
   )
 }
 
@@ -239,6 +289,10 @@ pub type Msg {
   CoachReplied(Int, String, Bool)
   /// The coach's process `id` ended, with its code and its last stderr.
   CoachExited(Int, Int, String)
+  /// The coach daemon's process `id` said a line.
+  CoachdLine(Int, String)
+  /// The coach daemon's process `id` ended, with its code and stderr.
+  CoachdExited(Int, Int, String)
 }
 
 type Step =
@@ -302,6 +356,7 @@ pub fn new(guest: store.Guest, writable: Bool, prefix_key: String) -> Model {
     login: None,
     clock: 0,
     coach: coach.new(),
+    coachd: coachd.new(),
     concepts: None,
     quit: False,
   )
@@ -367,6 +422,7 @@ fn token(m: Model) -> Option(String) {
 }
 
 fn switch_track(m: Model, name: String) -> Step {
+  let m = close_session(m)
   let m =
     Model(
       ..m,
@@ -515,7 +571,11 @@ pub fn update(m: Model, dt: Int) -> #(Model, Bool) {
   let now = sys.now_ms()
   let ticked = tick(Model(..m, clock: m.clock + dt), now)
   let #(ticked, coached) = coach_tick(ticked, now)
-  #(ticked, is_waiting(ticked) != is_waiting(m) || fit_term(ticked) || coached)
+  let #(ticked, scored) = coachd_tick(ticked, now)
+  #(
+    ticked,
+    is_waiting(ticked) != is_waiting(m) || fit_term(ticked) || coached || scored,
+  )
 }
 
 /// The editor in the code pane takes the pane's size (after a resize, a
@@ -704,6 +764,8 @@ fn receive(m: Model, message: Msg) -> Step {
       [],
     )
     CoachExited(id, code, stderr) -> #(coach_exited(m, id, code, stderr), [])
+    CoachdLine(id, line) -> #(coachd_said(m, id, coachd.parse(line)), [])
+    CoachdExited(id, code, stderr) -> #(coachd_exited(m, id, code, stderr), [])
   }
 }
 
@@ -726,7 +788,8 @@ pub fn quit(m: Model) -> Bool {
 fn quitting(m: Model) -> Step {
   use m <- settled(m)
   let #(m, effects) = close_editor(m)
-  #(Model(..stop_coach(m), quit: True), effects)
+  let m = close_session(m)
+  #(Model(..stop_coach(m), coachd: coachd.quit(m.coachd), quit: True), effects)
 }
 
 /// Pasted text, as one piece: into the built-in editor, the command line or
@@ -826,6 +889,7 @@ pub fn run_command(m: Model, cmd: Command) -> Step {
         screen.Drill, Some(_) -> {
           use m <- settled(m)
           let #(m, effects) = close_editor(m)
+          let m = close_session(m)
           #(Model(..m, sitting: None, screen: screen.Study), effects)
         }
         _, _ -> go_to(m, screen.Study)
@@ -1311,6 +1375,7 @@ fn perform(m: Model, ctx: Context, action: Action) -> Step {
 
     keymap.FinishSitting -> {
       use m <- settled(m)
+      let m = close_session(m)
       #(Model(..m, sitting: None, screen: screen.Study, last_screen: None), [])
     }
     // The card stays due in the study window.
@@ -1379,9 +1444,14 @@ fn perform(m: Model, ctx: Context, action: Action) -> Step {
       [],
     )
     keymap.StepSolution(by) -> #(with_sitting(m, step_solution(_, by)), [])
+    // In a concept session a skip ends the question as `n` does, so
+    // every ending is logged.
     keymap.Skip -> {
       use m <- settled(m)
-      #(advance(m, None), [])
+      case m.sitting {
+        Some(Sitting(concept: Some(_), ..)) -> #(end_question(m), [])
+        _ -> #(advance(m, None), [])
+      }
     }
     keymap.Answer(n) -> #(
       with_sitting(m, fn(s) { Sitting(..s, chosen: Some(n), pane: OutputPane) }),
@@ -1421,7 +1491,10 @@ fn perform(m: Model, ctx: Context, action: Action) -> Step {
         _ -> #(Model(..m, coach: coach.step_back(m.coach)), [])
       }
 
-    keymap.OpenConcepts -> #(Model(..m, concepts: Some(0)), [])
+    keymap.OpenConcepts -> #(
+      Model(..m, concepts: Some(0)) |> wake_coachd(sys.now_ms()) |> get_states,
+      [],
+    )
     keymap.CloseConcepts -> #(Model(..m, concepts: None), [])
     keymap.StartConcept ->
       case m.concepts {
@@ -1437,9 +1510,10 @@ fn perform(m: Model, ctx: Context, action: Action) -> Step {
       }
     keymap.NextStep -> {
       use m <- settled(m)
-      #(next_step(m), [])
+      #(end_question(m), [])
     }
-    keymap.RateConcept(rating) -> #(rate_concept(m, rating), [])
+    keymap.RateQuestion(rating) -> #(rate_question(m, rating), [])
+    keymap.NudgeHelp(delta) -> #(nudge_help(m, delta), [])
     keymap.ChatSubmit -> #(chat_submit(m), [])
     keymap.ChatEnd -> #(end_chat(m, False), [])
     keymap.ChatSkip -> #(end_chat(m, True), [])
@@ -1793,6 +1867,7 @@ fn begin(
   studying: Bool,
   session: Option(Session),
 ) -> Model {
+  let m = close_session(m)
   case refs {
     [] -> m
     [first, ..] ->
@@ -1910,6 +1985,9 @@ fn advance_at(
                     problem: p,
                     draft:,
                     run: web.RunIdle,
+                    // A run still out was the last drill's: its result is
+                      // dropped.
+                      run_id: s.run_id + 1,
                     pane: CodePane,
                     revealed: False,
                     solution: best_solution(p),
@@ -2301,9 +2379,11 @@ pub type DrillLayout {
 pub const coach_rows = 3
 
 /// The layout as drawn: with the coach's strip where the coach is on and
-/// the drill has code to run.
+/// the drill has code to run, and on a concept's step, coach or none, for
+/// its help level.
 pub fn layout(m: Model, s: Sitting, area: Rect) -> DrillLayout {
-  drill_layout_with(s, area, case coached(m, s) {
+  let step = option.is_some(s.concept) && option.is_some(s.problem.check)
+  drill_layout_with(s, area, case coached(m, s) || step {
     True -> coach_rows
     False -> 0
   })
@@ -2805,13 +2885,18 @@ fn coach_replied(m: Model, id: Int, text: String, is_error: Bool) -> Model {
       let m = case c.in_flight, is_error, coach.parse_reply(text) {
         Some(coach.InFlight(reason: coach.Clarify(_), ..)), _, _ ->
           chat_answered(m, text, is_error, took)
-        _, False, Ok(reply) -> {
+        Some(coach.InFlight(reason:, ..)), False, Ok(reply) -> {
           let c = coach.answered(c, reply, now)
           let stale = case coach.shown(c) {
             Some(said) if said.at == now -> said.stale
             _ -> False
           }
           coach.log_reply(c, reply, took, stale)
+          Model(..m, coach: c) |> hinted(reason, reply)
+        }
+        None, False, Ok(reply) -> {
+          let c = coach.answered(c, reply, now)
+          coach.log_reply(c, reply, took, False)
           Model(..m, coach: c)
         }
         _, True, _ -> {
@@ -2900,8 +2985,10 @@ pub fn coach_key(m: Model, action: Action) -> String {
 // --- concept sessions -------------------------------------------------------------
 //
 // A concept session is a sitting whose drills are three or four steps of one
-// concept, picked from the record (`concept.pick`), with no grade per step:
-// `n` moves on, and after the last the concept's card is rated once.
+// concept, picked from the record (`concept.pick`), with no grade per step.
+// Each step is a question: `n` ends it and it is rated 0-10 (unless it never
+// ran), every event goes to the coach daemon, and when the session ends the
+// concept's card is reviewed once, by the questions' mean evidence.
 
 /// A drill just opened in the sitting: a concept's step starts from its
 /// starter, and the check for understanding comes first where it is wanted.
@@ -2947,7 +3034,8 @@ fn chat_key(state: input.InputState, raw: String) -> input.InputState {
 }
 
 /// A session of `c`: the steps the record says are weakest, in the
-/// concept's order.
+/// concept's order. The daemon is started for it if it isn't running, and
+/// told the session has started, with how well the card is remembered now.
 pub fn start_concept(m: Model, c: catalogue.Concept) -> Model {
   let lines = concept.read_record(c.id)
   let steps =
@@ -2955,30 +3043,66 @@ pub fn start_concept(m: Model, c: catalogue.Concept) -> Model {
     |> list.filter(fn(stem) { result.is_ok(concept_track.ref_for(stem)) })
   case list.filter_map(steps, concept_track.ref_for) {
     [] -> say(m, "no steps to play for " <> c.title)
-    refs ->
-      begin(
-        m,
-        refs,
-        False,
-        Some(Session(
-          id: c.id,
-          title: c.title,
-          summary: c.summary,
-          record: concept.summarize(lines),
-          started: sys.now_ms(),
-          steps:,
-          played: [],
-          runs: 0,
-          passed: False,
-          asked: 0,
-          asking: False,
-          rated: None,
-        )),
-      )
+    refs -> {
+      let at = sys.now_ms()
+      let m = wake_coachd(m, at)
+      let m =
+        begin(
+          m,
+          refs,
+          False,
+          Some(Session(
+            id: c.id,
+            title: c.title,
+            summary: c.summary,
+            record: concept.summarize(lines),
+            started: at,
+            steps:,
+            played: [],
+            runs: 0,
+            passed: False,
+            runs_to_pass: None,
+            asked: 0,
+            asked_hints: 0,
+            auto_hints: 0,
+            question_at: at,
+            help: None,
+            nudge: 0,
+            announced: False,
+            awaiting: case m.coachd.process {
+              coachd.Starting(_, _) | coachd.Ready(_) -> Some(at)
+              _ -> None
+            },
+            seq: 0,
+            asking: False,
+            finished: [],
+            ending: None,
+            ended: None,
+          )),
+        )
+      emit_with(m, "session_started", [], [#("r", recall_now(m, c.id))])
+      |> settle(at)
+    }
+  }
+}
+
+/// The concept card's retrievability now, for the daemon's forgetting: 1.0
+/// for a concept with no card (or no memory) yet.
+pub fn recall_now(m: Model, id: String) -> Float {
+  let store = m.guest.concepts
+  case concept.card_for(store, id) {
+    Some(concept.Card(card: fsrs.Card(memory: Some(_), ..) as card, ..)) ->
+      fsrs.retrievability(card, now(), concept.scheduler(store.settings))
+    _ -> 1.0
   }
 }
 
 /// Every concept with its card, if it has one: for the concepts list.
+///
+/// The seam for grouping: once the catalogue has groups
+/// (`concepts.groups()`, `in_group`), the list shows one group at a time,
+/// filtered here, with `s` on the list (`keymap.ConceptList`) switching
+/// groups (`C-a s` is "choose a track", so not that).
 pub fn concept_rows(
   m: Model,
 ) -> List(#(catalogue.Concept, Option(concept.Card))) {
@@ -2987,34 +3111,226 @@ pub fn concept_rows(
   })
 }
 
-/// A run of a concept's step came back: it counts, and a pass is kept.
-fn step_ran(m: Model, state: web.RunState) -> Model {
-  with_sitting(m, fn(s) {
-    case s.concept {
-      Some(session) ->
-        Sitting(
-          ..s,
-          concept: Some(
-            Session(
-              ..session,
-              runs: session.runs + 1,
-              passed: session.passed || web.run_passed(state),
-            ),
-          ),
-        )
-      None -> s
-    }
+/// The daemon's state of a concept, if it has told one.
+pub fn concept_state(m: Model, id: String) -> Option(coachd.State) {
+  coachd.state_of(m.coachd, id)
+}
+
+/// The concept session being played, if one is.
+pub fn session_of(m: Model) -> Option(Session) {
+  case m.sitting {
+    Some(Sitting(concept: Some(session), ..)) -> Some(session)
+    _ -> None
+  }
+}
+
+/// The help level the coach is at for this question: the daemon's, with
+/// `+`/`-`. None while the daemon hasn't said it.
+pub fn help_level(session: Session) -> Option(Int) {
+  option.map(session.help, fn(help) {
+    int.clamp(help + session.nudge, min: 0, max: 10)
   })
 }
 
-/// The step is over: the record keeps how it went, its draft goes (the next
-/// session starts it fresh), and the next step opens, or after the last
-/// the rating question.
-fn next_step(m: Model) -> Model {
+fn with_session(m: Model, change: fn(Session) -> Session) -> Model {
+  with_sitting(m, fn(s) { Sitting(..s, concept: option.map(s.concept, change)) })
+}
+
+/// The step being played's stem.
+fn stem_of(s: Sitting, session: Session) -> String {
+  list.drop(session.steps, s.index) |> list.first |> result.unwrap("")
+}
+
+/// An event of the concept session for the daemon (or `pending.jsonl`):
+/// its id, concept, session and time, then its own fields.
+fn emit(m: Model, kind: String, fields: List(#(String, json.Json))) -> Model {
+  emit_with(m, kind, fields, [])
+}
+
+/// An event with float fields, which are written apart (see `coachd.event`).
+fn emit_with(
+  m: Model,
+  kind: String,
+  fields: List(#(String, json.Json)),
+  floats: List(#(String, Float)),
+) -> Model {
+  case m.sitting {
+    Some(Sitting(concept: Some(session), ..)) -> {
+      let at = sys.now_ms()
+      let n = session.seq + 1
+      let key = int.to_string(session.started)
+      let event =
+        coachd.event(
+          id: key <> "-" <> int.to_string(n),
+          concept: session.id,
+          session: key,
+          at:,
+          kind:,
+          fields:,
+          floats:,
+        )
+      Model(..m, coachd: coachd.emit(m.coachd, event, at))
+      |> with_session(fn(session) { Session(..session, seq: n) })
+    }
+    _ -> m
+  }
+}
+
+/// A run of a concept's step came back: it counts, the run that first
+/// passes is kept, and the daemon hears it. Runs after the question ended
+/// don't count.
+fn step_ran(m: Model, state: web.RunState) -> Model {
+  case m.sitting {
+    Some(Sitting(concept: Some(session), done: False, ..) as s)
+      if !session.asking
+    -> {
+      let passed = web.run_passed(state)
+      let runs = session.runs + 1
+      let m =
+        with_session(m, fn(session) {
+          Session(
+            ..session,
+            runs:,
+            passed: session.passed || passed,
+            runs_to_pass: case session.runs_to_pass, passed {
+              None, True -> Some(runs)
+              other, _ -> other
+            },
+          )
+        })
+      emit(m, "ran", [
+        #("stem", json.string(stem_of(s, session))),
+        #("passed", json.bool(passed)),
+        #("failing", json.int(failing(state))),
+        #("followup", json.null()),
+      ])
+    }
+    _ -> m
+  }
+}
+
+/// How many cases a run failed: a run that errored or timed out fails one
+/// at least (how many isn't known).
+pub fn failing(state: web.RunState) -> Int {
+  case state {
+    web.Ran(web.Cases(results), _) -> list.count(results, fn(c) { !c.passed })
+    web.Ran(_, _) -> 1
+    _ -> 0
+  }
+}
+
+/// The coach answered a turn on a concept's step: a hint it was asked for
+/// (`c`), whatever it said, or a hint or error it gave of its own.
+fn hinted(m: Model, reason: coach.Reason, reply: coach.Reply) -> Model {
+  case m.sitting {
+    Some(Sitting(concept: Some(session), done: False, ..) as s)
+      if !session.asking
+    -> {
+      let asked = case reason, reply.kind {
+        coach.Asked, coach.Silent -> None
+        coach.Asked, _ -> Some(True)
+        coach.Idle, coach.Hint
+        | coach.Idle, coach.Mistake
+        | coach.AfterRun, coach.Hint
+        | coach.AfterRun, coach.Mistake
+        -> Some(False)
+        _, _ -> None
+      }
+      case asked {
+        None -> m
+        Some(asked) ->
+          with_session(m, fn(session) {
+            case asked {
+              True -> Session(..session, asked_hints: session.asked_hints + 1)
+              False -> Session(..session, auto_hints: session.auto_hints + 1)
+            }
+          })
+          |> emit("hint", [
+            #("stem", json.string(stem_of(s, session))),
+            #("asked", json.bool(asked)),
+          ])
+      }
+    }
+    _ -> m
+  }
+}
+
+/// `+`/`-`: the help level for this question only, logged.
+fn nudge_help(m: Model, delta: Int) -> Model {
+  case m.sitting {
+    Some(Sitting(concept: Some(session), done: False, ..) as s)
+      if !session.asking
+    -> {
+      let base = option.unwrap(session.help, 10)
+      let before = int.clamp(base + session.nudge, min: 0, max: 10)
+      let after = int.clamp(base + session.nudge + delta, min: 0, max: 10)
+      case after == before {
+        True -> say(m, "help is at " <> int.to_string(before) <> " already")
+        False ->
+          emit(m, "help_nudged", [
+            #("stem", json.string(stem_of(s, session))),
+            #("delta", json.int(delta)),
+          ])
+          |> with_session(fn(session) {
+            Session(..session, nudge: session.nudge + delta)
+          })
+          |> say("help " <> int.to_string(after) <> " for this question")
+      }
+    }
+    _ -> say(m, "the help level is for a concept session's questions")
+  }
+}
+
+/// `n` (or a skip) on a concept's step: the question is over. With no run
+/// it was skipped, with no rating; otherwise the rating comes up.
+fn end_question(m: Model) -> Model {
+  case m.sitting {
+    Some(Sitting(concept: Some(session), done: False, ..))
+      if !session.asking && session.ending == None
+    ->
+      case session.runs {
+        0 -> finish_question(m, None) |> after_question
+        _ ->
+          with_sitting(m, fn(s) {
+            Sitting(
+              ..s,
+              concept: Some(Session(..session, asking: True)),
+              chat: None,
+              editing: None,
+            )
+          })
+      }
+    _ -> m
+  }
+}
+
+/// A rating, 0-10, for the question just ended.
+fn rate_question(m: Model, rating: Int) -> Model {
+  case session_of(m) {
+    Some(Session(asking: True, ..)) ->
+      finish_question(m, Some(rating)) |> after_question
+    _ -> m
+  }
+}
+
+/// The question is over: the daemon hears how it went, the record keeps
+/// it, and its draft goes (the next session starts it fresh).
+fn finish_question(m: Model, rating: Option(Int)) -> Model {
   case m.sitting {
     Some(Sitting(concept: Some(session), ..) as s) -> {
-      let step =
-        list.drop(session.steps, s.index) |> list.first |> result.unwrap("")
+      let step = stem_of(s, session)
+      let seconds = int.max(0, sys.now_ms() - session.question_at) / 1000
+      let m =
+        emit(m, "question_finished", [
+          #("stem", json.string(step)),
+          #("rating", json.nullable(rating, json.int)),
+          #("runs_to_pass", json.nullable(session.runs_to_pass, json.int)),
+          #("runs_total", json.int(session.runs)),
+          #("asked_hints", json.int(session.asked_hints)),
+          #("auto_hints", json.int(session.auto_hints)),
+          #("seconds", json.int(seconds)),
+          #("skipped", json.bool(session.runs == 0)),
+        ])
       let on_this =
         m.coach.drill
         == Some(coach.drill_id(s.problem.title, s.problem.language))
@@ -3034,6 +3350,7 @@ fn next_step(m: Model) -> Model {
           hints:,
           peeked: s.peeked,
           asked: session.asked,
+          rating:,
         )
       concept.log(session.id, "step", [
         #("session", json.int(session.started)),
@@ -3044,30 +3361,356 @@ fn next_step(m: Model) -> Model {
         #("hints", json.int(hints)),
         #("peeked", json.bool(result.peeked)),
         #("questions", json.int(result.asked)),
+        #("rating", json.nullable(rating, json.int)),
       ])
-      let session =
+      drop_draft(m, s.ref)
+      |> with_sitting(fn(s) { Sitting(..s, chat: None, editing: None) })
+      |> with_session(fn(session) {
         Session(
           ..session,
           played: [result, ..session.played],
+          finished: [Finished(step, rating, None), ..session.finished],
           runs: 0,
           passed: False,
+          runs_to_pass: None,
           asked: 0,
+          asked_hints: 0,
+          auto_hints: 0,
+          help: None,
+          nudge: 0,
+          announced: False,
+          asking: False,
+          awaiting: case m.coachd.process {
+            coachd.Starting(_, _) | coachd.Ready(_) -> Some(sys.now_ms())
+            _ -> None
+          },
         )
-      let m =
-        drop_draft(m, s.ref)
-        |> with_sitting(fn(s) {
-          Sitting(..s, concept: Some(session), chat: None, editing: None)
-        })
+      })
+    }
+    _ -> m
+  }
+}
+
+/// After a question: the next step, or the end of the session.
+fn after_question(m: Model) -> Model {
+  case m.sitting {
+    Some(Sitting(concept: Some(session), ..) as s) ->
       case s.index + 1 < list.length(s.refs) {
-        True -> advance_at(m, None, sys.now_ms())
+        True -> {
+          let at = sys.now_ms()
+          advance_at(m, None, at)
+          |> with_session(fn(session) { Session(..session, question_at: at) })
+          |> settle(at)
+        }
         False ->
-          with_sitting(m, fn(s) {
-            Sitting(..s, concept: Some(Session(..session, asking: True)))
+          case list.any(session.finished, fn(f) { f.rating != None }) {
+            // Nothing rated: nothing to review the card by.
+            False ->
+              with_sitting(m, fn(s) { Sitting(..s, done: True) })
+              |> say("nothing was rated: the concept's card is as it was")
+            True -> {
+              let at = sys.now_ms()
+              with_sitting(m, fn(s) {
+                Sitting(
+                  ..s,
+                  done: True,
+                  concept: Some(Session(..session, ending: Some(at))),
+                )
+              })
+              |> settle(at)
+            }
+          }
+      }
+    _ -> m
+  }
+}
+
+/// How long to wait for the daemon's state after `session_started` before
+/// announcing a question with the level last heard.
+const announce_wait_ms = 1500
+
+/// How long to wait at the end for the daemon's evidence of the last
+/// questions before grading the card by the ratings.
+const evidence_wait_ms = 2000
+
+/// What waits on the daemon, done once it can be: the question announced
+/// (`question_started`, with the help level), and the card reviewed at the
+/// end.
+fn settle(m: Model, at: Int) -> Model {
+  let live = case m.coachd.process {
+    coachd.Starting(_, _) | coachd.Ready(_) -> True
+    _ -> False
+  }
+  case m.sitting {
+    Some(Sitting(concept: Some(session), done: False, ..) as s)
+      if !session.announced && !session.asking
+    -> {
+      let waiting = case session.awaiting, m.coachd.process {
+        Some(_), coachd.Starting(_, _) -> True
+        Some(since), coachd.Ready(_) -> at - since < announce_wait_ms
+        _, _ -> False
+      }
+      case waiting {
+        True -> m
+        False -> {
+          let help =
+            coachd.state_of(m.coachd, session.id)
+            |> option.map(fn(state) { state.help })
+          emit(m, "question_started", [
+            #("stem", json.string(stem_of(s, session))),
+            #("help", json.int(option.unwrap(help, 10))),
+          ])
+          |> with_session(fn(session) {
+            Session(..session, help:, announced: True, awaiting: None)
           })
+        }
+      }
+    }
+    Some(Sitting(concept: Some(Session(ending: Some(since), ..) as session), ..)) -> {
+      let heard =
+        list.all(session.finished, fn(f) { f.rating == None || f.e != None })
+      case heard || !live || at - since >= evidence_wait_ms {
+        True -> review_concept(m)
+        False -> m
       }
     }
     _ -> m
   }
+}
+
+/// The session is over (its steps done, or left before): the concept's
+/// card is reviewed by the mean evidence of its rated questions (the
+/// daemon's, or rating / 10 where it hasn't said), the daemon hears it, and
+/// the record keeps it. Nothing when no question was rated.
+fn review_concept(m: Model) -> Model {
+  case m.sitting {
+    Some(Sitting(concept: Some(Session(ended: None, ..) as session), ..)) -> {
+      let rated =
+        list.filter_map(session.finished, fn(f) {
+          case f.rating {
+            Some(rating) -> Ok(#(rating, f.e))
+            None -> Error(Nil)
+          }
+        })
+      case rated {
+        [] -> m
+        _ -> {
+          let values =
+            list.map(rated, fn(r) {
+              option.unwrap(r.1, int.to_float(r.0) /. 10.0)
+            })
+          let mean =
+            list.fold(values, 0.0, float.add)
+            /. int.to_float(list.length(values))
+          let evidence = list.all(rated, fn(r) { r.1 != None })
+          let rating = grade_of_mean(mean)
+          let moment = now()
+          let #(concepts, card) =
+            concept.review(m.guest.concepts, session.id, rating, moment)
+          let seconds = fsrs.interval_seconds(card.card, moment)
+          let due_at = float.round(fsrs.to_epoch(card.card.due) *. 1000.0)
+          let m =
+            emit(m, "session_ended", [
+              #("fsrs_rating", json.int(fsrs.rating_to_int(rating))),
+              #("due_at", json.int(due_at)),
+            ])
+          let played = list.reverse(session.played)
+          concept.log(session.id, "session", [
+            #("session", json.int(session.started)),
+            #("steps", json.array(played, fn(r) { json.string(r.step) })),
+            #("passes", json.int(list.count(played, fn(r) { r.passed }))),
+            #("hints", json.int(list.fold(played, 0, fn(n, r) { n + r.hints }))),
+            #(
+              "questions",
+              json.int(list.fold(played, 0, fn(n, r) { n + r.asked })),
+            ),
+            #("rating", json.string(concept.rating_name(rating))),
+            #("mean", json.float(mean)),
+            #("evidence", json.bool(evidence)),
+            #("due_s", json.int(seconds)),
+          ])
+          let score =
+            coachd.state_of(m.coachd, session.id)
+            |> option.map(fn(state) {
+              #(state.session_score_start, state.score, state.help)
+            })
+          Model(..m, guest: store.Guest(..m.guest, concepts:))
+          |> save_guest
+          |> with_session(fn(session) {
+            Session(
+              ..session,
+              ending: None,
+              ended: Some(Ended(rating:, seconds:, mean:, evidence:, score:)),
+            )
+          })
+        }
+      }
+    }
+    _ -> m
+  }
+}
+
+/// The card's rating for a session's mean evidence: below .4 again, below
+/// .6 hard, below .85 good, else easy.
+pub fn grade_of_mean(mean: Float) -> fsrs.Rating {
+  case mean {
+    _ if mean <. 0.4 -> fsrs.Again
+    _ if mean <. 0.6 -> fsrs.Hard
+    _ if mean <. 0.85 -> fsrs.Good
+    _ -> fsrs.Easy
+  }
+}
+
+/// A concept session is being left (quit, a new sitting, the window
+/// closed): if a question was rated, the card is reviewed now, with what
+/// the daemon has said. A question still open is left unfinished.
+fn close_session(m: Model) -> Model {
+  case session_of(m) {
+    Some(Session(ended: None, ..)) -> review_concept(m)
+    _ -> m
+  }
+}
+
+// --- the coach daemon -------------------------------------------------------------
+//
+// `coachd.gleam` decides; these apply its decisions to the model. Nothing
+// waits on the daemon: its lines come back as `CoachdLine`.
+
+/// Starts the daemon if it should be running: for a concept session, or the
+/// concepts list.
+fn wake_coachd(m: Model, at: Int) -> Model {
+  let d = m.coachd
+  case coachd.should_start(d, at) {
+    False -> m
+    True ->
+      case
+        coachd.start(
+          d,
+          "",
+          fn(id, line) { runtime.send(CoachdLine(id, line)) },
+          fn(id, code, stderr) { runtime.send(CoachdExited(id, code, stderr)) },
+        )
+      {
+        Ok(id) ->
+          Model(
+            ..m,
+            coachd: coachd.Daemon(..d, process: coachd.Starting(id, at)),
+          )
+        Error(reason) ->
+          Model(
+            ..m,
+            coachd: coachd.Daemon(
+              ..d,
+              process: coachd.Failed(at, reason),
+              failures: d.failures + 1,
+            ),
+          )
+      }
+  }
+}
+
+/// Asks the daemon for every concept's state, for the concepts list.
+fn get_states(m: Model) -> Model {
+  Model(
+    ..m,
+    coachd: list.fold(concept.all(), m.coachd, fn(d, c) { coachd.get(d, c.id) }),
+  )
+}
+
+fn coachd_said(m: Model, id: Int, said: coachd.Incoming) -> Model {
+  let current = case m.coachd.process {
+    coachd.Starting(current, _) | coachd.Ready(current) -> current == id
+    _ -> False
+  }
+  let at = sys.now_ms()
+  case current, said {
+    False, _ -> m
+    True, coachd.Said(_) -> {
+      let m = Model(..m, coachd: coachd.readied(m.coachd, id)) |> get_states
+      // The wait for the state after `session_started` starts now.
+      with_session(m, fn(session) {
+        case session.awaiting {
+          Some(_) -> Session(..session, awaiting: Some(at))
+          None -> session
+        }
+      })
+      |> settle(at)
+    }
+    True, coachd.StateOf(concept, _, state) -> {
+      let m = Model(..m, coachd: coachd.heard(m.coachd, concept, state))
+      case session_of(m) {
+        Some(session) if session.id == concept -> {
+          // The state is past this session's last event that moves the
+          // help level: in the session, with its finished questions.
+          let caught_up =
+            state.in_session
+            && result.is_ok(coachd.evidence(
+              state,
+              list.map(session.finished, fn(f) { f.stem }),
+            ))
+          with_session(m, fn(session) {
+            Session(
+              ..session,
+              awaiting: case caught_up {
+                True -> None
+                False -> session.awaiting
+              },
+              finished: with_evidence(session.finished, state),
+            )
+          })
+          |> settle(at)
+        }
+        _ -> m
+      }
+    }
+    True, _ -> m
+  }
+}
+
+/// The daemon's evidence for this session's finished questions, where its
+/// newest `recent` entries are them.
+fn with_evidence(
+  finished: List(Finished),
+  state: coachd.State,
+) -> List(Finished) {
+  case coachd.evidence(state, list.map(finished, fn(f) { f.stem })) {
+    Ok(recent) ->
+      list.map2(finished, recent, fn(f, r) {
+        case r.e {
+          Some(_) -> Finished(..f, e: r.e)
+          None -> f
+        }
+      })
+    Error(Nil) -> finished
+  }
+}
+
+fn coachd_exited(m: Model, id: Int, code: Int, stderr: String) -> Model {
+  let reason = case stderr {
+    "" -> "coachd exited with " <> int.to_string(code)
+    text -> string.slice(text, 0, 160)
+  }
+  let at = sys.now_ms()
+  Model(..m, coachd: coachd.died(m.coachd, id, reason, at)) |> settle(at)
+}
+
+/// Every frame: a daemon that never said it was ready is given up on, one
+/// that died is started again while a concept session goes on, and what
+/// waits on it is done once its wait is over. True when that changed what
+/// is shown.
+fn coachd_tick(m: Model, at: Int) -> #(Model, Bool) {
+  let m = case coachd.timed_out(m.coachd, at) {
+    True -> Model(..m, coachd: coachd.gave_up(m.coachd))
+    False -> m
+  }
+  let m = case m.coachd.process, session_of(m) {
+    coachd.Failed(_, _), Some(Session(ended: None, ..)) if !m.quit ->
+      wake_coachd(m, at)
+    _, _ -> m
+  }
+  let before = #(session_of(m), coachd.is_off(m.coachd))
+  let m = settle(m, at)
+  #(m, #(session_of(m), coachd.is_off(m.coachd)) != before)
 }
 
 /// A step's draft goes when the step is over, as a grade takes a drill's.
@@ -3090,42 +3733,6 @@ fn drop_draft(m: Model, ref: ProblemRef) -> Model {
       Model(..m, guest: store.Guest(..m.guest, local:)) |> save_guest
     }
     web.Account(_) -> m
-  }
-}
-
-/// The one question at the end of a concept session: the rating reviews
-/// the concept's card on the concept scheduler, and the session goes in
-/// the record.
-fn rate_concept(m: Model, rating: fsrs.Rating) -> Model {
-  case m.sitting {
-    Some(Sitting(concept: Some(Session(asking: True, ..) as session), ..)) -> {
-      let moment = now()
-      let #(concepts, card) =
-        concept.review(m.guest.concepts, session.id, rating, moment)
-      let seconds = fsrs.interval_seconds(card.card, moment)
-      let played = list.reverse(session.played)
-      concept.log(session.id, "session", [
-        #("session", json.int(session.started)),
-        #("steps", json.array(played, fn(r) { json.string(r.step) })),
-        #("passes", json.int(list.count(played, fn(r) { r.passed }))),
-        #("hints", json.int(list.fold(played, 0, fn(n, r) { n + r.hints }))),
-        #("questions", json.int(list.fold(played, 0, fn(n, r) { n + r.asked }))),
-        #("rating", json.string(concept.rating_name(rating))),
-        #("due_s", json.int(seconds)),
-      ])
-      Model(..m, guest: store.Guest(..m.guest, concepts:))
-      |> save_guest
-      |> with_sitting(fn(s) {
-        Sitting(
-          ..s,
-          done: True,
-          concept: Some(
-            Session(..session, asking: False, rated: Some(#(rating, seconds))),
-          ),
-        )
-      })
-    }
-    _ -> m
   }
 }
 

@@ -151,7 +151,12 @@ app-test:
 # The terminal app (tui/, etui on Node 22+): the same catalogue, scheduler
 # and tmux keys, on the desktop or in Termux. GLEAMDRILL_API points it at a
 # local backend, e.g. http://127.0.0.1:1637.
+# The coach daemon is built first when its shipment is missing: the TUI runs
+# coachd/build/erlang-shipment/entrypoint.sh (GLEAMDRILL_COACHD=0 keeps it off).
 tui:
+	@if [ -d coachd ] && [ ! -x coachd/build/erlang-shipment/entrypoint.sh ]; then \
+		cd coachd && gleam export erlang-shipment; \
+	fi
 	cd tui && gleam run
 
 # Its own logic: keys, the prefix and command line, run reports, the guest file.

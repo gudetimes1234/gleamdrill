@@ -12,6 +12,7 @@ import etui/style.{type Style}
 import etui/text
 import etui/widgets/input
 import fsrs
+import gleam/float
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
@@ -28,6 +29,7 @@ import gleamdrill_tui/app.{
   type Model, type Pane, type Sitting, CodePane, OutputPane, PromptPane,
 }
 import gleamdrill_tui/coach
+import gleamdrill_tui/coachd
 import gleamdrill_tui/concept
 import gleamdrill_tui/editor.{type Editor}
 import gleamdrill_tui/highlight
@@ -925,7 +927,8 @@ fn concept_scheduler_text(s: concept.Settings) -> String {
   <> plural(s.maximum_days, "day")
 }
 
-/// The concepts, each with when it is due and how it was last rated.
+/// The concepts, each with its score and help level (the daemon's), and
+/// when it is due.
 fn concepts_view(buf: Buffer, screen: Rect, m: Model, cursor: Int) -> Buffer {
   let moment = timestamp.system_time()
   let entries = app.concept_rows(m)
@@ -933,8 +936,8 @@ fn concepts_view(buf: Buffer, screen: Rect, m: Model, cursor: Int) -> Buffer {
     popup(
       buf,
       screen,
-      72,
-      list.length(entries) + 6,
+      76,
+      list.length(entries) + 7,
       "concepts",
       border(m, keymap.ConceptList),
     )
@@ -958,16 +961,15 @@ fn concepts_view(buf: Buffer, screen: Rect, m: Model, cursor: Int) -> Buffer {
               seconds -> #("due " <> concept.due_text(seconds), subtext)
             }
         }
-        let last = case card {
-          Some(concept.Card(last_rating: Some(rating), ..)) ->
-            "last: " <> concept.rating_name(rating)
-          _ -> ""
-        }
+        let state = app.concept_state(m, c.id)
         [
           #(pad(c.title, 26), ink),
+          #(pad("· " <> coachd.row_text(state), 18), case state {
+            Some(_) -> mauve
+            None -> overlay
+          }),
           #(pad(plural(list.length(c.steps), "step"), 10), overlay),
-          #(pad(due, 16), colour),
-          #(last, overlay),
+          #(due, colour),
         ]
       },
       cursor,
@@ -984,8 +986,15 @@ fn concepts_view(buf: Buffer, screen: Rect, m: Model, cursor: Int) -> Buffer {
       inner.size.width,
       int.max(0, inner.size.height - list.length(entries)),
     ),
-    list.append(summary, [
-      dim("a session: 3-4 steps, weakest first, then one rating"),
+    list.flatten([
+      summary,
+      [dim("a session: 3-4 steps, weakest first, each rated 0-10 as it ends")],
+      case coachd.is_off(m.coachd) {
+        True -> [
+          dim("coach daemon off: no scores (events kept for its next start)"),
+        ]
+        False -> []
+      },
     ]),
     0,
   )
@@ -1016,10 +1025,9 @@ fn drill(buf: Buffer, area: Rect, m: Model) -> #(Buffer, Option(Position)) {
     )
     Some(s) if s.done -> #(summary(buf, area, m, s), None)
     Some(s) if s.waiting -> #(waiting(buf, area, m, s), None)
-    Some(app.Sitting(
-      concept: Some(app.Session(asking: True, ..) as session),
-      ..,
-    )) -> #(concept_rating(buf, area, m, session), None)
+    Some(
+      app.Sitting(concept: Some(app.Session(asking: True, ..) as session), ..) as s,
+    ) -> #(concept_rating(buf, area, m, s, session), None)
     Some(s) -> {
       let up = app.panes(s)
       let layout = app.layout(m, s, area)
@@ -1164,54 +1172,76 @@ fn chat_view(
   #(buf, Some(geometry.Position(x, y)))
 }
 
-/// A concept session's steps are done: how they went, and the one question.
+/// A question of a concept session is over: how well is it understood now?
 fn concept_rating(
   buf: Buffer,
   area: Rect,
   m: Model,
+  s: Sitting,
   session: app.Session,
 ) -> Buffer {
   let #(buf, inner) =
-    framed(buf, area, "concept · " <> session.title, page_hints(m), True)
-  let moment = timestamp.system_time()
-  let choices =
-    [fsrs.Again, fsrs.Hard, fsrs.Good, fsrs.Easy]
-    |> list.map(fn(rating) {
-      int.to_string(fsrs.rating_to_int(rating))
-      <> " "
-      <> concept.rating_name(rating)
-      <> " · "
-      <> concept.due_text(concept.preview(
-        m.guest.concepts,
-        session.id,
-        rating,
-        moment,
-      ))
-    })
-    |> string.join("    ")
+    framed(
+      buf,
+      area,
+      "concept · "
+        <> session.title
+        <> " · question "
+        <> int.to_string(s.index + 1)
+        <> "/"
+        <> int.to_string(list.length(s.refs)),
+      page_hints(m),
+      True,
+    )
+  let how =
+    [
+      Some(case session.runs_to_pass {
+        Some(n) -> "passed on run " <> int.to_string(n)
+        None -> "not passed"
+      }),
+      Some(plural(session.runs, "run")),
+      case session.asked_hints + session.auto_hints {
+        0 -> None
+        n -> Some(plural(n, "hint"))
+      },
+      case s.peeked {
+        True -> Some("solution shown")
+        False -> None
+      },
+    ]
+    |> option.values
+    |> string.join(" · ")
+  let mark = case session.passed {
+    True -> "✓ "
+    False -> "✗ "
+  }
   let content =
     list.flatten([
       [
         Line(
-          session.title
-            <> ": "
-            <> plural(list.length(session.played), "step")
-            <> " done",
-          bold(green, base),
+          mark <> s.problem.title,
+          bold(
+            case session.passed {
+              True -> green
+              False -> peach
+            },
+            base,
+          ),
         ),
+        dim(how),
         plain(""),
+        Line("How well do you understand this now?", bold(mauve, base)),
+        plain(""),
+        plain("  0   I couldn't have solved it."),
+        plain("  5   I knew the idea but needed help with the code."),
+        plain("  10  I knew the idea and remembered all of it."),
+        plain(""),
+        dim("0-9, or t for 10"),
       ],
-      step_lines(session),
-      [
-        plain(""),
-        Line(
-          "How well did you understand " <> session.title <> "?",
-          bold(mauve, base),
-        ),
-        plain(""),
-        plain(choices),
-        dim("(the concept comes back then; one card per concept)"),
-      ],
+      case session.played {
+        [] -> []
+        _ -> [plain(""), dim("earlier in this session:"), ..step_lines(session)]
+      },
     ])
   lines(buf, inner, content, 0)
 }
@@ -1225,6 +1255,10 @@ fn step_lines(session: app.Session) -> List(Line) {
     }
     let notes =
       [
+        Some(case r.rating {
+          Some(n) -> "rated " <> int.to_string(n)
+          None -> "skipped"
+        }),
         Some(plural(r.runs, "run")),
         case r.hints {
           0 -> None
@@ -1241,15 +1275,16 @@ fn step_lines(session: app.Session) -> List(Line) {
       ]
       |> option.values
       |> string.join(" · ")
-    coloured(pad(mark <> r.title, 58) <> notes, case r.passed {
+    coloured(pad(mark <> r.title, 52) <> notes, case r.passed {
       True -> ink
       False -> peach
     })
   })
 }
 
-/// A concept session is over: the rating, when the concept is due again,
-/// and how the steps went.
+/// A concept session is over: the card's rating and when it is due, the
+/// score before and after with the help level now, and how the questions
+/// went.
 fn concept_summary(
   buf: Buffer,
   area: Rect,
@@ -1258,31 +1293,74 @@ fn concept_summary(
 ) -> Buffer {
   let #(buf, inner) =
     framed(buf, area, "concept · " <> session.title, page_hints(m), True)
-  let head = case session.rated {
-    Some(#(rating, seconds)) ->
+  let head = case session.ended, session.ending {
+    Some(ended), _ ->
       session.title
-      <> ": rated "
-      <> concept.rating_name(rating)
+      <> ": "
+      <> concept.rating_name(ended.rating)
       <> " · due "
-      <> concept.due_text(seconds)
-    None -> session.title
+      <> concept.due_text(ended.seconds)
+    None, Some(_) -> session.title <> ": " <> spinner(m) <> " scoring…"
+    None, None -> session.title <> ": nothing rated, the card is as it was"
+  }
+  let detail = case session.ended {
+    Some(ended) -> [
+      case ended.score {
+        Some(#(before, after, help)) ->
+          Line(
+            "score "
+              <> coachd.percent(before)
+              <> " → "
+              <> coachd.percent(after)
+              <> " · help now "
+              <> int.to_string(help),
+            bold(mauve, base),
+          )
+        None -> dim("score — (coach daemon off)")
+      },
+      dim(
+        "graded by the mean "
+        <> case ended.evidence {
+          True -> "evidence "
+          False -> "rating / 10 "
+        }
+        <> float_text(ended.mean)
+        <> ": below .4 again, .6 hard, .85 good, else easy",
+      ),
+    ]
+    None -> []
   }
   lines(
     buf,
     inner,
     list.flatten([
-      [Line(head, bold(green, base)), plain("")],
+      [Line(head, bold(green, base))],
+      detail,
+      [plain("")],
       step_lines(session),
       [
         plain(""),
         dim(
-          "The steps weren't graded one by one: the concept's card is the unit. "
+          "Each question was rated as it ended; the concept's card is the unit. "
           <> "The next session picks its steps from how these went.",
         ),
       ],
     ]),
     0,
   )
+}
+
+/// `0.73`: two places.
+fn float_text(x: Float) -> String {
+  let hundredths = float.round(x *. 100.0)
+  let whole = hundredths / 100
+  let rest = hundredths % 100
+  int.to_string(whole)
+  <> "."
+  <> case rest < 10 {
+    True -> "0" <> int.to_string(rest)
+    False -> int.to_string(rest)
+  }
 }
 
 /// Narrower than this, the drill shows one pane at a time and the status
@@ -1631,7 +1709,28 @@ fn coach_strip(buf: Buffer, area: Rect, m: Model, s: Sitting) -> Buffer {
       <> "/"
       <> int.to_string(list.length(said))
   }
-  let head = "◆ coach"
+  // In a concept step: the help level, and whether the daemon is there.
+  let #(head, status) = case s.concept {
+    Some(session) -> #(
+      case app.help_level(session) {
+        Some(level) ->
+          "◆ coach · help "
+          <> int.to_string(level)
+          <> case session.nudge {
+            0 -> ""
+            n if n > 0 -> " (+" <> int.to_string(n) <> ")"
+            n -> " (" <> int.to_string(n) <> ")"
+          }
+        None -> "◆ coach"
+      },
+      case coachd.is_off(m.coachd), status {
+        True, "" -> "coach daemon off"
+        True, _ -> status <> " · coach daemon off"
+        False, _ -> status
+      },
+    )
+    None -> #("◆ coach", status)
+  }
   let buf = print(buf, x, y, w, head, bold(mauve, base))
   let used = width_of(head)
   let right =
@@ -1678,6 +1777,7 @@ fn coach_strip(buf: Buffer, area: Rect, m: Model, s: Sitting) -> Buffer {
       [Line(line <> said.reply.text <> tail, look(colour, base))]
     }
     None, coach.Failed(_, reason) -> [dim("coach: " <> reason)]
+    None, coach.Off -> [dim("the coach is off (GLEAMDRILL_COACH=0)")]
     None, _ ->
       case c.muted {
         True -> []
@@ -2182,15 +2282,6 @@ fn footer_rows(m: Model, room: Int) -> String {
       let full =
         list.map(rows, fn(row) {
           case grade_of(row), m.sitting {
-            Ok(rating), Some(app.Sitting(concept: Some(session), ..)) ->
-              hint(row)
-              <> " "
-              <> concept.due_text(concept.preview(
-                m.guest.concepts,
-                session.id,
-                rating,
-                timestamp.system_time(),
-              ))
             Ok(rating), Some(s) ->
               hint(row) <> " " <> format.interval(app.grade_hint(m, s, rating))
             _, _ -> hint(row)
@@ -2216,7 +2307,6 @@ fn footer_rows(m: Model, room: Int) -> String {
 fn grade_of(row: keymap.Row) -> Result(fsrs.Rating, Nil) {
   case row.keys {
     [#(_, keymap.Grade(rating)), ..] -> Ok(rating)
-    [#(_, keymap.RateConcept(rating)), ..] -> Ok(rating)
     _ -> Error(Nil)
   }
 }

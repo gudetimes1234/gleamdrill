@@ -98,14 +98,35 @@ given a summary of it on the drill's first turn.
 ## Concept sessions
 
 `c` on the study window lists the concepts (linked-list pointers, binary
-search, tree traversal, Snake), each with when it is due and its last
-rating. `↵` starts a session: three or four of its steps, weakest first by
-the record, each a small "fix this" or "finish this" drill played as any
-other (`e`, `r`, the coach). There are no grades per step: `n` goes on to
-the next. After the last, one question: how well did you understand it?
-`1` again, `2` hard, `3` good, `4` easy, each with when the concept would
-come back. The concept's card is scheduled at 30 minutes, then 2 hours,
-then a day or two (never more than 2 days), and 30 minutes after a lapse.
+search, tree traversal, Snake), each with its score and help level
+(`Binary search · 42% · help 6`, from the coach daemon) and when it is due.
+`↵` starts a session: three or four of its steps, weakest first by the
+record, each a small "fix this" or "finish this" drill played as any other
+(`e`, `r`, the coach). A step is a question: it stays open after it passes,
+and `n` ends it. With at least one run, a rating comes up: how well do you
+understand this now? `0` to `9`, `t` for 10 (0: I couldn't have solved it,
+5: I knew the idea but needed help with the code, 10: I knew the idea and
+remembered all of it). With no run, `n` skips it, unrated.
+
+The coach strip shows the help level during a step (`◆ coach · help 6`);
+`+` and `-` (`C-a +`, `C-a -` while the editor has the keys) move it for
+this question only. When the session ends (or is left: quit, another
+sitting) with a question rated, the concept's card is reviewed once by the
+mean evidence of its questions (the daemon's; rating / 10 with the daemon
+off): below .4 again, below .6 hard, below .85 good, else easy. The end
+shows the score before and after, the help level now, and when it is due:
+30 minutes, then 2 hours, then a day or two (never more than 2 days), and
+30 minutes after a lapse.
+
+The coach daemon (`coachd/`, Erlang, a waggle log per concept) keeps the
+scores. The TUI starts it with the concepts list or the first session
+(`coachd/build/erlang-shipment/entrypoint.sh run`, which `make tui` builds
+when missing) and sends it every event of a session. `GLEAMDRILL_COACHD=0`
+keeps it off, and `GLEAMDRILL_COACHD_CMD` runs another command through
+`sh -c` (`node test/fake_coachd.mjs` is a fake). Off, or dead after three
+restarts, sessions play as before, the strip says "coach daemon off", the
+list shows `—`, and the events go to `coachd/pending.jsonl`, read on its
+next start.
 
 Before a step's code, the coach asks you to say the problem back and ask
 what you'd ask an interviewer: type a line and `↵`, and it answers from the
@@ -132,6 +153,7 @@ command in its place (through `sh -c`), speaking Claude Code's stream-json.
 | Guest progress | `$XDG_DATA_HOME/gleamdrill/guest.json`, a web-app export (each opens in the other's import) |
 | Concept cards and their scheduler | the same file, under `concepts` |
 | The coach's record | `$XDG_DATA_HOME/gleamdrill/coach/<drill>.jsonl`, and `<concept>.concept.jsonl` per concept |
+| Events kept for the coach daemon | `$XDG_DATA_HOME/gleamdrill/coachd/pending.jsonl`, while it is off |
 | Sign-in token, last track | `$XDG_CONFIG_HOME/gleamdrill/` |
 | Gleam run project | `$XDG_CACHE_HOME/gleamdrill/gleam-run` (the first run fetches the stdlib) |
 | Server | `GLEAMDRILL_API`, default `https://gleamdrill.com` |
@@ -151,6 +173,7 @@ src/gleamdrill_tui/
   view.gleam     drawing: screens, panes, overlays, the status line
   store.gleam    the guest file and the server's API
   coach.gleam    the coach: its state, turns, replies, record (coach_ffi.mjs keeps the process)
+  coachd.gleam   the coach daemon's client: its lines, events, pending.jsonl (coachd_ffi.mjs keeps the process)
   concept.gleam  concept cards, their scheduler, the step picker, the concept's record
   run.gleam      the local runners (python3, Node, gleam) and /api/run
   editor.gleam   the built-in editor: lines, a cursor, auto-indent, paste

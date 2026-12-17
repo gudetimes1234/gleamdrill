@@ -101,10 +101,28 @@ pub fn a_digit_grades_in_a_drill_and_nowhere_else_test() -> Nil {
   assert keymap.resolve(ctx, prefix, key) == Ok(keymap.WindowHint(n))
 }
 
-pub fn a_concept_is_rated_once_and_its_steps_are_not_graded_test() -> Nil {
+pub fn a_question_is_rated_0_to_10_and_steps_are_not_graded_test() -> Nil {
   assert keymap.resolve(keymap.ConceptRate, prefix, "3")
-    == Ok(keymap.RateConcept(fsrs.Good))
+    == Ok(keymap.RateQuestion(3))
+  assert keymap.resolve(keymap.ConceptRate, prefix, "0")
+    == Ok(keymap.RateQuestion(0))
+  assert keymap.resolve(keymap.ConceptRate, prefix, "t")
+    == Ok(keymap.RateQuestion(10))
+  // The footer says it in one entry.
+  assert list.map(
+      keymap.hints(keymap.ConceptRate, prefix, keymap.Footer),
+      fn(row) { row.label },
+    )
+    == ["0-9 t", "?"]
   assert keymap.resolve(keymap.DrillStep(False), prefix, "3") == Error(Nil)
+  // + and - nudge the help level, on the step and through the prefix.
+  assert keymap.resolve(keymap.DrillStep(False), prefix, "+")
+    == Ok(keymap.NudgeHelp(1))
+  assert keymap.resolve(keymap.DrillStep(False), prefix, "-")
+    == Ok(keymap.NudgeHelp(-1))
+  assert keymap.resolve(keymap.Prefixed, prefix, "+") == Ok(keymap.NudgeHelp(1))
+  assert keymap.resolve(keymap.Prefixed, prefix, "-")
+    == Ok(keymap.NudgeHelp(-1))
   assert keymap.resolve(keymap.DrillStep(False), prefix, "n")
     == Ok(keymap.NextStep)
   assert keymap.resolve(keymap.StudyList, prefix, "c")

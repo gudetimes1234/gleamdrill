@@ -109,11 +109,14 @@ pub type Action {
   OpenConcepts
   StartConcept
   CloseConcepts
-  /// A concept session: on to the next step (no grade: the concept is rated
-  /// at the end).
+  /// A concept session: the question is over (it is rated next, unless it
+  /// had no run), then on to the next step.
   NextStep
-  /// The rating that ends a concept session: how well it was understood.
-  RateConcept(fsrs.Rating)
+  /// The rating that ends a question of a concept session, 0 to 10: how
+  /// well it is understood now.
+  RateQuestion(Int)
+  /// The help level, one up or down, for this question only.
+  NudgeHelp(Int)
   /// The check for understanding: send what was typed (empty: done), end it
   /// and open the code, or skip it.
   ChatSubmit
@@ -189,7 +192,7 @@ pub type Context {
   DrillStep(revealed: Bool)
   /// The check for understanding before a drill's code: a line to type.
   DrillChat
-  /// A concept session's steps are done: how well was it understood?
+  /// A concept session's question is over: how well is it understood now?
   ConceptRate
 }
 
@@ -371,7 +374,7 @@ pub fn name(ctx: Context) -> String {
     ConceptList -> "concepts"
     DrillStep(_) -> "concept step"
     DrillChat -> "check for understanding"
-    ConceptRate -> "rate the concept"
+    ConceptRate -> "rate the question"
     DrillEmpty
     | DrillEditorAside
     | DrillNumbered
@@ -665,6 +668,13 @@ fn layer(ctx: Context, prefix_key: String) -> List(Row) {
         ),
         Row(name <> " ?", "keys", "", Footer, []),
         Row(
+          name <> " +/-",
+          "",
+          "in a concept step: help level up / down for this question",
+          Unlisted,
+          [],
+        ),
+        Row(
           name <> " " <> name,
           "",
           "sends " <> name <> " to the editor; every other key is the editor's",
@@ -770,10 +780,17 @@ fn layer(ctx: Context, prefix_key: String) -> List(Row) {
           ]),
           Row(
             "n",
-            "next step",
-            "on to the next step; after the last, rate the concept",
+            "next",
+            "end the question: rate it 0-10 (no rating if it never ran), then the next step",
             Footer,
             [#("n", NextStep)],
+          ),
+          Row(
+            "+/-",
+            "help level",
+            "help level up / down for this question only",
+            Footer,
+            [#("+", NudgeHelp(1)), #("-", NudgeHelp(-1))],
           ),
         ],
         coach_rows(open),
@@ -799,18 +816,13 @@ fn layer(ctx: Context, prefix_key: String) -> List(Row) {
     ]
 
     ConceptRate -> [
-      Row("1", "again", "understood: not yet", Footer, [
-        #("1", RateConcept(fsrs.Again)),
-      ]),
-      Row("2", "hard", "understood: with trouble", Footer, [
-        #("2", RateConcept(fsrs.Hard)),
-      ]),
-      Row("3", "good", "understood: well", Footer, [
-        #("3", RateConcept(fsrs.Good)),
-      ]),
-      Row("4", "easy", "understood: easily", Footer, [
-        #("4", RateConcept(fsrs.Easy)),
-      ]),
+      Row(
+        "0-9 t",
+        "rate 0-10",
+        "how well you understand it now: 0 couldn't have solved it, 5 knew the idea but needed help with the code, t (10) knew it and remembered all of it",
+        Footer,
+        list.append(digits(RateQuestion), [#("t", RateQuestion(10))]),
+      ),
       Row("esc", "", "back to study (the session waits)", Unlisted, [
         #("esc", LeaveDrill),
       ]),
@@ -1012,6 +1024,10 @@ fn prefix_groups(prefix_key: String) -> List(Group) {
         #("m", CoachMute),
       ]),
       Row("h", "", "The coach's earlier hints", Unlisted, [#("h", CoachBack)]),
+      Row("+/-", "", "Help level up / down for this question", Unlisted, [
+        #("+", NudgeHelp(1)),
+        #("-", NudgeHelp(-1)),
+      ]),
     ]),
     Group(
       "more",

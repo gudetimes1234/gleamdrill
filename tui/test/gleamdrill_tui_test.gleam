@@ -31,6 +31,9 @@ pub fn main() -> Nil {
   set_env("GLEAMDRILL_COACH", "0")
   // Never the real one, whatever a test turns on.
   set_env("GLEAMDRILL_COACH_CMD", "exit 0")
+  // Nor the coach daemon: its tests turn a fake one on.
+  set_env("GLEAMDRILL_COACHD", "0")
+  set_env("GLEAMDRILL_COACHD_CMD", "exit 0")
   set_env("XDG_DATA_HOME", sys.temp_dir("gleamdrill-test-data-"))
   gleeunit.main()
 }

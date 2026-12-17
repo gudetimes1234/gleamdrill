@@ -198,7 +198,8 @@ fn type_text(m: app.Model, text: String) -> app.Model {
 }
 
 pub fn a_concept_session_from_start_to_rating_test() -> Nil {
-  // The tests run with the coach off: no chat before the code.
+  // The tests run with the coach and its daemon off: no chat before the
+  // code, and the events go to pending.jsonl.
   let m = app.open_guest(fresh(), "NeetCode 150") |> press(["c"])
   assert app.context(m) == keymap.ConceptList
   assert m.concepts == Some(0)
@@ -216,33 +217,40 @@ pub fn a_concept_session_from_start_to_rating_test() -> Nil {
   let assert Some(check) = s.problem.check
   assert s.draft == check.starter
   assert keymap.resolve(app.context(m), prefix, "3") == Error(Nil)
-  // n through the steps; a passing run on the first counts.
+  // A passing run on the first: n ends the question and asks for a rating.
   let m =
     app.received(m, app.RunFinished(s.run_id, passing_run())).0
-    |> press(list.repeat("n", count))
-  let assert Some(s) = m.sitting
-  let assert Some(session) = s.concept
-  assert session.asking
-  assert list.length(session.played) == count
-  let assert Ok(first) = list.last(session.played)
-  assert first.passed && first.runs == 1
+    |> press(["n"])
   assert app.context(m) == keymap.ConceptRate
-  // The one question: again, back in 30 minutes.
-  let m = press(m, ["1"])
+  // Rated 7: on to the next step.
+  let m = press(m, ["7"])
+  assert app.context(m) == keymap.DrillStep(revealed: False)
+  // The rest have no run: n skips each, with no rating.
+  let m = press(m, list.repeat("n", count - 1))
   let assert Some(s) = m.sitting
   assert s.done
   assert app.context(m) == keymap.DrillDone
   let assert Some(session) = s.concept
-  let assert Some(#(fsrs.Again, seconds)) = session.rated
-  assert concept.due_text(seconds) == "in 30m"
+  assert list.length(session.played) == count
+  let assert Ok(first) = list.last(session.played)
+  assert first.passed && first.runs == 1 && first.rating == Some(7)
+  let assert [last, ..] = session.played
+  assert last.rating == None
+  // The card is reviewed by the mean rating / 10 (the daemon is off): .7
+  // is good, back in 2 hours.
+  let assert Some(ended) = session.ended
+  assert ended.rating == fsrs.Good
+  assert !ended.evidence
+  assert ended.score == None
+  assert concept.due_text(ended.seconds) == "in 2h"
   let assert Some(card) = concept.card_for(m.guest.concepts, "binary-search")
-  assert card.last_rating == Some(fsrs.Again)
+  assert card.last_rating == Some(fsrs.Good)
   // The record has each step and the session, keyed by the concept.
   let record = concept.read_record("binary-search")
   assert list.length(concept.history(record)) >= count
   assert list.any(record, fn(line) {
     string.contains(line, "\"ev\":\"session\"")
-    && string.contains(line, "\"rating\":\"again\"")
+    && string.contains(line, "\"rating\":\"good\"")
     && string.contains(line, "\"concept\":\"binary-search\"")
   })
   // Back to study.
