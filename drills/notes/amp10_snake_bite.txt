@@ -1,0 +1,4 @@
+@kind Body After the Move
+@big-o O(n) time · O(n) space
+@order 2
+Check against the body as it will be once the move is done: the whole snake when eating, the snake without its tail otherwise. With that one choice the "tail leaves" rule needs no special case. The comparison is by coordinates, because two arrays with the same numbers are still different objects: snake.includes(head) is always false. slice copies, so the snake you were given is not touched; snake.pop() would have been shorter and wrong.

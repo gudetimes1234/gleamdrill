@@ -1,0 +1,5 @@
+@kind Array indexOf
+@big-o O(n·d) time · O(n) space
+@order 1
+@shared/brute-force-baseline
+Keep the dictionary as a plain array and ask it dictionary.indexOf(word) for every word. The array is the output order for free, and -1 tells you the word is new. The cost is the scan: with d unique words each lookup is O(d), so n words cost O(n·d), which turns quadratic when most words are distinct. decode is already linear and is the same as in the Map version.

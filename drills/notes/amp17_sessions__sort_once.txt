@@ -1,0 +1,4 @@
+@kind Sort Once and Walk
+@big-o O(n log n) time · O(n) space
+@order 1
+Copy the events and sort the copy by user id, then by time. Now each user's events sit together in time order, and one walk does the rest: extend the open session when the event has the same user and a gap of at most gapMs, otherwise open a new one. No grouping step, but the comparator has two keys and the walk has to notice a change of user as well as a long gap. Sorting a copy, not the input, is what keeps the caller's array as it was.

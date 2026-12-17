@@ -1,0 +1,4 @@
+@kind Delta Table
+@big-o O(n) per tick · O(n) space
+@order 2
+The order of the checks is the whole design: compute the head from a direction table, die on a wall with the far edge strict (x >= width), decide whether this tick eats, then build the new state. Eating is one choice of body: the whole snake when it eats, so the tail stays and the snake grows by one, or the snake without its last cell otherwise. The food check guards an empty queue before reading food[0], which is a real case once the last food is gone. Every return is a fresh object with fresh arrays, so the caller's game never changes. Copying the body is O(n) per tick, which is fine at snake sizes.

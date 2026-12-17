@@ -1,0 +1,37 @@
+== nudge
+You want one number per user, and the only thing that decides which number an event adds to is its user_id. What structure lets you bump a user's count in O(1) as you read each event once? Once you have the counts, the order is a sort with two keys.
+== walk
+# Make one pass and keep a count per user in a Map.
+hint: Why a Map rather than scanning the events again for each user?
+why: A Map lookup is O(1), so one pass over n events is enough. Scanning again for each user costs a full pass per user, which is O(u·n).
+code:
+const counts = new Map();
+for (const event of events) {
+  counts.set(event.user_id, (counts.get(event.user_id) ?? 0) + 1);
+}
+# Skip events of the wrong type, but only when a type was asked for.
+hint: What should happen when eventType is undefined?
+why: Every event counts. Checking eventType !== undefined first means a missing filter lets everything through, and a given one keeps only that type.
+code:
+if (eventType !== undefined && event.event_type !== eventType) continue;
+# Turn the Map into [userId, count] pairs.
+hint: What does spreading a Map give you?
+why: An array of [key, value] pairs, which is exactly [userId, count]. No reshaping needed.
+code:
+const rows = [...counts];
+# Sort by count descending, then by user id ascending.
+hint: How does one comparator express two sort keys?
+why: b[1] - a[1] is 0 only on a tie, and 0 is falsy, so || moves on to the second key. User ids are strings, so compare them with < instead of subtracting. They are unique, so the id comparison never needs to return 0.
+code:
+return rows.sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1));
+# Edge cases: no events, a type nobody did, ties, and leaving the input alone.
+hint: Does anything here change the events array?
+why: No. The loop only reads events and the sort runs on a new array of pairs. An empty input or a type nobody did leaves the Map empty, which spreads to [].
+== pseudocode
+counts = empty map
+for each event:
+    if a type was given and this event is another type: skip
+    counts[event.user_id] += 1
+rows = counts as [userId, count] pairs
+sort rows by count descending, then userId ascending
+return rows

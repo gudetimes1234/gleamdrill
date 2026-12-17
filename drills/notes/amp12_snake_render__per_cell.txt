@@ -1,0 +1,4 @@
+@kind Per-Cell Lookup
+@big-o O(width × height + n) time · O(n) space
+@order 1
+Walk every cell and ask what is on it, in order of who wins: the head (H, or X when dead), then the body, then the food, then a dot. A Set of "x,y" keys makes the body check O(1), and food[0] is one key, null when there is no food. The precedence is written as the order of the if-statements, which is easy to read and to change, and the strings are built row by row with no grid to index.

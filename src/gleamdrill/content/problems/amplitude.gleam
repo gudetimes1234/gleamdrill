@@ -1,10 +1,13 @@
-//// Amplitude Tech Screen: six TypeScript drills for one interview (tsk
-//// T252), written for studying locally with `make dev`. The screen is about
+//// Amplitude Tech Screen: TypeScript drills for one interview (tsk T252,
+//// T382), written for studying locally with `make dev`. The screen is about
 //// sixty minutes in your own editor, often "fix and finish" a small program,
 //// graded on edge cases and clean code. Snake, the schema validator, the
-//// employee tree and its cycle follow-up, and stringify are questions
-//// candidates report; the feature gate is a guess at the Statsig team's
-//// domain.
+//// employee tree and its cycle follow-up, stringify, dictionary encoding and
+//// the linked-list swap are questions candidates report; the feature gate is
+//// a guess at the Statsig team's domain. The Snake pieces split the Snake
+//// question into small drills, and the event-log drills practise the kind of
+//// data Amplitude's product works on. The newer drills' starters and
+//// solutions are plain JavaScript, which runs unchanged as TypeScript.
 ////
 //// The sources are ordinary TypeScript drills (drills/ts, stems `amp*`), so
 //// `make verify` runs every solution, and Snake's buggy starter lives in
@@ -14,8 +17,8 @@ import gleam/list
 import gleam/option.{Some}
 import gleam/result
 import gleamdrill/content/problem.{
-  type Category, type Difficulty, Category, Hard, Medium, Problem, Solution,
-  Subcategory, TypeScript,
+  type Category, type Difficulty, Category, Easy, Hard, Medium, Problem,
+  Solution, Subcategory, TypeScript,
 }
 import gleamdrill/content/problems/generated/approaches
 import gleamdrill/content/problems/generated/embedded_ts
@@ -89,6 +92,109 @@ fn groups() -> List(#(String, List(Drill))) {
 <li>A circular reference throws a <code>TypeError</code>, as does a BigInt. The same object appearing twice is not circular.</li>
 </ul>",
       ),
+      Drill(
+        "Dictionary Encoding",
+        "amp13_dictionary_encoding",
+        Easy,
+        "<p>The input is a string of words separated by commas, such as <code>\"USA,USA,USA,USA,Mexico,Canada,Mexico,Mexico,Mexico\"</code>. Every word is non-empty and contains no comma or colon.</p>
+<p>Write <code>encode(input)</code>: build a dictionary of the unique words in the order they first appear, replace each word with its 0-based index in that dictionary, and return <code>dictionary_part:index_part</code>, which is the dictionary joined by commas, a colon, then the indices joined by commas.</p>
+<p>Write <code>decode(compressed)</code>: given only that string, rebuild the original input exactly.</p>
+<ul>
+<li><code>encode(\"USA,USA,USA,USA,Mexico,Canada,Mexico,Mexico,Mexico\")</code> returns <code>\"USA,Mexico,Canada:0,0,0,0,1,2,1,1,1\"</code></li>
+<li><code>decode(\"USA,Mexico,Canada:0,0,0,0,1,2,1,1,1\")</code> returns the original string</li>
+<li>An empty input encodes to <code>\"\"</code>, and <code>\"\"</code> decodes to <code>\"\"</code></li>
+</ul>",
+      ),
+      Drill(
+        "Swap Kth From End With Head",
+        "amp14_swap_kth_head",
+        Medium,
+        "<p>You are given the <code>head</code> of a singly linked list of nodes shaped <code>{ val, next }</code>, and an integer <code>k</code> with <code>1 &lt;= k &lt;= n</code>. Write <code>swapKthWithHead(head, k)</code>: swap the <code>k</code>-th node from the end with the head node, and return the new head.</p>
+<ul>
+<li>Move the nodes by relinking <code>next</code> pointers. Do not swap the values.</li>
+<li>Use O(1) extra memory.</li>
+<li>If <code>k == n</code>, the target is the head: return the list unchanged.</li>
+</ul>
+<p>For the list <code>1 -&gt; 2 -&gt; 3 -&gt; 4 -&gt; 5 -&gt; 6</code>:</p>
+<ul>
+<li><code>k = 1</code> gives <code>6, 2, 3, 4, 5, 1</code></li>
+<li><code>k = 2</code> gives <code>5, 2, 3, 4, 1, 6</code></li>
+<li><code>k = 5</code> gives <code>2, 1, 3, 4, 5, 6</code></li>
+</ul>",
+      ),
+    ]),
+    #("Snake pieces", [
+      Drill(
+        "Snake: Next Head",
+        "amp7_snake_next_head",
+        Easy,
+        "<p>Write two helpers. A point is <code>[x, y]</code> and row 0 is the top of the board.</p>
+<ul>
+<li><code>nextHead(head, dir)</code> returns a new point one step from <code>head</code> in <code>dir</code> (<code>\"up\"</code>, <code>\"down\"</code>, <code>\"left\"</code> or <code>\"right\"</code>). Up is <code>y - 1</code>. Leave <code>head</code> unchanged.</li>
+<li><code>inBounds(point, width, height)</code> is true when the point is on the board: columns <code>0</code> to <code>width - 1</code>, rows <code>0</code> to <code>height - 1</code>.</li>
+</ul>",
+      ),
+      Drill(
+        "Snake: Turn Keys",
+        "amp8_snake_turn",
+        Easy,
+        "<p><strong>Fix and finish.</strong> <code>turn(game, key)</code> handles one key press. A game is <code>{ width, height, snake, dir, food, status }</code>, with the snake head first. Run the starter and read what fails before you edit.</p>
+<ul>
+<li><code>\"ArrowUp\"</code>, <code>\"w\"</code> or <code>\"W\"</code> means up. ArrowDown/s/S, ArrowLeft/a/A and ArrowRight/d/D work the same way.</li>
+<li>Any other key returns the game unchanged.</li>
+<li>A turn straight back into the neck (the opposite of <code>dir</code>, when the snake is longer than one cell) is ignored.</li>
+<li>A dead game is returned unchanged.</li>
+<li>Never change the game you were given. Return a new one when <code>dir</code> changes.</li>
+</ul>",
+      ),
+      Drill(
+        "Snake: Move and Grow",
+        "amp9_snake_move",
+        Medium,
+        "<p><strong>Fix and finish.</strong> <code>move(game)</code> runs one tick in <code>game.dir</code>. Run the starter and read what fails before you edit.</p>
+<ul>
+<li>A head that leaves the board sets <code>status</code> to <code>\"dead\"</code>, and the snake stays where it was.</li>
+<li>A head that lands on <code>food[0]</code> grows the snake by one (the tail stays), and the food becomes <code>food.slice(1)</code>.</li>
+<li>Otherwise the head moves forward and the tail follows.</li>
+<li>A dead game is returned unchanged, and the input is never changed.</li>
+</ul>
+<p>Ignore running into your own body in this drill.</p>",
+      ),
+      Drill(
+        "Snake: Bite Your Tail",
+        "amp10_snake_bite",
+        Medium,
+        "<p>Write <code>hitsBody(snake, head, eating)</code>. <code>snake</code> is the cells before the move, head first, and <code>head</code> is the cell the head moves into. Return true when <code>head</code> lands on a cell the body still covers after the move.</p>
+<ul>
+<li>On a move that does not eat, the tail leaves its cell, so moving into it is fine.</li>
+<li>On a move that eats, the tail stays, so the same move is a bite.</li>
+<li>Do not change <code>snake</code>.</li>
+</ul>",
+      ),
+      Drill(
+        "Snake Scores",
+        "amp11_snake_scores",
+        Medium,
+        "<p>Write <code>snakeScores(width, height, food, moves)</code>: the whole game in one function, with points as <code>[x, y]</code>. The snake starts as one cell at <code>[0, 0]</code>. The cells in <code>food</code> appear one at a time, in order, and <code>moves</code> is a string of <code>U</code>, <code>D</code>, <code>L</code> and <code>R</code>.</p>
+<ul>
+<li>Return one number per move: the food eaten so far after that move.</li>
+<li>Return <code>-1</code> for the move that ends the game (a wall or a bite) and for every move after it.</li>
+<li>Without eating, the tail leaves its cell, so moving into it is safe. When eating, the tail stays.</li>
+</ul>",
+      ),
+      Drill(
+        "Snake: Draw the Board",
+        "amp12_snake_render",
+        Easy,
+        "<p>Write <code>render(game)</code>. It returns <code>height</code> strings, top row first, each <code>width</code> characters long.</p>
+<ul>
+<li><code>.</code> is an empty cell and <code>o</code> is a body cell.</li>
+<li><code>H</code> is the head, or <code>X</code> when <code>status</code> is <code>\"dead\"</code>.</li>
+<li><code>*</code> marks <code>food[0]</code> only.</li>
+<li>The head is drawn over the food when they share a cell.</li>
+<li>Do not change the game.</li>
+</ul>",
+      ),
     ]),
     #("Domain guesses", [
       Drill(
@@ -103,6 +209,46 @@ fn groups() -> List(#(String, List(Drill))) {
 <li>No rule matches: <code>{ value: false, ruleId: \"default\" }</code>.</li>
 </ul>
 <p><code>hash</code> is passed in by the harness (32-bit FNV-1a). Use it: the same user must get the same answer on every call.</p>",
+      ),
+    ]),
+    #("Event logs", [
+      Drill(
+        "Events Per User",
+        "amp15_events_per_user",
+        Easy,
+        "<p>Apps send events like <code>{ user_id: \"u1\", event_type: \"view_item\", time: 1767603600000, insert_id: \"e1\" }</code>. Write <code>countByUser(events, eventType)</code>: how many events each user sent.</p>
+<ul>
+<li>When <code>eventType</code> is given, count only events with that <code>event_type</code>. When it is <code>undefined</code>, count every event.</li>
+<li>Return <code>[[userId, count], ...]</code>, biggest count first. Ties go to the smaller <code>userId</code> (plain string order).</li>
+<li>Users with nothing to count are left out. No events gives <code>[]</code>.</li>
+<li>Do not change <code>events</code>.</li>
+</ul>
+<p>Example: u1 did view_item, add_to_cart and view_item; u2 did view_item. <code>countByUser(events)</code> is <code>[[\"u1\", 3], [\"u2\", 1]]</code>, and <code>countByUser(events, \"view_item\")</code> is <code>[[\"u1\", 2], [\"u2\", 1]]</code>.</p>",
+      ),
+      Drill(
+        "Dedupe Events",
+        "amp16_dedupe_events",
+        Easy,
+        "<p>SDKs retry failed sends, so the same event can arrive twice with the same <code>insert_id</code>. Write <code>dedupe(events)</code>.</p>
+<ul>
+<li>Keep the first event for each <code>insert_id</code>, even if a later copy differs in other fields.</li>
+<li>Keep arrival order (the order of the array), not time order.</li>
+<li>An event with no <code>insert_id</code> is always kept.</li>
+<li>Return a new array. Do not change <code>events</code>.</li>
+</ul>
+<p>Example: events with insert_ids <code>a, b, a, (none), (none), b</code> become <code>a, b, (none), (none)</code>, with the first <code>a</code> and the first <code>b</code>.</p>",
+      ),
+      Drill(
+        "Sessionize",
+        "amp17_sessions",
+        Medium,
+        "<p>A session is a run of one user's events with no long pause. Write <code>sessions(events, gapMs)</code>.</p>
+<ul>
+<li>Events may arrive out of time order. Sort each user's events by <code>time</code> first, without changing <code>events</code>.</li>
+<li>A new session starts when the gap since that user's previous event is more than <code>gapMs</code>. A gap of exactly <code>gapMs</code> stays in the same session.</li>
+<li>Return <code>[{ userId, start, end, count }]</code>, where <code>start</code> and <code>end</code> are the first and last event times, sorted by <code>userId</code>, then <code>start</code>. No events gives <code>[]</code>.</li>
+</ul>
+<p>Example with <code>gapMs</code> = 30 minutes: u1 at minutes 0, 20, 50 and 90 gives two sessions, 0 to 50 (count 3) and 90 to 90 (count 1). The gap is measured from the previous event, not from the session's start.</p>",
       ),
     ]),
   ]

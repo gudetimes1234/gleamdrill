@@ -1,0 +1,68 @@
+== nudge
+Play the game one move at a time and keep three things between moves: the snake's cells, how many foods have been eaten (which is also the index of the food on the board), and whether the game is over. For each move, ask in what order you check the wall, the food and the body, and why that order matters for the tail.
+== walk
+# Set up the state: the snake, the food index, and an "over" flag.
+hint: Why does one number cover both the score and which food is showing?
+why: Food appears one at a time in order, so after eating k foods the one on the board is food[k] and the score is k. A flag for "the game is over" turns every later move into -1 without re-checking anything.
+code:
+const body = [[0, 0]];
+let tail = 0;
+const occupied = new Set(["0,0"]);
+let eaten = 0;
+let over = false;
+# Move the head and check the wall first.
+hint: Which edges are off the board on a board width wide and height tall?
+why: x < 0, y < 0, x >= width and y >= height. Checking the wall before anything else means you never look up food or body cells off the board.
+code:
+const [hx, hy] = body[body.length - 1];
+const [dx, dy] = STEP[move];
+const x = hx + dx;
+const y = hy + dy;
+if (x < 0 || y < 0 || x >= width || y >= height) {
+  over = true;
+  scores.push(-1);
+  continue;
+}
+# Decide whether this move eats before you check the body.
+hint: When the head moves into the cell the tail is in, how do you know whether that is a bite?
+why: It depends on eating. Without food the tail leaves this tick, so the cell is free; with food the tail stays and it is a bite. So decide eats first, take the tail out when it does not eat, and only then look for the head in the body.
+code:
+const eats = eaten < food.length && food[eaten][0] === x && food[eaten][1] === y;
+if (eats) {
+  eaten++;
+} else {
+  const [tx, ty] = body[tail++];
+  occupied.delete(`${tx},${ty}`);
+}
+# Check the body with a Set of "x,y" keys.
+hint: Why not body.some(...) on every move?
+why: That scans the whole snake, O(n) a move. A Set that mirrors the queue answers in O(1): add the head's key on every move, delete the tail's key when it leaves. The keys need a separator so [1, 12] and [11, 2] stay different.
+code:
+if (occupied.has(`${x},${y}`)) {
+  over = true;
+  scores.push(-1);
+  continue;
+}
+body.push([x, y]);
+occupied.add(`${x},${y}`);
+scores.push(eaten);
+# Keep the tail as a moving index instead of shifting the array.
+hint: What does body.shift() cost on a long array?
+why: It can move every element down one place, O(n). Reading body[tail] and adding one to tail drops the tail in O(1); the cells before tail are simply never read again.
+# Walk the edge cases out loud.
+hint: Which games would you trace by hand for the interviewer?
+why: No moves, no food, a wall on the first move, every move after the end being -1, the second food not counting before the first is eaten, a two-cell snake turning straight back onto its tail, a snake that fills the board chasing its tail, and a real bite.
+== pseudocode
+body = queue [(0, 0)]   (tail at the front, head at the back)
+occupied = set {(0, 0)}
+eaten = 0, over = false
+for each move:
+    if over: output -1; continue
+    head = back of body moved one cell
+    if head is off the board: over = true; output -1; continue
+    eats = eaten < len(food) and head == food[eaten]
+    if eats: eaten += 1
+    else: remove the front of body from the queue and from occupied
+    if head in occupied: over = true; output -1; continue
+    push head onto body and into occupied
+    output eaten

@@ -1,0 +1,37 @@
+== nudge
+The output is height strings of width characters, top row first. Either start from a board of dots and paint the food, the body and the head onto it, or visit each cell and decide what it shows. Either way, decide who wins a cell when two things share it.
+== walk
+# Make a grid of dots, one new array per row.
+hint: Why not Array(height).fill(Array(width).fill("."))?
+why: fill puts the same row object on every line, so painting grid[0][2] also paints grid[1][2] and every other row. Array.from with a function calls it once per row and gives each row its own array.
+code:
+const grid = Array.from({ length: height }, () => Array(width).fill("."));
+# Index the grid as grid[y][x].
+hint: A point is [x, y]. Which of the two picks the row?
+why: y does. The grid is a list of rows, so the first index is the row (y) and the second the column (x). Writing grid[x][y] works on a square board by accident and breaks on any other, which is why one test uses a 4 by 2 board.
+# Paint back to front: food, then body, then head.
+hint: The head is on the food. Which one should the cell show, and how does the order of painting decide it?
+why: The head, so paint it last: whatever is drawn last wins the cell. Only food[0] is on the board, and an empty food list draws no star.
+code:
+if (food.length > 0) {
+  const [fx, fy] = food[0];
+  grid[fy][fx] = "*";
+}
+for (const [x, y] of snake.slice(1)) grid[y][x] = "o";
+const [hx, hy] = snake[0];
+grid[hy][hx] = status === "dead" ? "X" : "H";
+# Join each row into a string.
+hint: What shape does the caller want back?
+why: An array of strings, one per row, so the board prints with one join("\n"). Mapping each row through join("") gives exactly that.
+code:
+return grid.map((row) => row.join(""));
+# Check the edges.
+hint: Which boards would show an x and y mix-up or a row that is too short?
+why: A board that is not square, the bottom-right corner, a 1 by 1 board and a single long row. Add a dead head, the head on the food, no food, and a check that the game is not changed.
+== pseudocode
+render(game):
+    grid = height rows of width dots, each row its own array
+    if food is not empty: grid[food[0].y][food[0].x] = "*"
+    for each cell (x, y) in snake after the head: grid[y][x] = "o"
+    grid[head.y][head.x] = "X" if dead else "H"
+    return each row joined into a string

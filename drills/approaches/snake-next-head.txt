@@ -1,0 +1,37 @@
+== nudge
+A point is [x, y] and row 0 is the top. Write down, for each of the four directions, which coordinate changes and by how much. Then ask which numbers are valid columns on a board that is width cells wide.
+== walk
+# Say which way is up before you write anything.
+hint: Row 0 is the top of the board. Does moving up make y bigger or smaller?
+why: Smaller. Screens and grids count rows downward, so up is y - 1 and down is y + 1. Getting this backwards is the most common snake bug, and saying it out loud first is how you avoid it.
+# Put the four steps in a table keyed by direction.
+hint: What would four if-statements and a table have in common?
+why: Both map a direction to a change in x and y. The table says it in four lines you can check at a glance, and every later function (move, turn) can reuse it.
+code:
+const DELTA = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
+# Return a new point; do not change the head you were given.
+hint: Why not do head[0] += dx and return head?
+why: The head array is also the first cell of the snake's body. Changing it in place moves the snake behind your back. A new array costs nothing here and keeps every caller safe.
+code:
+export function nextHead(head, dir) {
+  const [dx, dy] = DELTA[dir];
+  return [head[0] + dx, head[1] + dy];
+}
+# Check both edges of each range, with a strict < on the far edge.
+hint: On a board 5 wide, is x = 5 on the board?
+why: No. The columns are 0, 1, 2, 3 and 4, so the last valid x is width - 1. Writing x > width instead of x >= width lets the snake walk one cell off the right side, and the same goes for y and height.
+code:
+export function inBounds(point, width, height) {
+  const [x, y] = point;
+  return x >= 0 && y >= 0 && x < width && y < height;
+}
+# Test the corners and the cells just outside them.
+hint: Which inputs would catch a > that should have been >=?
+why: x = width - 1 must be in and x = width must be out, and the same for y and height. A board that is not square catches x and y swapped. Naming these cases to the interviewer shows the edge-case habit the screen is looking for.
+== pseudocode
+DELTA = up: (0, -1), down: (0, 1), left: (-1, 0), right: (1, 0)
+nextHead(head, dir):
+    (dx, dy) = DELTA[dir]
+    return new point (head.x + dx, head.y + dy)
+inBounds((x, y), width, height):
+    return 0 <= x < width and 0 <= y < height

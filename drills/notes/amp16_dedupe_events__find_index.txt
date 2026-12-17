@@ -1,0 +1,4 @@
+@kind Brute Force
+@big-o O(n²) time · O(n) space
+@order 1
+Keep an event when findIndex says it is the first one with its insert_id. One filter line, and it reads like the rule, but findIndex scans from the start for every event, so a batch of n events costs about n²/2 comparisons. Fine for a batch of ten; an SDK sends up to a thousand at a time, and a server sees millions.

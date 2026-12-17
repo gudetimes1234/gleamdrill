@@ -4,6 +4,1101 @@
 import gleamdrill/content/problem.{Check}
 import gleamdrill/content/problems/generated/embedded.{type Embedded, Embedded}
 
+pub fn amp10_snake_bite() -> Embedded {
+  Embedded(
+    solutions: [
+      #(
+        "Set of \"x,y\" Keys",
+        "O(n) time · O(n) space",
+        "Arrays are compared by reference, so turn each cell into a string key and let a Set do the comparing. The key needs a separator: `${x}${y}` makes [1, 12] and [11, 2] both \"112\". Building the set is O(n), so for one question it is no faster than a scan; it pays off when the game keeps the set from tick to tick and only adds the head and removes the tail, which makes every collision check O(1). That is the shape Snake Scores uses.",
+        "// The comma matters: without it [1, 12] and [11, 2] would both be \"112\".
+const key = ([x, y]) => `${x},${y}`;
+
+export function hitsBody(snake, head, eating) {
+  const occupied = new Set(snake.map(key));
+  if (!eating) occupied.delete(key(snake[snake.length - 1]));
+  return occupied.has(key(head));
+}",
+      ),
+      #(
+        "Body After the Move",
+        "O(n) time · O(n) space",
+        "Check against the body as it will be once the move is done: the whole snake when eating, the snake without its tail otherwise. With that one choice the \"tail leaves\" rule needs no special case. The comparison is by coordinates, because two arrays with the same numbers are still different objects: snake.includes(head) is always false. slice copies, so the snake you were given is not touched; snake.pop() would have been shorter and wrong.",
+        "const same = (a, b) => a[0] === b[0] && a[1] === b[1];
+
+export function hitsBody(snake, head, eating) {
+  // The body after the move: the tail stays only when the snake eats.
+  const body = eating ? snake : snake.slice(0, -1);
+  return body.some((cell) => same(cell, head));
+}",
+      ),
+    ],
+    check: Check(
+      signature: "export function hitsBody(snake, head, eating)",
+      starter: "// hitsBody(snake, head, eating) says whether the snake bites itself on this
+// move. snake is its cells before the move, head first, each [x, y]; head is
+// the cell the head is about to move into; eating is true when that cell has
+// the food.
+//
+// Return true when head lands on a cell the body will still occupy after the
+// move. On a move that does not eat, the tail leaves its cell this tick, so
+// moving into the current tail cell is fine. On a move that eats, the tail
+// stays, so the same move is a bite.
+//
+// Do not change the snake you were given.
+export function hitsBody(snake, head, eating) {
+  // todo
+  return false;
+}",
+      harness: "import * as solution from \"./solution\";
+
+const show = (v: unknown) => JSON.stringify(v) ?? \"undefined\";
+
+function attempt(f: () => unknown): string {
+  try {
+    return show(f());
+  } catch (error) {
+    return `threw ${error}`;
+  }
+}
+
+type Point = [number, number];
+
+// A snake heading left that has curled round on itself:
+//   . . . .
+//   . H o .
+//   . t o .      H head at [1, 1], t tail at [1, 2]
+//   . . . .
+const curl: Point[] = [[1, 1], [2, 1], [2, 2], [1, 2]];
+
+export function run(): [string, string, string][] {
+  if (typeof solution.hitsBody !== \"function\") throw new Error(\"__signature_mismatch__\");
+  const hits = (snake: Point[], head: Point, eating: boolean) => () => solution.hitsBody(snake, head, eating);
+  const long: Point[] = [[2, 2], [1, 2], [0, 2], [0, 3], [1, 3], [2, 3], [3, 3]];
+  return [
+    [\"an empty cell is no hit\", show(false), attempt(hits(curl, [1, 0], false))],
+    [\"landing on the neck is a hit\", show(true), attempt(hits(curl, [2, 1], false))],
+    [\"landing in the middle of the body is a hit\", show(true), attempt(hits(long, [1, 3], false))],
+    [\"moving into the tail cell is fine when not eating\", show(false), attempt(hits(curl, [1, 2], false))],
+    [\"moving into the tail cell is a bite when eating\", show(true), attempt(hits(curl, [1, 2], true))],
+    [\"a two-cell snake turning back onto its tail is safe\", show(false), attempt(hits([[1, 0], [0, 0]], [0, 0], false))],
+    [\"the same turn while eating is a bite\", show(true), attempt(hits([[1, 0], [0, 0]], [0, 0], true))],
+    [
+      \"eating on an empty cell is no hit\",
+      show(false),
+      attempt(hits(curl, [0, 1], true)),
+    ],
+    [
+      \"a one-cell snake never bites itself without eating\",
+      show(false),
+      attempt(hits([[3, 3]], [3, 3], false)),
+    ],
+    [
+      \"x and y are not interchangeable: [2, 0] is not [0, 2]\",
+      show(false),
+      attempt(hits([[1, 2], [0, 2], [0, 3]], [2, 0], false)),
+    ],
+    [
+      \"[1, 12] and [11, 2] are different cells\",
+      show(false),
+      attempt(hits([[11, 3], [11, 2], [10, 2]], [1, 12], false)),
+    ],
+    [
+      \"hitsBody does not change the snake it was given\",
+      show(curl),
+      attempt(() => {
+        const given: Point[] = JSON.parse(JSON.stringify(curl));
+        solution.hitsBody(given, [1, 2], false);
+        solution.hitsBody(given, [1, 2], true);
+        return given;
+      }),
+    ],
+  ];
+}",
+      graded: True,
+    ),
+  )
+}
+
+pub fn amp11_snake_scores() -> Embedded {
+  Embedded(
+    solutions: [
+      #(
+        "Array Scan",
+        "O(n) per move · O(n) space",
+        "The honest baseline the clever version has to beat. It is the problem statement written out, so it is the one you can always reach for when the optimisation will not come — and having it next to the fast version makes clear exactly what the fast version buys.
+
+The snake as a head-first array, rebuilt every move: the body after the move is the whole snake when it eats and the snake without its tail otherwise, and a bite is a some() over that body. It is the move() and hitsBody() drills glued together, which makes it the quickest correct version to write. Each move scans and copies the snake, so a long game costs O(moves × length); the queue and set bring that down to O(1) a move.",
+        "export function snakeScores(width, height, food, moves) {
+  let snake = [[0, 0]]; // head first
+  let eaten = 0;
+  const scores = [];
+  for (const move of moves) {
+    if (scores.at(-1) === -1) {
+      scores.push(-1);
+      continue;
+    }
+    let [x, y] = snake[0];
+    if (move === \"U\") y--;
+    if (move === \"D\") y++;
+    if (move === \"L\") x--;
+    if (move === \"R\") x++;
+    const next = food[eaten];
+    const eats = next !== undefined && next[0] === x && next[1] === y;
+    const body = eats ? snake : snake.slice(0, -1);
+    const offBoard = x < 0 || y < 0 || x >= width || y >= height;
+    if (offBoard || body.some(([bx, by]) => bx === x && by === y)) {
+      scores.push(-1);
+      continue;
+    }
+    if (eats) eaten++;
+    snake = [[x, y], ...body];
+    scores.push(eaten);
+  }
+  return scores;
+}",
+      ),
+      #(
+        "Queue and Occupancy Set",
+        "O(1) per move · O(n) space",
+        "The standard answer to LeetCode 353. The body is a queue from tail to head: a new head is pushed on the end, and the tail is taken from the front by moving an index forward, so no array is ever shifted. A Set of \"x,y\" keys mirrors the queue, so the bite check is one has(). The order inside a move is the whole trick: wall first, then decide whether it eats, then take the tail out of the set if it does not, and only then check the set for the new head. That order is what lets the snake move into the cell its tail is leaving. Once the game is over, the flag turns every later move into -1.",
+        "const STEP = { U: [0, -1], D: [0, 1], L: [-1, 0], R: [1, 0] };
+const key = (x, y) => `${x},${y}`;
+
+export function snakeScores(width, height, food, moves) {
+  // body runs tail to head; cells before `tail` have already left the board.
+  const body = [[0, 0]];
+  let tail = 0;
+  const occupied = new Set([key(0, 0)]);
+  let eaten = 0;
+  let over = false;
+  const scores = [];
+
+  for (const move of moves) {
+    if (over) {
+      scores.push(-1);
+      continue;
+    }
+    const [hx, hy] = body[body.length - 1];
+    const [dx, dy] = STEP[move];
+    const x = hx + dx;
+    const y = hy + dy;
+    if (x < 0 || y < 0 || x >= width || y >= height) {
+      over = true;
+      scores.push(-1);
+      continue;
+    }
+    const eats = eaten < food.length && food[eaten][0] === x && food[eaten][1] === y;
+    if (eats) {
+      eaten++;
+    } else {
+      const [tx, ty] = body[tail++];
+      occupied.delete(key(tx, ty));
+    }
+    if (occupied.has(key(x, y))) {
+      over = true;
+      scores.push(-1);
+      continue;
+    }
+    body.push([x, y]);
+    occupied.add(key(x, y));
+    scores.push(eaten);
+  }
+  return scores;
+}",
+      ),
+    ],
+    check: Check(
+      signature: "export function snakeScores(width, height, food, moves)",
+      starter: "// Play a whole game of Snake from a list of moves (LeetCode 353, \"Design
+// Snake Game\", as one function, with points as [x, y]; row 0 is the top).
+//
+// The board is width by height. The snake starts as one cell at [0, 0].
+// food is a list of [x, y] cells that appear one at a time: food[0] first,
+// then food[1] once food[0] is eaten, and so on. moves is a string of
+// \"U\", \"D\", \"L\" and \"R\".
+//
+// Return one number per move: the score (food eaten so far) after that move,
+// or -1 for the move that ends the game and for every move after it. The game
+// ends when the head leaves the board or lands on the body. On a move that
+// does not eat, the tail leaves its cell, so moving into it is fine; on a
+// move that eats, the tail stays.
+export function snakeScores(width, height, food, moves) {
+  // todo
+  return [];
+}",
+      harness: "import * as solution from \"./solution\";
+
+const show = (v: unknown) => JSON.stringify(v) ?? \"undefined\";
+
+function attempt(f: () => unknown): string {
+  try {
+    return show(f());
+  } catch (error) {
+    return `threw ${error}`;
+  }
+}
+
+type Point = [number, number];
+
+export function run(): [string, string, string][] {
+  if (typeof solution.snakeScores !== \"function\") throw new Error(\"__signature_mismatch__\");
+  const play = (width: number, height: number, food: Point[], moves: string) => () =>
+    solution.snakeScores(width, height, food, moves);
+  return [
+    // LeetCode's example, with its [row, col] food turned into [x, y].
+    [\"LeetCode's example\", show([0, 0, 1, 1, 2, -1]), attempt(play(3, 2, [[2, 1], [1, 0]], \"RDRULU\"))],
+    [\"no moves, no scores\", show([]), attempt(play(3, 3, [[1, 0]], \"\"))],
+    [\"no food: the score stays 0\", show([0, 0, 0, 0]), attempt(play(3, 3, [], \"RDLU\"))],
+    [\"the top wall on the first move\", show([-1]), attempt(play(3, 3, [], \"U\"))],
+    [\"the right wall ends it, and every move after is -1\", show([0, -1, -1, -1]), attempt(play(2, 3, [], \"RRDD\"))],
+    [\"y equal to height is off the board\", show([0, 0, -1]), attempt(play(3, 2, [], \"RDD\"))],
+    [
+      \"food appears one at a time: the second is not there until the first is eaten\",
+      show([0, 0, 1, 1, 2]),
+      attempt(play(3, 2, [[2, 1], [1, 0]], \"RRDLU\")),
+    ],
+    [
+      \"a snake that fills the board can chase its own tail\",
+      show([1, 2, 3, 3, 3, 3, 3, 3]),
+      attempt(play(2, 2, [[1, 0], [1, 1], [0, 1]], \"RDLURDLU\")),
+    ],
+    [
+      \"biting the body ends it\",
+      show([1, 2, 3, 4, -1, -1]),
+      attempt(play(3, 3, [[1, 0], [2, 0], [2, 1], [1, 1]], \"RRDLUR\")),
+    ],
+    [
+      \"a two-cell snake can turn straight back onto its tail\",
+      show([1, 1, 1]),
+      attempt(play(3, 1, [[1, 0]], \"RLR\")),
+    ],
+    [\"a one-cell snake can turn straight back\", show([0, 0, 0]), attempt(play(3, 3, [], \"RLR\"))],
+    [
+      \"eating every food, then playing on\",
+      show([1, 2, 2, 2]),
+      attempt(play(4, 2, [[1, 0], [2, 0]], \"RRRD\")),
+    ],
+  ];
+}",
+      graded: True,
+    ),
+  )
+}
+
+pub fn amp12_snake_render() -> Embedded {
+  Embedded(
+    solutions: [
+      #(
+        "Per-Cell Lookup",
+        "O(width × height + n) time · O(n) space",
+        "Walk every cell and ask what is on it, in order of who wins: the head (H, or X when dead), then the body, then the food, then a dot. A Set of \"x,y\" keys makes the body check O(1), and food[0] is one key, null when there is no food. The precedence is written as the order of the if-statements, which is easy to read and to change, and the strings are built row by row with no grid to index.",
+        "const key = (x, y) => `${x},${y}`;
+
+export function render(game) {
+  const { width, height, snake, food, status } = game;
+  const head = key(...snake[0]);
+  const body = new Set(snake.slice(1).map(([x, y]) => key(x, y)));
+  const meal = food.length > 0 ? key(...food[0]) : null;
+
+  // Ask each cell what is on it, in order of who wins.
+  const cell = (x, y) => {
+    const k = key(x, y);
+    if (k === head) return status === \"dead\" ? \"X\" : \"H\";
+    if (body.has(k)) return \"o\";
+    if (k === meal) return \"*\";
+    return \".\";
+  };
+
+  const rows = [];
+  for (let y = 0; y < height; y++) {
+    let row = \"\";
+    for (let x = 0; x < width; x++) row += cell(x, y);
+    rows.push(row);
+  }
+  return rows;
+}",
+      ),
+      #(
+        "Grid Fill",
+        "O(width × height + n) time · O(width × height) space",
+        "Make a height × width grid of dots, then paint on it back to front: the food, the body, and the head last, so the head wins a cell it shares with the food. grid[y][x] is the line to say out loud: rows come first, so y picks the row and x the column. Array.from with a function builds a new row for each line; Array(height).fill(Array(width)) would put the same row on every line, and painting one cell would paint a whole column. Join each row into a string at the end.",
+        "export function render(game) {
+  const { width, height, snake, food, status } = game;
+  const grid = Array.from({ length: height }, () => Array(width).fill(\".\"));
+  // Paint back to front: whatever is drawn last wins its cell.
+  if (food.length > 0) {
+    const [fx, fy] = food[0];
+    grid[fy][fx] = \"*\";
+  }
+  for (const [x, y] of snake.slice(1)) grid[y][x] = \"o\";
+  const [hx, hy] = snake[0];
+  grid[hy][hx] = status === \"dead\" ? \"X\" : \"H\";
+  return grid.map((row) => row.join(\"\"));
+}",
+      ),
+    ],
+    check: Check(
+      signature: "export function render(game)",
+      starter: "// Draw a snake game as text. A game is { width, height, snake, dir, food,
+// status }: snake is a list of [x, y] cells, head first, and row 0 is the
+// top; food[0] is the food on the board; status is \"playing\" or \"dead\".
+//
+// render(game) returns height strings (one per row, top row first), each
+// width characters long:
+//   \".\"  an empty cell
+//   \"H\"  the head, or \"X\" instead when status is \"dead\"
+//   \"o\"  every other snake cell
+//   \"*\"  food[0] only; the rest of the food is not on the board yet
+// The head is drawn over the food when they share a cell. Do not change the
+// game you were given.
+export function render(game) {
+  // todo
+  return [];
+}",
+      harness: "import * as solution from \"./solution\";
+
+const show = (v: unknown) => JSON.stringify(v) ?? \"undefined\";
+
+function attempt(f: () => unknown): string {
+  try {
+    return show(f());
+  } catch (error) {
+    return `threw ${error}`;
+  }
+}
+
+type Point = [number, number];
+type Game = {
+  width: number;
+  height: number;
+  snake: Point[];
+  dir: \"up\" | \"down\" | \"left\" | \"right\";
+  food: Point[];
+  status: \"playing\" | \"dead\";
+};
+
+const game = (width: number, height: number, snake: Point[], food: Point[] = [], status: Game[\"status\"] = \"playing\"): Game => ({
+  width,
+  height,
+  snake,
+  dir: \"right\",
+  food,
+  status,
+});
+
+export function run(): [string, string, string][] {
+  if (typeof solution.render !== \"function\") throw new Error(\"__signature_mismatch__\");
+  const draw = (g: Game) => () => solution.render(g);
+  return [
+    [\"a one-cell snake in the top-left corner\", show([\"H..\", \"...\"]), attempt(draw(game(3, 2, [[0, 0]])))],
+    [\"rows are y and columns are x\", show([\"....\", \"...H\"]), attempt(draw(game(4, 2, [[3, 1]])))],
+    [\"the body is drawn as o\", show([\"....\", \"ooH.\", \"....\"]), attempt(draw(game(4, 3, [[2, 1], [1, 1], [0, 1]])))],
+    [
+      \"a bent snake\",
+      show([\".H.\", \".oo\", \"..o\"]),
+      attempt(draw(game(3, 3, [[1, 0], [1, 1], [2, 1], [2, 2]]))),
+    ],
+    [
+      \"only food[0] is on the board\",
+      show([\"*..\", \".H.\", \"...\"]),
+      attempt(draw(game(3, 3, [[1, 1]], [[0, 0], [2, 2]]))),
+    ],
+    [\"no food, no star\", show([\"...\", \"oH.\", \"...\"]), attempt(draw(game(3, 3, [[1, 1], [0, 1]], [])))],
+    [
+      \"a dead snake shows X for its head\",
+      show([\"*..\", \".oX\"]),
+      attempt(draw(game(3, 2, [[2, 1], [1, 1]], [[0, 0]], \"dead\"))),
+    ],
+    [
+      \"the head is drawn over the food\",
+      show([\"oH.\", \"...\"]),
+      attempt(draw(game(3, 2, [[1, 0], [0, 0]], [[1, 0], [2, 1]]))),
+    ],
+    [\"a 1 by 1 board\", show([\"H\"]), attempt(draw(game(1, 1, [[0, 0]])))],
+    [\"one long row\", show([\"*...oH\"]), attempt(draw(game(6, 1, [[5, 0], [4, 0]], [[0, 0]])))],
+    [
+      \"the bottom-right corner\",
+      show([\".....\", \".....\", \"....o\", \"*...H\"]),
+      attempt(draw(game(5, 4, [[4, 3], [4, 2]], [[0, 3]]))),
+    ],
+    [
+      \"render does not change the game it was given\",
+      show(game(3, 2, [[1, 0], [0, 0]], [[2, 1], [0, 1]])),
+      attempt(() => {
+        const given = game(3, 2, [[1, 0], [0, 0]], [[2, 1], [0, 1]]);
+        solution.render(given);
+        return given;
+      }),
+    ],
+  ];
+}",
+      graded: True,
+    ),
+  )
+}
+
+pub fn amp13_dictionary_encoding() -> Embedded {
+  Embedded(
+    solutions: [
+      #(
+        "Array indexOf",
+        "O(n·d) time · O(n) space",
+        "The honest baseline the clever version has to beat. It is the problem statement written out, so it is the one you can always reach for when the optimisation will not come — and having it next to the fast version makes clear exactly what the fast version buys.
+
+Keep the dictionary as a plain array and ask it dictionary.indexOf(word) for every word. The array is the output order for free, and -1 tells you the word is new. The cost is the scan: with d unique words each lookup is O(d), so n words cost O(n·d), which turns quadratic when most words are distinct. decode is already linear and is the same as in the Map version.",
+        "export function encode(input) {
+  if (input === \"\") return \"\";
+  const dictionary = [];
+  const indices = [];
+  for (const word of input.split(\",\")) {
+    // A linear scan of the dictionary for every word: O(d) each time.
+    let index = dictionary.indexOf(word);
+    if (index === -1) {
+      index = dictionary.length;
+      dictionary.push(word);
+    }
+    indices.push(index);
+  }
+  return dictionary.join(\",\") + \":\" + indices.join(\",\");
+}
+
+export function decode(compressed) {
+  if (compressed === \"\") return \"\";
+  const [dictionaryPart, indexPart] = compressed.split(\":\");
+  const dictionary = dictionaryPart.split(\",\");
+  return indexPart
+    .split(\",\")
+    .map((index) => dictionary[Number(index)])
+    .join(\",\");
+}",
+      ),
+      #(
+        "Map Word to Index",
+        "O(n) time · O(n) space",
+        "Keep two things side by side: the dictionary array, which fixes the output order, and a Map from word to its position, which answers \"seen it, and where?\" in O(1). A new word gets index dictionary.length and is pushed; a known word reuses its index. Join the dictionary with commas, add a colon, join the indices with commas. decode splits once on the colon (words never hold one), splits both halves on commas, and maps each index back through the dictionary with Number(index), so \"10\" reads as ten and not as \"1\" then \"0\". Say the empty input rule out loud: \"\".split(\",\") is [\"\"], so without the early return you would encode \"\" as \":0\".",
+        "export function encode(input) {
+  if (input === \"\") return \"\";
+  const dictionary = [];
+  const index = new Map(); // word -> its position in dictionary
+  const indices = [];
+  for (const word of input.split(\",\")) {
+    if (!index.has(word)) {
+      index.set(word, dictionary.length);
+      dictionary.push(word);
+    }
+    indices.push(index.get(word));
+  }
+  return dictionary.join(\",\") + \":\" + indices.join(\",\");
+}
+
+export function decode(compressed) {
+  if (compressed === \"\") return \"\";
+  // Words never hold a colon, so the first one is the only one.
+  const [dictionaryPart, indexPart] = compressed.split(\":\");
+  const dictionary = dictionaryPart.split(\",\");
+  return indexPart
+    .split(\",\")
+    .map((index) => dictionary[Number(index)])
+    .join(\",\");
+}",
+      ),
+    ],
+    check: Check(
+      signature: "export function encode(input)
+
+export function decode(compressed)",
+      starter: "// The input is words separated by commas. Every word is non-empty and has no
+// comma or colon in it. encode builds a dictionary of the unique words in the
+// order they first appear, swaps each word for its 0-based index, and returns
+// the dictionary joined by commas, a colon, then the indices joined by commas:
+//   \"USA,USA,Mexico,Canada,Mexico\" -> \"USA,Mexico,Canada:0,0,1,2,1\"
+// decode gets only that string and rebuilds the original exactly.
+// An empty input encodes to \"\" and decodes to \"\".
+export function encode(input) {
+  // todo
+  return \"\";
+}
+
+export function decode(compressed) {
+  // todo
+  return \"\";
+}",
+      harness: "import * as solution from \"./solution\";
+
+const show = (v: unknown) => JSON.stringify(v) ?? \"undefined\";
+
+function attempt(f: () => unknown): string {
+  try {
+    return show(f());
+  } catch (error) {
+    return `threw ${error}`;
+  }
+}
+
+const EXAMPLE = \"USA,USA,USA,USA,Mexico,Canada,Mexico,Mexico,Mexico\";
+
+// Inputs that must come back exactly after encode then decode.
+const ROUND_TRIPS: string[] = [
+  EXAMPLE,
+  \"solo\",
+  \"a,a,a,a\",
+  \"x,y,z\",
+  \"\",
+  \"red,green,blue,cyan,magenta,red\",
+  \"a,ab,a,abc,ab\",
+  \"USA,usa,USA\",
+  \"w0,w1,w2,w3,w4,w5,w6,w7,w8,w9,w10,w11,w10,w0\",
+];
+
+export function run(): [string, string, string][] {
+  if (typeof solution.encode !== \"function\") throw new Error(\"__signature_mismatch__\");
+  if (typeof solution.decode !== \"function\") throw new Error(\"__signature_mismatch__\");
+  const encode = (input: string) => () => solution.encode(input);
+  const decode = (compressed: string) => () => solution.decode(compressed);
+  return [
+    [\"encode the example\", show(\"USA,Mexico,Canada:0,0,0,0,1,2,1,1,1\"), attempt(encode(EXAMPLE))],
+    [\"decode the example\", show(EXAMPLE), attempt(decode(\"USA,Mexico,Canada:0,0,0,0,1,2,1,1,1\"))],
+    [\"encode one word\", show(\"solo:0\"), attempt(encode(\"solo\"))],
+    [\"encode the same word every time\", show(\"a:0,0,0\"), attempt(encode(\"a,a,a\"))],
+    [\"encode all different words\", show(\"x,y,z:0,1,2\"), attempt(encode(\"x,y,z\"))],
+    [\"the dictionary is in order of first appearance, not sorted\", show(\"pear,apple:0,1,0\"), attempt(encode(\"pear,apple,pear\"))],
+    [\"a word repeated far apart gets its first index back\", show(\"red,green,blue,cyan:0,1,2,3,0\"), attempt(encode(\"red,green,blue,cyan,red\"))],
+    [\"words that are prefixes of each other stay apart\", show(\"a,ab,abc:0,1,0,2,1\"), attempt(encode(\"a,ab,a,abc,ab\"))],
+    [\"an empty input encodes to an empty string\", show(\"\"), attempt(encode(\"\"))],
+    [\"an empty string decodes to an empty input\", show(\"\"), attempt(decode(\"\"))],
+    [\"decode an index with two digits\", show(\"k,a,k\"), attempt(decode(\"a,b,c,d,e,f,g,h,i,j,k:10,0,10\"))],
+    [\"every input comes back exactly after a round trip\", show(ROUND_TRIPS), attempt(() => ROUND_TRIPS.map((s) => solution.decode(solution.encode(s))))],
+  ];
+}",
+      graded: True,
+    ),
+  )
+}
+
+pub fn amp14_swap_kth_head() -> Embedded {
+  Embedded(
+    solutions: [
+      #(
+        "Array of Nodes",
+        "O(n) time · O(n) space",
+        "The honest baseline the clever version has to beat. It is the problem statement written out, so it is the one you can always reach for when the optimisation will not come — and having it next to the fast version makes clear exactly what the fast version buys.
+
+Push every node into an array, swap slot 0 with slot n - k, then relink every next from the array, with the last one set to null. It moves nodes, not values, and has no adjacent special case because every link is rewritten. It breaks the O(1) memory rule, which is why it is the baseline: say it first, then say what the pointer versions save.",
+        "export function swapKthWithHead(head, k) {
+  // O(n) memory: hold every node, swap two slots, then relink the lot.
+  const nodes = [];
+  for (let node = head; node !== null; node = node.next) nodes.push(node);
+  const t = nodes.length - k;
+  [nodes[0], nodes[t]] = [nodes[t], nodes[0]];
+  for (let i = 0; i < nodes.length; i++) nodes[i].next = nodes[i + 1] ?? null;
+  return nodes[0];
+}",
+      ),
+      #(
+        "Count Then Walk",
+        "O(n) time · O(1) space",
+        "Two passes. The first counts n; if k == n the target is the head and you return it. The second walks to the node just before the target, at 0-based position n - k - 1. Then relink three pointers, or two when the target is the second node. Same answer as the two pointer version and just as fast in big O; the only cost is reading the list twice, which an interviewer may ask you to avoid.",
+        "export function swapKthWithHead(head, k) {
+  // First pass: count the nodes.
+  let n = 0;
+  for (let node = head; node !== null; node = node.next) n++;
+  if (k === n) return head;
+
+  // Second pass: the target is node n - k (0-based), so stop one before it.
+  let before = head;
+  for (let i = 1; i < n - k; i++) before = before.next;
+  const target = before.next;
+
+  if (before === head) {
+    head.next = target.next;
+    target.next = head;
+    return target;
+  }
+  const afterHead = head.next;
+  before.next = head;
+  head.next = target.next;
+  target.next = afterHead;
+  return target;
+}",
+      ),
+      #(
+        "Two Pointers, One Pass",
+        "O(n) time · O(1) space",
+        "Send ahead k nodes past the head. If it falls off the end, k == n and the head is its own target. Otherwise move ahead and before together until ahead is the tail: the gap never changes, so before stops on the node whose next is the target. In general three links change: before.next = head, head.next = target.next, target.next = the old head.next. When the target is the second node, before is the head itself, and the general order leaves the target pointing at itself. Handle it apart: head.next = target.next, target.next = head. Return target as the new head.",
+        "export function swapKthWithHead(head, k) {
+  // Put ahead k nodes past the head. Null means k == n: the target is the head.
+  let ahead = head;
+  for (let i = 0; i < k; i++) ahead = ahead.next;
+  if (ahead === null) return head;
+
+  // Move both until ahead is the tail. The gap stays k, so before ends one
+  // node short of the k-th from the end: the node whose next is the target.
+  let before = head;
+  while (ahead.next !== null) {
+    ahead = ahead.next;
+    before = before.next;
+  }
+  const target = before.next;
+
+  // Adjacent: the target is the second node, and its before is the head.
+  if (before === head) {
+    head.next = target.next;
+    target.next = head;
+    return target;
+  }
+  const afterHead = head.next;
+  before.next = head;
+  head.next = target.next;
+  target.next = afterHead;
+  return target;
+}",
+      ),
+    ],
+    check: Check(
+      signature: "export function swapKthWithHead(head, k)",
+      starter: "// head is the first node of a singly linked list of { val, next } nodes, and
+// 1 <= k <= n. Swap the k-th node from the end with the head by relinking
+// next pointers: never change a node's val, and use O(1) extra memory.
+// Return the new head. When k == n the target is the head: return it as is.
+//   1 -> 2 -> 3 -> 4 -> 5 -> 6, k = 2  ->  5 -> 2 -> 3 -> 4 -> 1 -> 6
+export function swapKthWithHead(head, k) {
+  // todo
+  return head;
+}",
+      harness: "import * as solution from \"./solution\";
+
+type ListNode = { val: number; next: ListNode | null };
+
+const show = (v: unknown) => JSON.stringify(v) ?? \"undefined\";
+
+function attempt(f: () => unknown): string {
+  try {
+    return show(f());
+  } catch (error) {
+    return `threw ${error}`;
+  }
+}
+
+// Builds the list, swaps, and reads it back as vals. Besides the vals it checks
+// that the original nodes were relinked: none made, none changed, and the
+// nodes themselves (not just their vals) are in the swapped order.
+function swapped(vals: number[], k: number): () => unknown {
+  return () => {
+    const originals: ListNode[] = vals.map((val) => ({ val, next: null }));
+    originals.forEach((node, i) => (node.next = originals[i + 1] ?? null));
+
+    const head = solution.swapKthWithHead(originals[0], k) as ListNode | null;
+
+    const seen: ListNode[] = [];
+    for (let node = head; node !== null && node !== undefined; node = node.next) {
+      seen.push(node);
+      if (seen.length > vals.length) return \"the list loops back on itself\";
+    }
+    if (originals.some((node, i) => node.val !== vals[i])) return \"values were swapped, not nodes\";
+    if (seen.some((node) => !originals.includes(node))) return \"new nodes were made, not relinked\";
+
+    const order = originals.slice();
+    const t = vals.length - k;
+    [order[0], order[t]] = [order[t], order[0]];
+    const result = seen.map((node) => node.val);
+    const sameVals = show(result) === show(order.map((node) => node.val));
+    if (sameVals && seen.some((node, i) => node !== order[i])) return \"right vals, but the nodes did not move\";
+    return result;
+  };
+}
+
+const ONE_TO_SIX = [1, 2, 3, 4, 5, 6];
+
+export function run(): [string, string, string][] {
+  if (typeof solution.swapKthWithHead !== \"function\") throw new Error(\"__signature_mismatch__\");
+  return [
+    [\"k = 1 swaps the head with the tail\", show([6, 2, 3, 4, 5, 1]), attempt(swapped(ONE_TO_SIX, 1))],
+    [\"k = 2 swaps the head with the second to last\", show([5, 2, 3, 4, 1, 6]), attempt(swapped(ONE_TO_SIX, 2))],
+    [\"k = 5: the target is right after the head\", show([2, 1, 3, 4, 5, 6]), attempt(swapped(ONE_TO_SIX, 5))],
+    [\"k = n: the target is the head, nothing changes\", show(ONE_TO_SIX), attempt(swapped(ONE_TO_SIX, 6))],
+    [\"the middle of an odd length list\", show([3, 2, 1, 4, 5]), attempt(swapped([1, 2, 3, 4, 5], 3))],
+    [\"a single node\", show([7]), attempt(swapped([7], 1))],
+    [\"two nodes, k = 1\", show([2, 1]), attempt(swapped([1, 2], 1))],
+    [\"two nodes, k = 2\", show([1, 2]), attempt(swapped([1, 2], 2))],
+    [\"three nodes, k = 1\", show([3, 2, 1]), attempt(swapped([1, 2, 3], 1))],
+    [\"three nodes, k = 2: the target is right after the head\", show([2, 1, 3]), attempt(swapped([1, 2, 3], 2))],
+    [\"a longer list\", show([8, 2, 3, 4, 5, 6, 7, 1, 9, 10]), attempt(swapped([1, 2, 3, 4, 5, 6, 7, 8, 9, 10], 3))],
+    [\"equal vals still have to move as nodes\", show([4, 9, 4, 4]), attempt(swapped([4, 9, 4, 4], 1))],
+  ];
+}",
+      graded: True,
+    ),
+  )
+}
+
+pub fn amp15_events_per_user() -> Embedded {
+  Embedded(
+    solutions: [
+      #(
+        "Brute Force",
+        "O(u·n) time · O(u) space",
+        "List the distinct users, then for each one scan every event again and count theirs. It is the question written out word for word, so it is easy to get right, but u users means u full passes. Write it only if the map version will not come, and say out loud that a map removes the repeated scans.",
+        "export function countByUser(events, eventType) {
+  const wanted = events.filter((event) => eventType === undefined || event.event_type === eventType);
+  const users = [];
+  for (const event of wanted) {
+    if (!users.includes(event.user_id)) users.push(event.user_id);
+  }
+  // For every user, scan the whole list again and count their events.
+  const rows = [];
+  for (const userId of users) {
+    let count = 0;
+    for (const event of wanted) {
+      if (event.user_id === userId) count++;
+    }
+    rows.push([userId, count]);
+  }
+  return rows.sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1));
+}",
+      ),
+      #(
+        "Object Tally",
+        "O(n + u log u) time · O(u) space",
+        "Filter, then reduce into a plain object keyed by user id, and let Object.entries hand back the [userId, count] pairs. Same cost as the Map version. Start the object from Object.create(null) so an id like \"constructor\" or \"__proto__\" does not collide with built-in keys, and know that every key comes back as a string: a numeric user_id would turn into \"42\".",
+        "export function countByUser(events, eventType) {
+  const counts = events
+    .filter((event) => eventType === undefined || event.event_type === eventType)
+    .reduce((tally, event) => {
+      tally[event.user_id] = (tally[event.user_id] ?? 0) + 1;
+      return tally;
+    }, Object.create(null));
+  // Object.entries gives [key, value] pairs, the shape the answer wants.
+  return Object.entries(counts).sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1));
+}",
+      ),
+      #(
+        "Map and Sort",
+        "O(n + u log u) time · O(u) space",
+        "One pass fills a Map from user id to count, skipping events of the wrong type. Spreading the Map gives [userId, count] pairs, already the shape of the answer. Sort by count descending, and when counts tie, by user id ascending: b[1] - a[1] is 0 on a tie, so || falls through to the id comparison. Compare ids with < rather than subtracting, because they are strings. The sort only touches the u users, not the n events.",
+        "export function countByUser(events, eventType) {
+  const counts = new Map();
+  for (const event of events) {
+    if (eventType !== undefined && event.event_type !== eventType) continue;
+    counts.set(event.user_id, (counts.get(event.user_id) ?? 0) + 1);
+  }
+  // Most events first; a tie goes to the smaller user id. Two entries never
+  // share a user id, so the id comparison never has to return 0.
+  return [...counts].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1));
+}",
+      ),
+    ],
+    check: Check(
+      signature: "export function countByUser(events, eventType)",
+      starter: "// Events look like { user_id, event_type, time, insert_id }. Count each user's
+// events, keeping only those whose event_type is eventType when one is given
+// (undefined means every type). Return [[userId, count], ...] with the biggest
+// count first and ties by userId ascending. Do not change the input.
+export function countByUser(events, eventType) {
+  // todo
+  return [];
+}",
+      harness: "import * as solution from \"./solution\";
+
+type Event = { user_id: string; event_type: string; time: number; insert_id?: string };
+
+const show = (v: unknown) => JSON.stringify(v) ?? \"undefined\";
+
+function attempt(f: () => unknown): string {
+  try {
+    return show(f());
+  } catch (error) {
+    return `threw ${error}`;
+  }
+}
+
+// \"u1:view u2:cart\" is u1 did view_item, then u2 did add_to_cart, a minute apart.
+const types: Record<string, string> = { view: \"view_item\", cart: \"add_to_cart\", buy: \"checkout\" };
+const events = (spec: string): Event[] =>
+  spec.split(\" \").filter(Boolean).map((part, i) => {
+    const [user_id, short] = part.split(\":\");
+    return { user_id, event_type: types[short] ?? short, time: 1767603600000 + i * 60000, insert_id: `e${i}` };
+  });
+
+export function run(): [string, string, string][] {
+  if (typeof solution.countByUser !== \"function\") throw new Error(\"__signature_mismatch__\");
+  const count = (spec: string, eventType?: string) => () => solution.countByUser(events(spec), eventType);
+  const unchanged = () => {
+    const input = events(\"u2:view u1:cart u2:buy u1:view\");
+    const before = JSON.stringify(input);
+    solution.countByUser(input, \"view_item\");
+    solution.countByUser(input, undefined);
+    return JSON.stringify(input) === before ? \"unchanged\" : \"changed\";
+  };
+  return [
+    [\"no events\", show([]), attempt(count(\"\"))],
+    [\"one event\", show([[\"u1\", 1]]), attempt(count(\"u1:view\"))],
+    [\"no event type counts every type\", show([[\"u1\", 3], [\"u2\", 1]]), attempt(count(\"u1:view u1:cart u2:view u1:buy\"))],
+    [\"only the given event type\", show([[\"u2\", 2], [\"u1\", 1]]), attempt(count(\"u1:view u2:view u1:cart u2:view u2:cart\", \"view_item\"))],
+    [\"a user with none of that type is left out\", show([[\"u1\", 1]]), attempt(count(\"u1:buy u2:view u2:cart\", \"checkout\"))],
+    [\"a type nobody did gives an empty list\", show([]), attempt(count(\"u1:view u2:cart\", \"refund\"))],
+    [\"most events first\", show([[\"u3\", 3], [\"u1\", 2], [\"u2\", 1]]), attempt(count(\"u1:view u2:view u3:view u1:view u3:view u3:view\"))],
+    [\"a tie goes to the smaller user id\", show([[\"a\", 2], [\"b\", 2], [\"c\", 1]]), attempt(count(\"c:view b:view b:view a:view a:view\"))],
+    [\"ties sort below bigger counts\", show([[\"z\", 3], [\"m\", 1], [\"n\", 1]]), attempt(count(\"n:view z:view m:view z:view z:view\"))],
+    [\"does not change the input\", show(\"unchanged\"), attempt(unchanged)],
+  ];
+}",
+      graded: True,
+    ),
+  )
+}
+
+pub fn amp16_dedupe_events() -> Embedded {
+  Embedded(
+    solutions: [
+      #(
+        "Brute Force",
+        "O(n²) time · O(n) space",
+        "Keep an event when findIndex says it is the first one with its insert_id. One filter line, and it reads like the rule, but findIndex scans from the start for every event, so a batch of n events costs about n²/2 comparisons. Fine for a batch of ten; an SDK sends up to a thousand at a time, and a server sees millions.",
+        "export function dedupe(events) {
+  // Keep an event when it is the first one carrying its insert_id. findIndex
+  // scans from the start every time, which is what makes this O(n²).
+  return events.filter(
+    (event, i) =>
+      event.insert_id === undefined ||
+      events.findIndex((other) => other.insert_id === event.insert_id) === i,
+  );
+}",
+      ),
+      #(
+        "Seen Set",
+        "O(n) time · O(n) space",
+        "Walk the events once with a Set of insert_ids already kept. An id in the Set is a retry, so skip it; otherwise add it and keep the event. Arrival order comes for free because you push in the order you read. An event with no insert_id never touches the Set: there is nothing to match it against, so dropping it would lose real data. This is the same Set the mock-1 store keeps in #seenInsertIds, only scoped to one call.",
+        "export function dedupe(events) {
+  const seen = new Set();
+  const kept = [];
+  for (const event of events) {
+    const id = event.insert_id;
+    // No insert_id: nothing to compare it against, so it always stays.
+    if (id !== undefined) {
+      if (seen.has(id)) continue;
+      seen.add(id);
+    }
+    kept.push(event);
+  }
+  return kept;
+}",
+      ),
+    ],
+    check: Check(
+      signature: "export function dedupe(events)",
+      starter: "// SDKs retry failed sends, so the same event can arrive twice with the same
+// insert_id. Keep the first event for each insert_id, in arrival order. An
+// event with no insert_id is always kept. Return a new array and do not change
+// the input.
+export function dedupe(events) {
+  // todo
+  return [];
+}",
+      harness: "import * as solution from \"./solution\";
+
+type Event = { user_id: string; event_type: string; time: number; insert_id?: string };
+
+const show = (v: unknown) => JSON.stringify(v) ?? \"undefined\";
+
+function attempt(f: () => unknown): string {
+  try {
+    return show(f());
+  } catch (error) {
+    return `threw ${error}`;
+  }
+}
+
+const T = 1767603600000;
+const ev = (insert_id: string | undefined, time: number, user_id = \"u1\", event_type = \"view_item\"): Event =>
+  insert_id === undefined ? { user_id, event_type, time } : { user_id, event_type, time, insert_id };
+
+export function run(): [string, string, string][] {
+  if (typeof solution.dedupe !== \"function\") throw new Error(\"__signature_mismatch__\");
+  const { dedupe } = solution;
+  const a = ev(\"a\", T);
+  const b = ev(\"b\", T + 1000, \"u2\", \"add_to_cart\");
+  const c = ev(\"c\", T + 2000);
+  const aRetry = ev(\"a\", T + 5000);
+  const bare = ev(undefined, T + 3000);
+  const unchanged = () => {
+    const input = [a, aRetry, bare, b, ev(\"b\", T + 9000)];
+    const before = JSON.stringify(input);
+    dedupe(input);
+    return JSON.stringify(input) === before ? \"unchanged\" : \"changed\";
+  };
+  const fresh = () => {
+    const input = [a, b, c];
+    return dedupe(input) === input ? \"same array\" : \"new array\";
+  };
+  return [
+    [\"no events\", show([]), attempt(() => dedupe([]))],
+    [\"one event\", show([a]), attempt(() => dedupe([a]))],
+    [\"no repeats keeps everything in order\", show([a, b, c]), attempt(() => dedupe([a, b, c]))],
+    [\"a retry is dropped\", show([a, b]), attempt(() => dedupe([a, b, { ...a }]))],
+    [\"the first copy wins even when the retry differs\", show([a, b]), attempt(() => dedupe([a, b, aRetry]))],
+    [\"three copies keep one\", show([b, a]), attempt(() => dedupe([b, a, { ...a }, { ...b }, aRetry]))],
+    [\"arrival order is kept, not time order\", show([c, a, b]), attempt(() => dedupe([c, a, b, { ...c }]))],
+    [\"an event with no insert_id is always kept\", show([bare, a, { ...bare }]), attempt(() => dedupe([bare, a, { ...bare }, { ...a }]))],
+    [\"only no-insert_id events\", show([bare, bare, bare]), attempt(() => dedupe([bare, bare, bare]))],
+    [\"returns a new array\", show(\"new array\"), attempt(fresh)],
+    [\"does not change the input\", show(\"unchanged\"), attempt(unchanged)],
+  ];
+}",
+      graded: True,
+    ),
+  )
+}
+
+pub fn amp17_sessions() -> Embedded {
+  Embedded(
+    solutions: [
+      #(
+        "Sort Once and Walk",
+        "O(n log n) time · O(n) space",
+        "Copy the events and sort the copy by user id, then by time. Now each user's events sit together in time order, and one walk does the rest: extend the open session when the event has the same user and a gap of at most gapMs, otherwise open a new one. No grouping step, but the comparator has two keys and the walk has to notice a change of user as well as a long gap. Sorting a copy, not the input, is what keeps the caller's array as it was.",
+        "export function sessions(events, gapMs) {
+  // One sort on a copy puts each user's events together, in time order.
+  const sorted = [...events].sort((a, b) =>
+    a.user_id !== b.user_id ? (a.user_id < b.user_id ? -1 : 1) : a.time - b.time,
+  );
+  const result = [];
+  let current = null;
+  for (const event of sorted) {
+    if (current && current.userId === event.user_id && event.time - current.end <= gapMs) {
+      current.end = event.time;
+      current.count++;
+    } else {
+      // A new user, or too long a gap: open a session. It is already in
+      // result, so later events extend it in place.
+      current = { userId: event.user_id, start: event.time, end: event.time, count: 1 };
+      result.push(current);
+    }
+  }
+  return result;
+}",
+      ),
+      #(
+        "Group Then Sort",
+        "O(n log n) time · O(n) space",
+        "Group each user's times into their own array with a Map, then sort each array. The arrays are new, so sorting them never touches the input. For each user in sorted id order, walk the times keeping one open session: a gap of more than gapMs since the previous event (the session's end, not its start) closes it and opens the next. Each user's sessions come out in start order, so the result needs no final sort. The strict > is the whole boundary rule: exactly gapMs stays in.",
+        "export function sessions(events, gapMs) {
+  // Each user's times in a fresh array, so sorting them leaves the input alone.
+  const byUser = new Map();
+  for (const event of events) {
+    const times = byUser.get(event.user_id);
+    if (times) times.push(event.time);
+    else byUser.set(event.user_id, [event.time]);
+  }
+
+  const result = [];
+  for (const userId of [...byUser.keys()].sort()) {
+    const times = byUser.get(userId).sort((a, b) => a - b);
+    let current = { userId, start: times[0], end: times[0], count: 1 };
+    for (const time of times.slice(1)) {
+      // Measure from the previous event (current.end), not from the start.
+      if (time - current.end > gapMs) {
+        result.push(current);
+        current = { userId, start: time, end: time, count: 1 };
+      } else {
+        current.end = time;
+        current.count++;
+      }
+    }
+    result.push(current);
+  }
+  return result;
+}",
+      ),
+    ],
+    check: Check(
+      signature: "export function sessions(events, gapMs)",
+      starter: "// Group each user's events into sessions by time. Events may arrive out of
+// order. A new session starts when the gap since that user's previous event is
+// more than gapMs; a gap of exactly gapMs stays in the same session. Return
+// [{ userId, start, end, count }] sorted by userId, then start. Do not change
+// the input.
+export function sessions(events, gapMs) {
+  // todo
+  return [];
+}",
+      harness: "import * as solution from \"./solution\";
+
+type Event = { user_id: string; event_type: string; time: number; insert_id?: string };
+type Session = { userId: string; start: number; end: number; count: number };
+
+const show = (v: unknown) => JSON.stringify(v) ?? \"undefined\";
+
+function attempt(f: () => unknown): string {
+  try {
+    return show(f());
+  } catch (error) {
+    return `threw ${error}`;
+  }
+}
+
+// Times are minutes after a fixed instant; the gap is 30 minutes.
+const T = 1767603600000;
+const MIN = 60000;
+const GAP = 30 * MIN;
+const at = (minutes: number) => T + minutes * MIN;
+
+// \"u1@0 u1@10 u2@5\" is u1 at minute 0, u1 at minute 10, u2 at minute 5.
+const events = (spec: string): Event[] =>
+  spec.split(\" \").filter(Boolean).map((part, i) => {
+    const [user_id, minutes] = part.split(\"@\");
+    return { user_id, event_type: \"view_item\", time: at(Number(minutes)), insert_id: `e${i}` };
+  });
+
+const session = (userId: string, start: number, end: number, count: number): Session => ({
+  userId,
+  start: at(start),
+  end: at(end),
+  count,
+});
+
+// Key order is not part of the answer: rebuild each session in one order.
+const tidy = (out: unknown) =>
+  Array.isArray(out)
+    ? out.map((s) => ({ userId: s?.userId, start: s?.start, end: s?.end, count: s?.count }))
+    : out;
+
+export function run(): [string, string, string][] {
+  if (typeof solution.sessions !== \"function\") throw new Error(\"__signature_mismatch__\");
+  const split = (spec: string, gapMs = GAP) => () => tidy(solution.sessions(events(spec), gapMs));
+  const unchanged = () => {
+    const input = events(\"u2@40 u1@0 u2@0 u1@90 u1@10\");
+    const before = JSON.stringify(input);
+    solution.sessions(input, GAP);
+    return JSON.stringify(input) === before ? \"unchanged\" : \"changed\";
+  };
+  const exactlyOver = () => {
+    const input: Event[] = [
+      { user_id: \"u1\", event_type: \"view_item\", time: T },
+      { user_id: \"u1\", event_type: \"view_item\", time: T + GAP + 1 },
+    ];
+    return tidy(solution.sessions(input, GAP));
+  };
+  return [
+    [\"no events\", show([]), attempt(split(\"\"))],
+    [\"one event is a session that starts and ends at once\", show([session(\"u1\", 0, 0, 1)]), attempt(split(\"u1@0\"))],
+    [\"events close together are one session\", show([session(\"u1\", 0, 25, 3)]), attempt(split(\"u1@0 u1@10 u1@25\"))],
+    [\"a long gap starts a new session\", show([session(\"u1\", 0, 10, 2), session(\"u1\", 50, 50, 1)]), attempt(split(\"u1@0 u1@10 u1@50\"))],
+    [\"a gap of exactly gapMs stays in the session\", show([session(\"u1\", 0, 30, 2)]), attempt(split(\"u1@0 u1@30\"))],
+    [\"one ms over gapMs splits\", show([{ userId: \"u1\", start: T, end: T, count: 1 }, { userId: \"u1\", start: T + GAP + 1, end: T + GAP + 1, count: 1 }]), attempt(exactlyOver)],
+    [\"the gap is from the previous event, not the session start\", show([session(\"u1\", 0, 60, 4)]), attempt(split(\"u1@0 u1@20 u1@40 u1@60\"))],
+    [\"out-of-order times are sorted first\", show([session(\"u1\", 0, 20, 3), session(\"u1\", 100, 110, 2)]), attempt(split(\"u1@110 u1@20 u1@0 u1@100 u1@10\"))],
+    [\"two events at the same time both count\", show([session(\"u1\", 5, 5, 2)]), attempt(split(\"u1@5 u1@5\"))],
+    [\"each user has their own sessions, sorted by user id\", show([session(\"a\", 0, 10, 2), session(\"b\", 0, 0, 1), session(\"c\", 0, 0, 1)]), attempt(split(\"c@0 b@0 a@10 a@0\"))],
+    [\"interleaved users do not share a session\", show([session(\"u1\", 0, 60, 3), session(\"u2\", 15, 15, 1), session(\"u2\", 100, 100, 1)]), attempt(split(\"u1@0 u2@15 u1@30 u1@60 u2@100\"))],
+    [\"does not change the input\", show(\"unchanged\"), attempt(unchanged)],
+  ];
+}",
+      graded: True,
+    ),
+  )
+}
+
 pub fn amp1_snake() -> Embedded {
   Embedded(
     solutions: [
@@ -1288,6 +2383,551 @@ export function run(): [string, string, string][] {
 
 // Worked out once with this fnv1a; any correct evaluate gets the same count.
 const HALF = 501;",
+      graded: True,
+    ),
+  )
+}
+
+pub fn amp7_snake_next_head() -> Embedded {
+  Embedded(
+    solutions: [
+      #(
+        "Switch",
+        "O(1) time · O(1) space",
+        "A switch on the direction, changing a copy of x or y. It says the same thing as the table in more lines, and an unknown direction falls through and returns the head unmoved rather than throwing. inBounds is written as two ranges, 0 <= x && x < width, which reads like the maths and puts both edges of each range side by side, so the strict < on the far edge is hard to miss.",
+        "export function nextHead(head, dir) {
+  let [x, y] = head;
+  switch (dir) {
+    case \"up\": y -= 1; break;
+    case \"down\": y += 1; break;
+    case \"left\": x -= 1; break;
+    case \"right\": x += 1; break;
+  }
+  return [x, y];
+}
+
+export function inBounds(point, width, height) {
+  const [x, y] = point;
+  return 0 <= x && x < width && 0 <= y && y < height;
+}",
+      ),
+      #(
+        "Delta Table",
+        "O(1) time · O(1) space",
+        "A table maps each direction to the step it takes, so nextHead is one lookup and one addition, and the rule \"up is y - 1\" is written once, where you can see it. inBounds keeps the far edge honest: the board has width columns numbered 0 to width - 1, so x < width, never x <= width. Returning a fresh array keeps the caller's head unchanged, which matters as soon as the snake keeps that same array in its body.",
+        "const DELTA = {
+  up: [0, -1],
+  down: [0, 1],
+  left: [-1, 0],
+  right: [1, 0],
+};
+
+export function nextHead(head, dir) {
+  const [dx, dy] = DELTA[dir];
+  return [head[0] + dx, head[1] + dy];
+}
+
+export function inBounds(point, width, height) {
+  const [x, y] = point;
+  return x >= 0 && y >= 0 && x < width && y < height;
+}",
+      ),
+    ],
+    check: Check(
+      signature: "export function nextHead(head, dir)
+
+export function inBounds(point, width, height)",
+      starter: "// Two small helpers every snake game needs. A point is [x, y], and row 0 is
+// the top of the board, so \"up\" is y - 1 and \"down\" is y + 1.
+//
+// nextHead(head, dir): the cell one step from head in dir (\"up\", \"down\",
+// \"left\" or \"right\"). Return a new point; leave head as it was.
+//
+// inBounds(point, width, height): true when the point is on the board, that
+// is columns 0 to width - 1 and rows 0 to height - 1.
+export function nextHead(head, dir) {
+  // todo
+  return head;
+}
+
+export function inBounds(point, width, height) {
+  // todo
+  return true;
+}",
+      harness: "import * as solution from \"./solution\";
+
+const show = (v: unknown) => JSON.stringify(v) ?? \"undefined\";
+
+function attempt(f: () => unknown): string {
+  try {
+    return show(f());
+  } catch (error) {
+    return `threw ${error}`;
+  }
+}
+
+type Point = [number, number];
+type Dir = \"up\" | \"down\" | \"left\" | \"right\";
+
+export function run(): [string, string, string][] {
+  if (typeof solution.nextHead !== \"function\" || typeof solution.inBounds !== \"function\") {
+    throw new Error(\"__signature_mismatch__\");
+  }
+  const next = (head: Point, dir: Dir) => () => solution.nextHead(head, dir);
+  const onBoard = (point: Point, width: number, height: number) => () => solution.inBounds(point, width, height);
+  return [
+    [\"up goes toward row 0\", show([2, 1]), attempt(next([2, 2], \"up\"))],
+    [\"down goes away from row 0\", show([2, 3]), attempt(next([2, 2], \"down\"))],
+    [\"left takes one off x\", show([1, 2]), attempt(next([2, 2], \"left\"))],
+    [\"right adds one to x\", show([3, 2]), attempt(next([2, 2], \"right\"))],
+    [\"up from the top row gives y = -1\", show([3, -1]), attempt(next([3, 0], \"up\"))],
+    [
+      \"nextHead leaves the head it was given alone\",
+      show({ moved: [1, 4], head: [1, 3] }),
+      attempt(() => {
+        const head: Point = [1, 3];
+        const moved = solution.nextHead(head, \"down\");
+        return { moved, head };
+      }),
+    ],
+    [
+      \"both top corners and both bottom corners are on the board\",
+      show([true, true, true, true]),
+      attempt(() => [
+        solution.inBounds([0, 0], 5, 4),
+        solution.inBounds([4, 0], 5, 4),
+        solution.inBounds([0, 3], 5, 4),
+        solution.inBounds([4, 3], 5, 4),
+      ]),
+    ],
+    [\"x equal to width is off the board\", show(false), attempt(onBoard([5, 2], 5, 4))],
+    [\"y equal to height is off the board\", show(false), attempt(onBoard([2, 4], 5, 4))],
+    [
+      \"a negative x or y is off the board\",
+      show([false, false]),
+      attempt(() => [solution.inBounds([-1, 2], 5, 4), solution.inBounds([2, -1], 5, 4)]),
+    ],
+    [
+      \"on a wide, short board, x and y have different limits\",
+      show([true, false]),
+      attempt(() => [solution.inBounds([6, 2], 7, 3), solution.inBounds([2, 6], 7, 3)]),
+    ],
+    [
+      \"right from the right edge leaves the board\",
+      show(false),
+      attempt(() => solution.inBounds(solution.nextHead([4, 0], \"right\"), 5, 5)),
+    ],
+  ];
+}",
+      graded: True,
+    ),
+  )
+}
+
+pub fn amp8_snake_turn() -> Embedded {
+  Embedded(
+    solutions: [
+      #(
+        "Switch",
+        "O(1) time · O(1) space",
+        "A switch with stacked cases maps the keys, and the reversal test needs no OPPOSITE table: once the same direction has been ruled out, a new direction on the same axis (both vertical or both horizontal) can only be straight back. It is the same rule said through geometry instead of a lookup, and it is the version to show if the interviewer asks for fewer moving parts.",
+        "function keyDir(key) {
+  switch (key) {
+    case \"ArrowUp\": case \"w\": case \"W\": return \"up\";
+    case \"ArrowDown\": case \"s\": case \"S\": return \"down\";
+    case \"ArrowLeft\": case \"a\": case \"A\": return \"left\";
+    case \"ArrowRight\": case \"d\": case \"D\": return \"right\";
+    default: return null;
+  }
+}
+
+const vertical = (dir) => dir === \"up\" || dir === \"down\";
+
+export function turn(game, key) {
+  const dir = keyDir(key);
+  if (game.status === \"dead\" || dir === null || dir === game.dir) return game;
+  // Same axis but not the same direction can only mean straight back.
+  const reverses = vertical(dir) === vertical(game.dir);
+  if (reverses && game.snake.length > 1) return game;
+  return { ...game, dir };
+}",
+      ),
+      #(
+        "Key Table",
+        "O(1) time · O(1) space",
+        "A Map from key to direction holds every binding in one place, so adding WASD capitals is one line each, and a Map has no inherited keys, so a press like \"constructor\" cannot match by accident the way it can on a plain object. Then the checks run in order: a dead game, an unknown key or the same direction returns the game as it is; a reversal is ignored only when there is a neck to run into; anything else returns a new object with the new dir. Spreading the game is what keeps turn pure: writing game.dir = dir would change the caller's state, and a React app comparing references would never see the turn.",
+        "const KEYS = new Map([
+  [\"ArrowUp\", \"up\"], [\"w\", \"up\"], [\"W\", \"up\"],
+  [\"ArrowDown\", \"down\"], [\"s\", \"down\"], [\"S\", \"down\"],
+  [\"ArrowLeft\", \"left\"], [\"a\", \"left\"], [\"A\", \"left\"],
+  [\"ArrowRight\", \"right\"], [\"d\", \"right\"], [\"D\", \"right\"],
+]);
+
+const OPPOSITE = { up: \"down\", down: \"up\", left: \"right\", right: \"left\" };
+
+export function turn(game, key) {
+  if (game.status === \"dead\") return game;
+  const dir = KEYS.get(key);
+  if (dir === undefined || dir === game.dir) return game;
+  if (game.snake.length > 1 && dir === OPPOSITE[game.dir]) return game;
+  return { ...game, dir };
+}",
+      ),
+    ],
+    check: Check(
+      signature: "export function turn(game, key)",
+      starter: "// Fix and finish. turn() was written in a hurry and the harness says some of
+// it is wrong. Run it first and read what fails before you change anything.
+//
+// A game is { width, height, snake, dir, food, status }: snake is a list of
+// [x, y] cells, head first; dir is \"up\", \"down\", \"left\" or \"right\"; status is
+// \"playing\" or \"dead\".
+//
+// turn(game, key) handles one key press:
+// - \"ArrowUp\", \"w\" or \"W\" means up; \"ArrowDown\", \"s\" or \"S\" down;
+//   \"ArrowLeft\", \"a\" or \"A\" left; \"ArrowRight\", \"d\" or \"D\" right.
+// - Any other key returns the game unchanged.
+// - A turn straight back into the snake's neck (the opposite of game.dir,
+//   when the snake is longer than one cell) is ignored.
+// - A dead game is returned unchanged.
+// - Never change the game you were given: return a new one when dir changes.
+const KEYS = {
+  ArrowUp: \"up\",
+  w: \"up\",
+  ArrowDown: \"down\",
+  s: \"down\",
+  ArrowLeft: \"left\",
+  a: \"left\",
+  ArrowRight: \"right\",
+  d: \"right\",
+};
+
+const OPPOSITE = { up: \"down\", down: \"up\", left: \"right\", right: \"left\" };
+
+export function turn(game, key) {
+  if (game.status === \"dead\") return game;
+  const dir = KEYS[key];
+  if (!dir) return game;
+  if (dir === OPPOSITE[game.dir]) return game;
+  game.dir = dir;
+  return game;
+}",
+      harness: "import * as solution from \"./solution\";
+
+const show = (v: unknown) => JSON.stringify(v) ?? \"undefined\";
+
+// A case that throws shows the error as its actual value instead of
+// stopping the whole run: in a fix-and-finish drill the crash is the clue.
+function attempt(f: () => unknown): string {
+  try {
+    return show(f());
+  } catch (error) {
+    return `threw ${error}`;
+  }
+}
+
+type Point = [number, number];
+type Dir = \"up\" | \"down\" | \"left\" | \"right\";
+type Game = {
+  width: number;
+  height: number;
+  snake: Point[];
+  dir: Dir;
+  food: Point[];
+  status: \"playing\" | \"dead\";
+};
+
+const game = (dir: Dir, snake: Point[] = [[2, 2], [1, 2], [0, 2]], status: Game[\"status\"] = \"playing\"): Game => ({
+  width: 5,
+  height: 5,
+  snake,
+  dir,
+  food: [[4, 4]],
+  status,
+});
+const copy = (g: Game): Game => JSON.parse(JSON.stringify(g));
+
+export function run(): [string, string, string][] {
+  if (typeof solution.turn !== \"function\") throw new Error(\"__signature_mismatch__\");
+  const turn = (g: Game, key: string): Game => solution.turn(g, key);
+  const dirsAfter = (start: () => Game, keys: string[]) => () => keys.map((key) => turn(start(), key).dir);
+  const goingUp = () => game(\"up\", [[2, 2], [2, 3], [2, 4]]);
+  return [
+    [\"ArrowUp turns a snake heading right to up\", show(\"up\"), attempt(() => turn(game(\"right\"), \"ArrowUp\").dir)],
+    [\"w and W also mean up\", show([\"up\", \"up\"]), attempt(dirsAfter(() => game(\"right\"), [\"w\", \"W\"]))],
+    [
+      \"ArrowDown, s and S mean down\",
+      show([\"down\", \"down\", \"down\"]),
+      attempt(dirsAfter(() => game(\"right\"), [\"ArrowDown\", \"s\", \"S\"])),
+    ],
+    [
+      \"ArrowLeft, a and A mean left\",
+      show([\"left\", \"left\", \"left\"]),
+      attempt(dirsAfter(goingUp, [\"ArrowLeft\", \"a\", \"A\"])),
+    ],
+    [
+      \"ArrowRight, d and D mean right\",
+      show([\"right\", \"right\", \"right\"]),
+      attempt(dirsAfter(goingUp, [\"ArrowRight\", \"d\", \"D\"])),
+    ],
+    [
+      \"any other key changes nothing\",
+      show([game(\"right\"), game(\"right\"), game(\"right\")]),
+      attempt(() => [\"x\", \"Enter\", \" \"].map((key) => turn(game(\"right\"), key))),
+    ],
+    [
+      \"turning back into the neck is ignored\",
+      show([\"right\", \"right\", \"right\"]),
+      attempt(dirsAfter(() => game(\"right\"), [\"ArrowLeft\", \"a\", \"A\"])),
+    ],
+    [
+      \"pressing the way you are already going keeps it\",
+      show(\"right\"),
+      attempt(() => turn(game(\"right\"), \"d\").dir),
+    ],
+    [
+      \"a one-cell snake has no neck, so it can turn straight back\",
+      show(\"left\"),
+      attempt(() => turn(game(\"right\", [[2, 2]]), \"ArrowLeft\").dir),
+    ],
+    [
+      \"a dead game is returned unchanged\",
+      show(game(\"right\", [[4, 2], [3, 2]], \"dead\")),
+      attempt(() => turn(game(\"right\", [[4, 2], [3, 2]], \"dead\"), \"ArrowUp\")),
+    ],
+    [
+      \"turning keeps the rest of the game as it was\",
+      show({ ...game(\"right\"), dir: \"down\" }),
+      attempt(() => turn(game(\"right\"), \"ArrowDown\")),
+    ],
+    [
+      \"turn does not change the game it was given\",
+      show(game(\"right\")),
+      attempt(() => {
+        const given = game(\"right\");
+        const before = copy(given);
+        turn(given, \"ArrowUp\");
+        turn(given, \"s\");
+        return JSON.stringify(given) === JSON.stringify(before) ? before : given;
+      }),
+    ],
+  ];
+}",
+      graded: True,
+    ),
+  )
+}
+
+pub fn amp9_snake_move() -> Embedded {
+  Embedded(
+    solutions: [
+      #(
+        "Copy, Then Push and Pop",
+        "O(n) per tick · O(n) space",
+        "The version most people write in a hurry, made safe: copy the snake once, unshift the new head and pop the tail unless it eats. unshift and pop change an array in place, so the copy is what keeps the caller's game unchanged; without slice() this would move the snake behind the caller's back. food[0] ?? [] turns an empty queue into a pair of undefined coordinates that match nothing, instead of a crash. An if-chain on the direction stands in for the table.",
+        "export function move(game) {
+  if (game.status === \"dead\") return game;
+  const { width, height, dir, food } = game;
+  let [x, y] = game.snake[0];
+  if (dir === \"up\") y--;
+  else if (dir === \"down\") y++;
+  else if (dir === \"left\") x--;
+  else x++;
+  if (x < 0 || x >= width || y < 0 || y >= height) return { ...game, status: \"dead\" };
+
+  // Work on a copy, so the pushes and pops below cannot reach the caller.
+  const snake = game.snake.slice();
+  snake.unshift([x, y]);
+  const [fx, fy] = food[0] ?? [];
+  const eats = fx === x && fy === y;
+  if (!eats) snake.pop();
+  return { ...game, snake, food: eats ? food.slice(1) : food };
+}",
+      ),
+      #(
+        "Delta Table",
+        "O(n) per tick · O(n) space",
+        "The order of the checks is the whole design: compute the head from a direction table, die on a wall with the far edge strict (x >= width), decide whether this tick eats, then build the new state. Eating is one choice of body: the whole snake when it eats, so the tail stays and the snake grows by one, or the snake without its last cell otherwise. The food check guards an empty queue before reading food[0], which is a real case once the last food is gone. Every return is a fresh object with fresh arrays, so the caller's game never changes. Copying the body is O(n) per tick, which is fine at snake sizes.",
+        "const DELTA = {
+  up: [0, -1],
+  down: [0, 1],
+  left: [-1, 0],
+  right: [1, 0],
+};
+
+const same = (a, b) => a[0] === b[0] && a[1] === b[1];
+
+export function move(game) {
+  if (game.status === \"dead\") return game;
+  const [dx, dy] = DELTA[game.dir];
+  const [hx, hy] = game.snake[0];
+  const head = [hx + dx, hy + dy];
+
+  const offBoard = head[0] < 0 || head[1] < 0 || head[0] >= game.width || head[1] >= game.height;
+  if (offBoard) return { ...game, status: \"dead\" };
+
+  const eats = game.food.length > 0 && same(head, game.food[0]);
+  // The tail stays on a tick that eats; that is what growing by one means.
+  const body = eats ? game.snake : game.snake.slice(0, -1);
+  return {
+    ...game,
+    snake: [head, ...body],
+    food: eats ? game.food.slice(1) : game.food,
+  };
+}",
+      ),
+    ],
+    check: Check(
+      signature: "export function move(game)",
+      starter: "// Fix and finish. move() is close, but it was written in a hurry and the
+// harness says some of it is wrong. Run it first and read what fails before
+// you change anything.
+//
+// A game is { width, height, snake, dir, food, status }: snake is a list of
+// [x, y] cells, head first, and row 0 is the top; dir is \"up\", \"down\", \"left\"
+// or \"right\"; food[0] is the food on the board and the rest come after it;
+// status is \"playing\" or \"dead\".
+//
+// move(game) runs one tick in game.dir:
+// - A head that leaves the board kills the snake: status \"dead\", the snake
+//   stays where it was.
+// - A head that lands on food[0] grows the snake by one (the tail stays) and
+//   the food becomes food.slice(1).
+// - Otherwise the head moves forward and the tail follows.
+// - A dead game is returned unchanged, and the game you were given is never
+//   changed.
+// Running into your own body is not part of this drill: ignore it.
+const DELTA = {
+  up: [0, -1],
+  down: [0, 1],
+  left: [-1, 0],
+  right: [1, 0],
+};
+
+const same = (a, b) => a[0] === b[0] && a[1] === b[1];
+
+export function move(game) {
+  if (game.status === \"dead\") return game;
+  const [dx, dy] = DELTA[game.dir];
+  const [hx, hy] = game.snake[0];
+  const head = [hx + dx, hy + dy];
+
+  if (head[0] < 0 || head[1] < 0 || head[0] > game.width || head[1] > game.height) {
+    return { ...game, status: \"dead\" };
+  }
+
+  const eats = same(head, game.food[0]);
+  const snake = [head, ...game.snake.slice(0, -1)];
+  const food = eats ? game.food.slice(1) : game.food;
+  return { ...game, snake, food };
+}",
+      harness: "import * as solution from \"./solution\";
+
+const show = (v: unknown) => JSON.stringify(v) ?? \"undefined\";
+
+// A case that throws shows the error as its actual value instead of
+// stopping the whole run: in a fix-and-finish drill the crash is the clue.
+function attempt(f: () => unknown): string {
+  try {
+    return show(f());
+  } catch (error) {
+    return `threw ${error}`;
+  }
+}
+
+type Point = [number, number];
+type Dir = \"up\" | \"down\" | \"left\" | \"right\";
+type Game = {
+  width: number;
+  height: number;
+  snake: Point[];
+  dir: Dir;
+  food: Point[];
+  status: \"playing\" | \"dead\";
+};
+
+const game = (dir: Dir, snake: Point[], food: Point[] = [], status: Game[\"status\"] = \"playing\"): Game => ({
+  width: 5,
+  height: 5,
+  snake,
+  dir,
+  food,
+  status,
+});
+const view = (g: Game) => ({ status: g.status, snake: g.snake, food: g.food });
+
+export function run(): [string, string, string][] {
+  if (typeof solution.move !== \"function\") throw new Error(\"__signature_mismatch__\");
+  const move = (g: Game): Game => solution.move(g);
+  const across: Point[] = [[2, 2], [1, 2], [0, 2]];
+  return [
+    [
+      \"a plain move right: head forward, tail follows\",
+      show({ status: \"playing\", snake: [[3, 2], [2, 2], [1, 2]], food: [[4, 4]] }),
+      attempt(() => view(move(game(\"right\", across, [[4, 4]])))),
+    ],
+    [
+      \"up goes toward row 0, down away from it\",
+      show([[[2, 1], [2, 2]], [[2, 3], [2, 2]]]),
+      attempt(() => [move(game(\"up\", [[2, 2], [2, 3]], [[4, 4]])).snake, move(game(\"down\", [[2, 2], [2, 1]], [[4, 4]])).snake]),
+    ],
+    [
+      \"a move left\",
+      show([[1, 2], [2, 2], [3, 2]]),
+      attempt(() => move(game(\"left\", [[2, 2], [3, 2], [4, 2]], [[4, 4]])).snake),
+    ],
+    [
+      \"eating grows the snake by exactly one and serves the next food\",
+      show({ status: \"playing\", snake: [[3, 2], [2, 2], [1, 2], [0, 2]], food: [[0, 0]] }),
+      attempt(() => view(move(game(\"right\", across, [[3, 2], [0, 0]])))),
+    ],
+    [
+      \"eating the last food leaves an empty queue\",
+      show({ status: \"playing\", snake: [[2, 1], [2, 2], [1, 2], [0, 2]], food: [] }),
+      attempt(() => view(move(game(\"up\", across, [[2, 1]])))),
+    ],
+    [
+      \"with no food at all the snake just moves\",
+      show({ status: \"playing\", snake: [[3, 2], [2, 2], [1, 2]], food: [] }),
+      attempt(() => view(move(game(\"right\", across, [])))),
+    ],
+    [
+      \"x equal to width is off the board: dead, the snake stays put\",
+      show({ status: \"dead\", snake: [[4, 2], [3, 2]], food: [[0, 0]] }),
+      attempt(() => view(move(game(\"right\", [[4, 2], [3, 2]], [[0, 0]])))),
+    ],
+    [
+      \"y equal to height is off the board\",
+      show({ status: \"dead\", snake: [[1, 4], [1, 3]], food: [[0, 0]] }),
+      attempt(() => view(move(game(\"down\", [[1, 4], [1, 3]], [[0, 0]])))),
+    ],
+    [
+      \"the left and top walls kill too\",
+      show([\"dead\", \"dead\"]),
+      attempt(() => [move(game(\"left\", [[0, 3], [1, 3]])).status, move(game(\"up\", [[3, 0], [3, 1]])).status]),
+    ],
+    [
+      \"a one-cell snake moves into the corner and stays one cell\",
+      show({ status: \"playing\", snake: [[4, 4]], food: [[0, 0]] }),
+      attempt(() => view(move(game(\"down\", [[4, 3]], [[0, 0]])))),
+    ],
+    [
+      \"a dead game is returned unchanged\",
+      show({ status: \"dead\", snake: [[4, 2], [3, 2]], food: [[0, 0]] }),
+      attempt(() => view(move(game(\"right\", [[4, 2], [3, 2]], [[0, 0]], \"dead\")))),
+    ],
+    [
+      \"move does not change the game it was given\",
+      show(game(\"right\", across, [[3, 2], [0, 0]])),
+      attempt(() => {
+        const given = game(\"right\", across, [[3, 2], [0, 0]]);
+        move(given);
+        move({ ...given, dir: \"down\" });
+        return given;
+      }),
+    ],
+  ];
+}",
       graded: True,
     ),
   )
@@ -16763,12 +18403,23 @@ export function run(): [string, string, string][] {
 
 pub fn by_stem(stem: String) -> Result(Embedded, Nil) {
   case stem {
+    "amp10_snake_bite" -> Ok(amp10_snake_bite())
+    "amp11_snake_scores" -> Ok(amp11_snake_scores())
+    "amp12_snake_render" -> Ok(amp12_snake_render())
+    "amp13_dictionary_encoding" -> Ok(amp13_dictionary_encoding())
+    "amp14_swap_kth_head" -> Ok(amp14_swap_kth_head())
+    "amp15_events_per_user" -> Ok(amp15_events_per_user())
+    "amp16_dedupe_events" -> Ok(amp16_dedupe_events())
+    "amp17_sessions" -> Ok(amp17_sessions())
     "amp1_snake" -> Ok(amp1_snake())
     "amp2_schema_validator" -> Ok(amp2_schema_validator())
     "amp3_employee_tree" -> Ok(amp3_employee_tree())
     "amp4_employee_cycle" -> Ok(amp4_employee_cycle())
     "amp5_stringify" -> Ok(amp5_stringify())
     "amp6_feature_gate" -> Ok(amp6_feature_gate())
+    "amp7_snake_next_head" -> Ok(amp7_snake_next_head())
+    "amp8_snake_turn" -> Ok(amp8_snake_turn())
+    "amp9_snake_move" -> Ok(amp9_snake_move())
     "nc01_contains_duplicate" -> Ok(nc01_contains_duplicate())
     "nc02_valid_anagram" -> Ok(nc02_valid_anagram())
     "nc03_two_sum" -> Ok(nc03_two_sum())

@@ -1,0 +1,4 @@
+@kind Grid Fill
+@big-o O(width × height + n) time · O(width × height) space
+@order 2
+Make a height × width grid of dots, then paint on it back to front: the food, the body, and the head last, so the head wins a cell it shares with the food. grid[y][x] is the line to say out loud: rows come first, so y picks the row and x the column. Array.from with a function builds a new row for each line; Array(height).fill(Array(width)) would put the same row on every line, and painting one cell would paint a whole column. Join each row into a string at the end.

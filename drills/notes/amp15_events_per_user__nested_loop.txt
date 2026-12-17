@@ -1,0 +1,4 @@
+@kind Brute Force
+@big-o O(u·n) time · O(u) space
+@order 1
+List the distinct users, then for each one scan every event again and count theirs. It is the question written out word for word, so it is easy to get right, but u users means u full passes. Write it only if the map version will not come, and say out loud that a map removes the repeated scans.

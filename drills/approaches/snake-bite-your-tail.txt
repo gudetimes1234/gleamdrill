@@ -1,0 +1,31 @@
+== nudge
+The question is not "is the head on the snake now?" but "is the head on a cell the snake will still cover after this move?". Ask what happens to the tail on a move that eats and on one that does not, and how you compare two [x, y] arrays in JavaScript.
+== walk
+# Decide which cells the body covers after the move.
+hint: On a move that does not eat, where is the tail when the head arrives?
+why: Gone: the tail moves up one cell on the same tick, so its old cell is free. On a move that eats, the snake grows by one, which means the tail stays. So the cells to check are the whole snake when eating and the snake without its last cell otherwise.
+code:
+const body = eating ? snake : snake.slice(0, -1);
+# Compare cells by their numbers, not as arrays.
+hint: What does [1, 2] === [1, 2] give in JavaScript?
+why: false, because they are two different array objects. So snake.includes(head) never finds anything. Compare x with x and y with y, or turn each cell into a string key.
+code:
+const same = (a, b) => a[0] === b[0] && a[1] === b[1];
+return body.some((cell) => same(cell, head));
+# If you use string keys, put a separator in them.
+hint: Without a comma, what key do [1, 12] and [11, 2] get?
+why: Both get "112", so a snake at [11, 2] would bite a head at [1, 12]. A comma (or any character that cannot be a digit) keeps every cell's key unique.
+code:
+const key = ([x, y]) => `${x},${y}`;
+# Do not change the snake you were given.
+hint: snake.pop() drops the tail in one call. What does it do to the caller?
+why: It removes their tail too, so the next tick sees a shorter snake. slice(0, -1) makes a new array and leaves theirs alone.
+# Test the tail cases out loud.
+hint: Which inputs show that the tail rule is right?
+why: Moving into the tail cell without eating is safe and with eating is a bite. A two-cell snake turning straight back onto its tail is the sharpest version, and a one-cell snake never bites itself. Add the neck, the middle of the body, and an empty cell, and you have the full list.
+== pseudocode
+hitsBody(snake, head, eating):
+    body = eating ? snake : snake without its last cell
+    for each cell in body:
+        if cell.x == head.x and cell.y == head.y: return true
+    return false

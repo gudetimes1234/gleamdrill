@@ -1,0 +1,4 @@
+@kind Queue and Occupancy Set
+@big-o O(1) per move · O(n) space
+@order 2
+The standard answer to LeetCode 353. The body is a queue from tail to head: a new head is pushed on the end, and the tail is taken from the front by moving an index forward, so no array is ever shifted. A Set of "x,y" keys mirrors the queue, so the bite check is one has(). The order inside a move is the whole trick: wall first, then decide whether it eats, then take the tail out of the set if it does not, and only then check the set for the new head. That order is what lets the snake move into the cell its tail is leaving. Once the game is over, the flag turns every later move into -1.

@@ -1,0 +1,4 @@
+@kind Map Word to Index
+@big-o O(n) time · O(n) space
+@order 2
+Keep two things side by side: the dictionary array, which fixes the output order, and a Map from word to its position, which answers "seen it, and where?" in O(1). A new word gets index dictionary.length and is pushed; a known word reuses its index. Join the dictionary with commas, add a colon, join the indices with commas. decode splits once on the colon (words never hold one), splits both halves on commas, and maps each index back through the dictionary with Number(index), so "10" reads as ten and not as "1" then "0". Say the empty input rule out loud: "".split(",") is [""], so without the early return you would encode "" as ":0".

@@ -14504,6 +14504,879 @@ return ok with { host, port, debug }",
         ),
       ]),
     ]
+    "snake-next-head" -> [
+      Nudge(
+        "A point is [x, y] and row 0 is the top. Write down, for each of the four directions, which coordinate changes and by how much. Then ask which numbers are valid columns on a board that is width cells wide.",
+      ),
+      Walk([
+        WalkStep(
+          step: "Say which way is up before you write anything.",
+          hint: "Row 0 is the top of the board. Does moving up make y bigger or smaller?",
+          why: "Smaller. Screens and grids count rows downward, so up is y - 1 and down is y + 1. Getting this backwards is the most common snake bug, and saying it out loud first is how you avoid it.",
+          code: [],
+        ),
+        WalkStep(
+          step: "Put the four steps in a table keyed by direction.",
+          hint: "What would four if-statements and a table have in common?",
+          why: "Both map a direction to a change in x and y. The table says it in four lines you can check at a glance, and every later function (move, turn) can reuse it.",
+          code: [
+            #(
+              "",
+              "const DELTA = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "Return a new point; do not change the head you were given.",
+          hint: "Why not do head[0] += dx and return head?",
+          why: "The head array is also the first cell of the snake's body. Changing it in place moves the snake behind your back. A new array costs nothing here and keeps every caller safe.",
+          code: [
+            #(
+              "",
+              "export function nextHead(head, dir) {
+  const [dx, dy] = DELTA[dir];
+  return [head[0] + dx, head[1] + dy];
+}",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "Check both edges of each range, with a strict < on the far edge.",
+          hint: "On a board 5 wide, is x = 5 on the board?",
+          why: "No. The columns are 0, 1, 2, 3 and 4, so the last valid x is width - 1. Writing x > width instead of x >= width lets the snake walk one cell off the right side, and the same goes for y and height.",
+          code: [
+            #(
+              "",
+              "export function inBounds(point, width, height) {
+  const [x, y] = point;
+  return x >= 0 && y >= 0 && x < width && y < height;
+}",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "Test the corners and the cells just outside them.",
+          hint: "Which inputs would catch a > that should have been >=?",
+          why: "x = width - 1 must be in and x = width must be out, and the same for y and height. A board that is not square catches x and y swapped. Naming these cases to the interviewer shows the edge-case habit the screen is looking for.",
+          code: [],
+        ),
+      ]),
+      Pseudocode([
+        #(
+          "",
+          "DELTA = up: (0, -1), down: (0, 1), left: (-1, 0), right: (1, 0)
+nextHead(head, dir):
+    (dx, dy) = DELTA[dir]
+    return new point (head.x + dx, head.y + dy)
+inBounds((x, y), width, height):
+    return 0 <= x < width and 0 <= y < height",
+        ),
+      ]),
+    ]
+    "snake-turn-keys" -> [
+      Nudge(
+        "This is a fix-and-finish: run the starter first and sort the failing cases into groups, one group per bug. Then read turn() as a list of checks in order (dead game, unknown key, reversal) and ask which rule each check gets wrong and which rule has no check at all.",
+      ),
+      Walk([
+        WalkStep(
+          step: "Run the starter and group the failures before you edit.",
+          hint: "Which failing cases could one missing line explain?",
+          why: "The red cases come from three bugs: capital letters are not bound, a one-cell snake is refused a turn it is allowed, and the caller's game changes. Naming the groups out loud before you touch the code is how a fix-and-finish screen is graded.",
+          code: [],
+        ),
+        WalkStep(
+          step: "Bind every key in one table, capitals included.",
+          hint: "A player with caps lock on presses \"W\". What does the starter do?",
+          why: "Nothing, because only lower-case letters are in the table. Listing every binding in one Map keeps them in one place, and a Map has no inherited keys, so get(\"constructor\") is undefined instead of a function.",
+          code: [
+            #(
+              "",
+              "const KEYS = new Map([
+  [\"ArrowUp\", \"up\"], [\"w\", \"up\"], [\"W\", \"up\"],
+  [\"ArrowDown\", \"down\"], [\"s\", \"down\"], [\"S\", \"down\"],
+  [\"ArrowLeft\", \"left\"], [\"a\", \"left\"], [\"A\", \"left\"],
+  [\"ArrowRight\", \"right\"], [\"d\", \"right\"], [\"D\", \"right\"],
+]);",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "Return early for a dead game and for a key that means nothing.",
+          hint: "What should turn return when there is nothing to do?",
+          why: "The game it was given, unchanged. Early returns keep the main path flat, and returning the same object tells a caller that nothing happened.",
+          code: [
+            #(
+              "",
+              "if (game.status === \"dead\") return game;
+const dir = KEYS.get(key);
+if (dir === undefined || dir === game.dir) return game;",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "Ignore a reversal only when the snake has a neck.",
+          hint: "Why is turning straight back a problem for a long snake but not for a one-cell snake?",
+          why: "A long snake would put its head on its own neck and die at once, so every snake game throws that turn away. A one-cell snake has no neck, so straight back is just another direction. Checking length > 1 says exactly that.",
+          code: [
+            #(
+              "",
+              "const OPPOSITE = { up: \"down\", down: \"up\", left: \"right\", right: \"left\" };
+if (game.snake.length > 1 && dir === OPPOSITE[game.dir]) return game;",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "Build a new game instead of changing the one you were given.",
+          hint: "The starter writes game.dir = dir. Who else holds that game object?",
+          why: "The caller does, and so does anything that kept the old state to compare with, such as a React render or a replay. Spreading the game into a new object leaves theirs alone and costs one line.",
+          code: [#("", "return { ...game, dir };")],
+        ),
+        WalkStep(
+          step: "Say the edge cases out loud.",
+          hint: "What would you tell the interviewer you checked?",
+          why: "Every key and its capital, an unknown key, the current direction pressed again, a reversal on a long snake and on a one-cell snake, a dead game, and that the input is never changed.",
+          code: [],
+        ),
+      ]),
+      Pseudocode([
+        #(
+          "",
+          "KEYS = map of ArrowUp/w/W -> up, ArrowDown/s/S -> down, ArrowLeft/a/A -> left, ArrowRight/d/D -> right
+turn(game, key):
+    if game is dead: return game
+    dir = KEYS[key]
+    if dir is missing or dir == game.dir: return game
+    if snake is longer than one cell and dir is opposite of game.dir: return game
+    return copy of game with dir = dir",
+        ),
+      ]),
+    ]
+    "snake-move-and-grow" -> [
+      Nudge(
+        "This is a fix-and-finish: run the starter first and sort the failing cases into groups, one group per bug. Then read move() as one tick in order (move the head, check the walls, check the food, build the new state) and ask which step each group of failures points at.",
+      ),
+      Walk([
+        WalkStep(
+          step: "Run the starter and group the failures before you edit.",
+          hint: "One case says \"threw\" instead of giving a value. What does the crash tell you?",
+          why: "It reads food[0] when the queue is empty, and undefined[0] throws. The other red cases come from two more bugs: the snake never grows, and it can walk one cell off the right and bottom edges. Naming the three bugs before you change a line is what the interviewer is watching for.",
+          code: [],
+        ),
+        WalkStep(
+          step: "Fix the far wall: valid x is 0 to width - 1.",
+          hint: "The starter checks head[0] > game.width. Which cell does that let through?",
+          why: "x === width. A board with width columns numbers them 0 to width - 1, so x === width is already off the board. The same goes for y and height. The case that catches it is a snake at x = 4 on a 5-wide board moving right.",
+          code: [
+            #(
+              "",
+              "const offBoard = head[0] < 0 || head[1] < 0 || head[0] >= game.width || head[1] >= game.height;
+if (offBoard) return { ...game, status: \"dead\" };",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "Guard an empty food queue before reading food[0].",
+          hint: "After the last food is eaten, what is game.food[0]?",
+          why: "undefined, and reading undefined[0] throws. Checking food.length first makes \"no food left\" a tick like any other, which it is: the game goes on.",
+          code: [
+            #(
+              "",
+              "const eats = game.food.length > 0 && same(head, game.food[0]);",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "Keep the tail on a tick that eats.",
+          hint: "What does \"grow by one\" mean for the tail on this tick?",
+          why: "The tail stays where it was. The starter always drops the last cell, so the head reaches the food and the snake stays the same length. Choosing the body with one ternary (all of it when eating, all but the last cell otherwise) says the rule in one line.",
+          code: [
+            #("", "const body = eats ? game.snake : game.snake.slice(0, -1);"),
+          ],
+        ),
+        WalkStep(
+          step: "Build a new state, and leave a dead game alone.",
+          hint: "Does anything in your move change game.snake or game.food in place?",
+          why: "slice and spread make new arrays, so nothing does. If you reach for unshift and pop instead, copy the array first, or the caller's snake moves too. A dead game returns itself at the top.",
+          code: [
+            #(
+              "",
+              "if (game.status === \"dead\") return game;
+return { ...game, snake: [head, ...body], food: eats ? game.food.slice(1) : game.food };",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "Say the edge cases out loud.",
+          hint: "What would you tell the interviewer you checked?",
+          why: "Every direction, every wall at its far edge, eating, eating the last food, no food at all, a one-cell snake, a dead game, and that the input is never changed. Self-collision is left out of this drill on purpose; say where it would go (after the food check, against body).",
+          code: [],
+        ),
+      ]),
+      Pseudocode([
+        #(
+          "",
+          "move(game):
+    if game is dead: return game
+    head = snake[0] moved one cell in game.dir
+    if head is off the board (x < 0, y < 0, x >= width, y >= height):
+        return game with status dead
+    eats = food is not empty and head == food[0]
+    body = eats ? snake : snake without its last cell
+    return new game: snake = [head, ...body], food = eats ? food minus its first : food",
+        ),
+      ]),
+    ]
+    "snake-bite-your-tail" -> [
+      Nudge(
+        "The question is not \"is the head on the snake now?\" but \"is the head on a cell the snake will still cover after this move?\". Ask what happens to the tail on a move that eats and on one that does not, and how you compare two [x, y] arrays in JavaScript.",
+      ),
+      Walk([
+        WalkStep(
+          step: "Decide which cells the body covers after the move.",
+          hint: "On a move that does not eat, where is the tail when the head arrives?",
+          why: "Gone: the tail moves up one cell on the same tick, so its old cell is free. On a move that eats, the snake grows by one, which means the tail stays. So the cells to check are the whole snake when eating and the snake without its last cell otherwise.",
+          code: [#("", "const body = eating ? snake : snake.slice(0, -1);")],
+        ),
+        WalkStep(
+          step: "Compare cells by their numbers, not as arrays.",
+          hint: "What does [1, 2] === [1, 2] give in JavaScript?",
+          why: "false, because they are two different array objects. So snake.includes(head) never finds anything. Compare x with x and y with y, or turn each cell into a string key.",
+          code: [
+            #(
+              "",
+              "const same = (a, b) => a[0] === b[0] && a[1] === b[1];
+return body.some((cell) => same(cell, head));",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "If you use string keys, put a separator in them.",
+          hint: "Without a comma, what key do [1, 12] and [11, 2] get?",
+          why: "Both get \"112\", so a snake at [11, 2] would bite a head at [1, 12]. A comma (or any character that cannot be a digit) keeps every cell's key unique.",
+          code: [#("", "const key = ([x, y]) => `${x},${y}`;")],
+        ),
+        WalkStep(
+          step: "Do not change the snake you were given.",
+          hint: "snake.pop() drops the tail in one call. What does it do to the caller?",
+          why: "It removes their tail too, so the next tick sees a shorter snake. slice(0, -1) makes a new array and leaves theirs alone.",
+          code: [],
+        ),
+        WalkStep(
+          step: "Test the tail cases out loud.",
+          hint: "Which inputs show that the tail rule is right?",
+          why: "Moving into the tail cell without eating is safe and with eating is a bite. A two-cell snake turning straight back onto its tail is the sharpest version, and a one-cell snake never bites itself. Add the neck, the middle of the body, and an empty cell, and you have the full list.",
+          code: [],
+        ),
+      ]),
+      Pseudocode([
+        #(
+          "",
+          "hitsBody(snake, head, eating):
+    body = eating ? snake : snake without its last cell
+    for each cell in body:
+        if cell.x == head.x and cell.y == head.y: return true
+    return false",
+        ),
+      ]),
+    ]
+    "snake-scores" -> [
+      Nudge(
+        "Play the game one move at a time and keep three things between moves: the snake's cells, how many foods have been eaten (which is also the index of the food on the board), and whether the game is over. For each move, ask in what order you check the wall, the food and the body, and why that order matters for the tail.",
+      ),
+      Walk([
+        WalkStep(
+          step: "Set up the state: the snake, the food index, and an \"over\" flag.",
+          hint: "Why does one number cover both the score and which food is showing?",
+          why: "Food appears one at a time in order, so after eating k foods the one on the board is food[k] and the score is k. A flag for \"the game is over\" turns every later move into -1 without re-checking anything.",
+          code: [
+            #(
+              "",
+              "const body = [[0, 0]];
+let tail = 0;
+const occupied = new Set([\"0,0\"]);
+let eaten = 0;
+let over = false;",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "Move the head and check the wall first.",
+          hint: "Which edges are off the board on a board width wide and height tall?",
+          why: "x < 0, y < 0, x >= width and y >= height. Checking the wall before anything else means you never look up food or body cells off the board.",
+          code: [
+            #(
+              "",
+              "const [hx, hy] = body[body.length - 1];
+const [dx, dy] = STEP[move];
+const x = hx + dx;
+const y = hy + dy;
+if (x < 0 || y < 0 || x >= width || y >= height) {
+  over = true;
+  scores.push(-1);
+  continue;
+}",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "Decide whether this move eats before you check the body.",
+          hint: "When the head moves into the cell the tail is in, how do you know whether that is a bite?",
+          why: "It depends on eating. Without food the tail leaves this tick, so the cell is free; with food the tail stays and it is a bite. So decide eats first, take the tail out when it does not eat, and only then look for the head in the body.",
+          code: [
+            #(
+              "",
+              "const eats = eaten < food.length && food[eaten][0] === x && food[eaten][1] === y;
+if (eats) {
+  eaten++;
+} else {
+  const [tx, ty] = body[tail++];
+  occupied.delete(`${tx},${ty}`);
+}",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "Check the body with a Set of \"x,y\" keys.",
+          hint: "Why not body.some(...) on every move?",
+          why: "That scans the whole snake, O(n) a move. A Set that mirrors the queue answers in O(1): add the head's key on every move, delete the tail's key when it leaves. The keys need a separator so [1, 12] and [11, 2] stay different.",
+          code: [
+            #(
+              "",
+              "if (occupied.has(`${x},${y}`)) {
+  over = true;
+  scores.push(-1);
+  continue;
+}
+body.push([x, y]);
+occupied.add(`${x},${y}`);
+scores.push(eaten);",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "Keep the tail as a moving index instead of shifting the array.",
+          hint: "What does body.shift() cost on a long array?",
+          why: "It can move every element down one place, O(n). Reading body[tail] and adding one to tail drops the tail in O(1); the cells before tail are simply never read again.",
+          code: [],
+        ),
+        WalkStep(
+          step: "Walk the edge cases out loud.",
+          hint: "Which games would you trace by hand for the interviewer?",
+          why: "No moves, no food, a wall on the first move, every move after the end being -1, the second food not counting before the first is eaten, a two-cell snake turning straight back onto its tail, a snake that fills the board chasing its tail, and a real bite.",
+          code: [],
+        ),
+      ]),
+      Pseudocode([
+        #(
+          "",
+          "body = queue [(0, 0)]   (tail at the front, head at the back)
+occupied = set {(0, 0)}
+eaten = 0, over = false
+for each move:
+    if over: output -1; continue
+    head = back of body moved one cell
+    if head is off the board: over = true; output -1; continue
+    eats = eaten < len(food) and head == food[eaten]
+    if eats: eaten += 1
+    else: remove the front of body from the queue and from occupied
+    if head in occupied: over = true; output -1; continue
+    push head onto body and into occupied
+    output eaten",
+        ),
+      ]),
+    ]
+    "snake-draw-the-board" -> [
+      Nudge(
+        "The output is height strings of width characters, top row first. Either start from a board of dots and paint the food, the body and the head onto it, or visit each cell and decide what it shows. Either way, decide who wins a cell when two things share it.",
+      ),
+      Walk([
+        WalkStep(
+          step: "Make a grid of dots, one new array per row.",
+          hint: "Why not Array(height).fill(Array(width).fill(\".\"))?",
+          why: "fill puts the same row object on every line, so painting grid[0][2] also paints grid[1][2] and every other row. Array.from with a function calls it once per row and gives each row its own array.",
+          code: [
+            #(
+              "",
+              "const grid = Array.from({ length: height }, () => Array(width).fill(\".\"));",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "Index the grid as grid[y][x].",
+          hint: "A point is [x, y]. Which of the two picks the row?",
+          why: "y does. The grid is a list of rows, so the first index is the row (y) and the second the column (x). Writing grid[x][y] works on a square board by accident and breaks on any other, which is why one test uses a 4 by 2 board.",
+          code: [],
+        ),
+        WalkStep(
+          step: "Paint back to front: food, then body, then head.",
+          hint: "The head is on the food. Which one should the cell show, and how does the order of painting decide it?",
+          why: "The head, so paint it last: whatever is drawn last wins the cell. Only food[0] is on the board, and an empty food list draws no star.",
+          code: [
+            #(
+              "",
+              "if (food.length > 0) {
+  const [fx, fy] = food[0];
+  grid[fy][fx] = \"*\";
+}
+for (const [x, y] of snake.slice(1)) grid[y][x] = \"o\";
+const [hx, hy] = snake[0];
+grid[hy][hx] = status === \"dead\" ? \"X\" : \"H\";",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "Join each row into a string.",
+          hint: "What shape does the caller want back?",
+          why: "An array of strings, one per row, so the board prints with one join(\"\\n\"). Mapping each row through join(\"\") gives exactly that.",
+          code: [#("", "return grid.map((row) => row.join(\"\"));")],
+        ),
+        WalkStep(
+          step: "Check the edges.",
+          hint: "Which boards would show an x and y mix-up or a row that is too short?",
+          why: "A board that is not square, the bottom-right corner, a 1 by 1 board and a single long row. Add a dead head, the head on the food, no food, and a check that the game is not changed.",
+          code: [],
+        ),
+      ]),
+      Pseudocode([
+        #(
+          "",
+          "render(game):
+    grid = height rows of width dots, each row its own array
+    if food is not empty: grid[food[0].y][food[0].x] = \"*\"
+    for each cell (x, y) in snake after the head: grid[y][x] = \"o\"
+    grid[head.y][head.x] = \"X\" if dead else \"H\"
+    return each row joined into a string",
+        ),
+      ]),
+    ]
+    "dictionary-encoding" -> [
+      Nudge(
+        "Each word needs a number, and the same word must get the same number every time, in the order words first show up. What structure answers \"have I seen this word, and what number did it get?\" without scanning everything so far? And for decode, what single character tells you where the dictionary ends?",
+      ),
+      Walk([
+        WalkStep(
+          step: "Split the input on commas, and handle the empty input first.",
+          hint: "What does \"\".split(\",\") give you?",
+          why: "[\"\"], one empty word. Without an early return the empty input would encode as \":0\" instead of \"\". Returning \"\" up front keeps the rule the prompt states.",
+          code: [
+            #(
+              "",
+              "if (input === \"\") return \"\";
+const words = input.split(\",\");",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "Start with indexOf on the dictionary array, the version you can always write.",
+          hint: "How do you tell a new word from one you have seen, using only the dictionary array?",
+          why: "dictionary.indexOf(word) is -1 for a new word, so push it and use its new position. It is correct, but each lookup scans up to d words, so the whole pass is O(n·d).",
+          code: [
+            #(
+              "",
+              "const dictionary = [];
+const indices = [];
+for (const word of words) {
+  let index = dictionary.indexOf(word);
+  if (index === -1) {
+    index = dictionary.length;
+    dictionary.push(word);
+  }
+  indices.push(index);
+}",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "Improve: keep a Map from word to index next to the array.",
+          hint: "Why keep the array at all once you have the Map?",
+          why: "The Map makes each lookup O(1), and the array keeps the dictionary in order of first appearance for the output. A new word's index is dictionary.length at the moment you push it.",
+          code: [
+            #(
+              "",
+              "const index = new Map();
+for (const word of words) {
+  if (!index.has(word)) {
+    index.set(word, dictionary.length);
+    dictionary.push(word);
+  }
+  indices.push(index.get(word));
+}",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "Join the two parts: the dictionary with commas, a colon, the indices with commas.",
+          hint: "Why is a colon safe as the separator between the two parts?",
+          why: "Words never hold a colon, so decode can split on it and know the left side is the dictionary and the right side is the indices.",
+          code: [
+            #(
+              "",
+              "return dictionary.join(\",\") + \":\" + indices.join(\",\");",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "Decode: split once on the colon, then map each index back through the dictionary.",
+          hint: "What goes wrong if you read the index part one character at a time?",
+          why: "Index 10 would read as 1 then 0. Split the index part on commas and turn each piece into a number, so any index works.",
+          code: [
+            #(
+              "",
+              "if (compressed === \"\") return \"\";
+const [dictionaryPart, indexPart] = compressed.split(\":\");
+const dictionary = dictionaryPart.split(\",\");
+return indexPart.split(\",\").map((i) => dictionary[Number(i)]).join(\",\");",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "Edge cases: one word, all the same, all different, words that are prefixes of each other.",
+          hint: "Why do \"a\" and \"ab\" never get confused?",
+          why: "You compare whole words after splitting, never substrings, so \"a\" and \"ab\" are different keys. A solution built on string replace would break here, which is a good reason to split first.",
+          code: [],
+        ),
+      ]),
+      Pseudocode([
+        #(
+          "",
+          "encode(input):
+    if input is empty: return \"\"
+    dictionary = [], index = map word -> position, indices = []
+    for each word in input split on \",\":
+        if word not in index: index[word] = length of dictionary, append word to dictionary
+        append index[word] to indices
+    return dictionary joined by \",\" + \":\" + indices joined by \",\"
+decode(compressed):
+    if compressed is empty: return \"\"
+    split on \":\" into dictionary part and index part
+    dictionary = dictionary part split on \",\"
+    return each number in index part, looked up in dictionary, joined by \",\"",
+        ),
+      ]),
+    ]
+    "swap-kth-from-end-with-head" -> [
+      Nudge(
+        "You have to find the k-th node from the end without knowing n, and then move two nodes by changing next pointers. To unlink a node you need the node before it. How can two pointers a fixed distance apart stop exactly there in one pass? And what changes when the target sits right after the head?",
+      ),
+      Walk([
+        WalkStep(
+          step: "Baseline: count the nodes in one pass, then walk to the node before the target.",
+          hint: "At what 0-based position is the k-th node from the end?",
+          why: "n - k. The node before it is at n - k - 1. If k == n the target is the head, so return the list unchanged. This is two passes and O(1) memory, and it is a fine first answer.",
+          code: [
+            #(
+              "",
+              "let n = 0;
+for (let node = head; node !== null; node = node.next) n++;
+if (k === n) return head;
+let before = head;
+for (let i = 1; i < n - k; i++) before = before.next;",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "One pass: send a pointer k nodes past the head first.",
+          hint: "What does it mean when that pointer is already null?",
+          why: "You walked off the end in exactly k steps, so the list has k nodes and the target is the head. Return head unchanged.",
+          code: [
+            #(
+              "",
+              "let ahead = head;
+for (let i = 0; i < k; i++) ahead = ahead.next;
+if (ahead === null) return head;",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "Move both pointers until ahead is the tail.",
+          hint: "Why does before end on the node just before the target?",
+          why: "The gap between them stays k. When ahead is the last node, the node k places behind it is the one right before the k-th from the end.",
+          code: [
+            #(
+              "",
+              "let before = head;
+while (ahead.next !== null) {
+  ahead = ahead.next;
+  before = before.next;
+}
+const target = before.next;",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "Handle the adjacent case: the target is the second node.",
+          hint: "If before is the head, what does the general relink do?",
+          why: "It leaves the target pointing at itself, a loop. With only two nodes involved, point the head past the target, then point the target at the head.",
+          code: [
+            #(
+              "",
+              "if (before === head) {
+  head.next = target.next;
+  target.next = head;
+  return target;
+}",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "General case: change three links, saving the old head.next first.",
+          hint: "Which pointer do you lose if you write head.next before reading it?",
+          why: "head.next is the node that must come after the target, so save it as afterHead. Then before.next = head, head.next = target.next, target.next = afterHead, and the target is the new head.",
+          code: [
+            #(
+              "",
+              "const afterHead = head.next;
+before.next = head;
+head.next = target.next;
+target.next = afterHead;
+return target;",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "Edge cases: n = 1, n = 2, k = 1, k = n.",
+          hint: "Why must you never swap the two vals instead?",
+          why: "The task says relink, and real nodes carry more than a val. Swapping vals passes a test that only reads values, but not one that checks node identity. With n = 1 or k = n nothing moves; with n = 2 and k = 1 you are in the adjacent case.",
+          code: [],
+        ),
+      ]),
+      Pseudocode([
+        #(
+          "",
+          "ahead = head, moved k steps forward
+if ahead is null: return head
+before = head
+while ahead.next is not null: move ahead and before one step
+target = before.next
+if before is head:
+    head.next = target.next
+    target.next = head
+else:
+    afterHead = head.next
+    before.next = head
+    head.next = target.next
+    target.next = afterHead
+return target",
+        ),
+      ]),
+    ]
+    "events-per-user" -> [
+      Nudge(
+        "You want one number per user, and the only thing that decides which number an event adds to is its user_id. What structure lets you bump a user's count in O(1) as you read each event once? Once you have the counts, the order is a sort with two keys.",
+      ),
+      Walk([
+        WalkStep(
+          step: "Make one pass and keep a count per user in a Map.",
+          hint: "Why a Map rather than scanning the events again for each user?",
+          why: "A Map lookup is O(1), so one pass over n events is enough. Scanning again for each user costs a full pass per user, which is O(u·n).",
+          code: [
+            #(
+              "",
+              "const counts = new Map();
+for (const event of events) {
+  counts.set(event.user_id, (counts.get(event.user_id) ?? 0) + 1);
+}",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "Skip events of the wrong type, but only when a type was asked for.",
+          hint: "What should happen when eventType is undefined?",
+          why: "Every event counts. Checking eventType !== undefined first means a missing filter lets everything through, and a given one keeps only that type.",
+          code: [
+            #(
+              "",
+              "if (eventType !== undefined && event.event_type !== eventType) continue;",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "Turn the Map into [userId, count] pairs.",
+          hint: "What does spreading a Map give you?",
+          why: "An array of [key, value] pairs, which is exactly [userId, count]. No reshaping needed.",
+          code: [#("", "const rows = [...counts];")],
+        ),
+        WalkStep(
+          step: "Sort by count descending, then by user id ascending.",
+          hint: "How does one comparator express two sort keys?",
+          why: "b[1] - a[1] is 0 only on a tie, and 0 is falsy, so || moves on to the second key. User ids are strings, so compare them with < instead of subtracting. They are unique, so the id comparison never needs to return 0.",
+          code: [
+            #(
+              "",
+              "return rows.sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1));",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "Edge cases: no events, a type nobody did, ties, and leaving the input alone.",
+          hint: "Does anything here change the events array?",
+          why: "No. The loop only reads events and the sort runs on a new array of pairs. An empty input or a type nobody did leaves the Map empty, which spreads to [].",
+          code: [],
+        ),
+      ]),
+      Pseudocode([
+        #(
+          "",
+          "counts = empty map
+for each event:
+    if a type was given and this event is another type: skip
+    counts[event.user_id] += 1
+rows = counts as [userId, count] pairs
+sort rows by count descending, then userId ascending
+return rows",
+        ),
+      ]),
+    ]
+    "dedupe-events" -> [
+      Nudge(
+        "For each event you only need to answer one question: has an earlier event already used this insert_id? What structure answers \"have I seen this before?\" in O(1), and what do you do with an event that has no insert_id at all?",
+      ),
+      Walk([
+        WalkStep(
+          step: "Walk the events in arrival order, pushing the ones you keep into a new array.",
+          hint: "Why build a new array instead of splicing out duplicates as you go?",
+          why: "Splicing changes the caller's array and shifts every later index, which is easy to get wrong. Pushing into a fresh array leaves the input alone and keeps arrival order for free.",
+          code: [
+            #(
+              "",
+              "const kept = [];
+for (const event of events) {
+  kept.push(event);
+}",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "Remember every insert_id you have kept in a Set, and skip an event whose id is already there.",
+          hint: "Why a Set and not a search through kept?",
+          why: "Set.has is O(1), so the whole pass is O(n). Searching kept for each event is a scan per event, which is O(n²).",
+          code: [
+            #(
+              "",
+              "const seen = new Set();
+const kept = [];
+for (const event of events) {
+  if (seen.has(event.insert_id)) continue;
+  seen.add(event.insert_id);
+  kept.push(event);
+}",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "Keep every event that has no insert_id.",
+          hint: "What goes wrong if two events with no insert_id both reach the Set?",
+          why: "Both have undefined as their id, so the second looks like a retry of the first and is dropped. Without an id there is no proof they are the same event, so keep them all and only use the Set when an id is present.",
+          code: [
+            #(
+              "",
+              "const id = event.insert_id;
+if (id !== undefined) {
+  if (seen.has(id)) continue;
+  seen.add(id);
+}
+kept.push(event);",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "Edge cases: empty input, three copies of one id, a retry whose other fields differ.",
+          hint: "When a retry has a different time, which copy do you keep?",
+          why: "The first one to arrive. The rule is about insert_id only; the other fields do not matter. Three copies keep one, and an empty input returns a new empty array.",
+          code: [],
+        ),
+      ]),
+      Pseudocode([
+        #(
+          "",
+          "seen = empty set
+kept = []
+for each event, in arrival order:
+    if it has an insert_id:
+        if seen has it: skip
+        add it to seen
+    append event to kept
+return kept",
+        ),
+      ]),
+    ]
+    "sessionize" -> [
+      Nudge(
+        "A session belongs to one user, so start by getting each user's events on their own, in time order. Then walk them with one open session: when does the next event join it, and when does it close it and start another?",
+      ),
+      Walk([
+        WalkStep(
+          step: "Group each user's event times into their own array.",
+          hint: "Why collect times into new arrays instead of sorting the events you were given?",
+          why: "Sorting the input in place changes the caller's array. Arrays you built yourself are yours to sort.",
+          code: [
+            #(
+              "",
+              "const byUser = new Map();
+for (const event of events) {
+  const times = byUser.get(event.user_id);
+  if (times) times.push(event.time);
+  else byUser.set(event.user_id, [event.time]);
+}",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "Visit users in id order and sort each user's times.",
+          hint: "Why does sort need a comparator for the times but not for the user ids?",
+          why: "Without one, sort compares as strings, so 100 would come before 20. User ids are strings already, so the default order is the one you want.",
+          code: [
+            #(
+              "",
+              "for (const userId of [...byUser.keys()].sort()) {
+  const times = byUser.get(userId).sort((a, b) => a - b);
+}",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "Open a session at the first time, then extend it or close it at each later time.",
+          hint: "Is the gap measured from the session's start or from the previous event?",
+          why: "From the previous event, which is the session's end so far. Events at minutes 0, 20, 40 and 60 with a 30-minute gap are one session, even though 60 is far from 0.",
+          code: [
+            #(
+              "",
+              "let current = { userId, start: times[0], end: times[0], count: 1 };
+for (const time of times.slice(1)) {
+  if (time - current.end > gapMs) {
+    result.push(current);
+    current = { userId, start: time, end: time, count: 1 };
+  } else {
+    current.end = time;
+    current.count++;
+  }
+}
+result.push(current);",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "Edge cases: empty input, one event, a gap of exactly gapMs, two events at the same time.",
+          hint: "A gap of exactly gapMs: same session or a new one?",
+          why: "Same session. The rule says a new one starts only when the gap is more than gapMs, so the test is > and not >=. One event is a session whose start and end are equal, and two events at the same time both count.",
+          code: [],
+        ),
+      ]),
+      Pseudocode([
+        #(
+          "",
+          "group event times by user (new arrays)
+for each user, in id order:
+    sort their times ascending
+    open a session at the first time
+    for each later time:
+        if time - session.end > gapMs: close it, open a new one at time
+        else: session.end = time, session.count += 1
+    close the last session
+return the closed sessions",
+        ),
+      ]),
+    ]
     _ -> []
   }
 }

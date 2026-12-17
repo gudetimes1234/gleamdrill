@@ -1,0 +1,4 @@
+@kind Group Then Sort
+@big-o O(n log n) time · O(n) space
+@order 2
+Group each user's times into their own array with a Map, then sort each array. The arrays are new, so sorting them never touches the input. For each user in sorted id order, walk the times keeping one open session: a gap of more than gapMs since the previous event (the session's end, not its start) closes it and opens the next. Each user's sessions come out in start order, so the result needs no final sort. The strict > is the whole boundary rule: exactly gapMs stays in.
