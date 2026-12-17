@@ -13,6 +13,9 @@
 # 4. pending.jsonl is appended on start and emptied.
 # 5. Recurring mistakes on a concept's page, and memory/index.md lists every
 #    concept, rebuilt from the logs at start-up after it is deleted.
+# 6. v1.3: a live coach (a fake GLEAMDRILL_COACH_CMD speaking stream-json):
+#    coach_open, two turns and their coach_reply lines, coach_close, the
+#    child gone, and `entrypoint.sh run transcript` printing the question.
 #
 # Everything lives in a throwaway XDG_DATA_HOME (kept with KEEP=1).
 set -euo pipefail
@@ -54,7 +57,7 @@ final='"state":{"score":0.77,"help":4,"questions":3,"last_e":0.88,"sessions":1,"
 start=$(date +%s%N)
 out=$(session binary-search | prlimit --core=1:1 -- "$entry" run 2>"$XDG_DATA_HOME/stderr1")
 echo "$out" > "$XDG_DATA_HOME/transcript1.jsonl"
-[ "$(echo "$out" | head -1)" = '{"type":"ready","protocol":1}' ] || fail "ready first"
+echo "$out" | head -1 | grep -q '^{"type":"ready","protocol":1,"version":"1.3","capabilities":\["history"' || fail "ready first: $(echo "$out" | head -1)"
 n=$(echo "$out" | grep -c '"type":"state"')
 [ "$n" = 11 ] || fail "11 state lines, got $n"
 echo "$out" | tail -1 | grep -qF "$final" || fail "final state: $(echo "$out" | tail -1)"
@@ -157,6 +160,47 @@ printf '{"op":"quit"}\n' | prlimit --core=1:1 -- "$entry" run >/dev/null 2>>"$XD
 check_index
 cmp -s "$index" "$XDG_DATA_HOME/index-before.md" || fail "rebuilt index differs: $(diff "$XDG_DATA_HOME/index-before.md" "$index")"
 ok "memory/index.md rebuilt from the logs at start-up, the same as before"
+
+# ---- 6. a live coach (v1.3)
+fake="$XDG_DATA_HOME/coach.sh"
+cat > "$fake" <<'FAKE'
+echo $$ > "$XDG_DATA_HOME/coach.pid"
+n=0
+while IFS= read -r line; do
+  n=$((n+1))
+  echo '{"type":"result","subtype":"success","is_error":false,"result":"{\"kind\":\"hint\",\"line\":'$n',\"text\":\"turn '$n'\"}"}'
+done
+FAKE
+cfifo="$XDG_DATA_HOME/coach-in"; mkfifo "$cfifo"
+clog="$XDG_DATA_HOME/coach.jsonl"
+GLEAMDRILL_COACH_CMD="sh $fake" prlimit --core=1:1 -- "$entry" run <"$cfifo" >"$clog" 2>>"$XDG_DATA_HOME/stderr7" &
+cpid=$!
+exec 4>"$cfifo"
+q='"concept":"binary-search","stem":"cbs01","session":"s9"'
+printf '%s\n' "{\"op\":\"coach_open\",\"req\":\"c1\",$q,\"system\":\"be brief\"}" \
+  "{\"op\":\"coach_turn\",\"req\":\"c1\",$q,\"text\":\"EVENT: asked\",\"reason\":\"asked\"}" \
+  "{\"op\":\"coach_turn\",\"req\":\"c1\",$q,\"text\":\"EVENT: ran\",\"reason\":\"after_run\"}" >&4
+for _ in $(seq 100); do
+  [ "$(grep -c '"type":"coach_reply"' "$clog" 2>/dev/null)" = 2 ] && break
+  sleep 0.05
+done
+head -1 "$clog" | grep -qF '"capabilities":["history","coach"]' || fail "coach capability: $(head -1 "$clog")"
+grep -qF '{"type":"coach_status","req":"c1","concept":"binary-search","stem":"cbs01","status":"open","message":""}' "$clog" || fail "coach open: $(cat "$clog")"
+grep '"type":"coach_reply"' "$clog" | tail -1 | grep -qF '"error":false,"line":2}' || fail "coach replies: $(cat "$clog")"
+coach_pid=$(cat "$XDG_DATA_HOME/coach.pid")
+printf '%s\n' "{\"op\":\"coach_close\",\"req\":\"c1\",$q}" '{"op":"quit"}' >&4
+exec 4>&-
+wait "$cpid"
+grep -qF '"status":"closed","message":"closed"' "$clog" || fail "coach closed: $(cat "$clog")"
+! ps -o stat= -p "$coach_pid" 2>/dev/null | grep -qv Z || fail "the coach's process still runs"
+ok "live coach: open, two turns answered (line 1, 2), closed, its process gone"
+list=$("$entry" run transcript 2>>"$XDG_DATA_HOME/stderr7")
+[ "$list" = "binary-search/cbs01/s9" ] || fail "transcript list: $list"
+text=$("$entry" run transcript binary-search/cbs01/s9 2>>"$XDG_DATA_HOME/stderr7")
+for want in "opened c1 (shell)" "turn c1 (asked)" "    EVENT: ran" "reply c1 in" "closed c1: closed"; do
+  echo "$text" | grep -qF -- "$want" || fail "transcript lacks '$want': $text"
+done
+ok "coachd transcript replays the question from its log ($(echo "$text" | grep -c '^+') entries)"
 
 # ---- start-up time: launch to the ready line
 best=99999

@@ -2,7 +2,8 @@
 -export([setup_io/0, get_line/0, put_line/1, log/1, halt/1, rescue/1,
          encode_dynamic/1, unique/0, my_notes/1, find_my_notes/1,
          local_date/1, run_command/4, now_ms/0,
-         start_command/3, wait_command/1, kill_tree/1, plain_arguments/0]).
+         start_command/3, wait_command/1, kill_tree/1, plain_arguments/0,
+         on_path/1]).
 
 %% stdin and stdout carry the protocol as UTF-8 binaries. (Logger reports go
 %% to stderr through waggle.log_to_stderr.)
@@ -151,3 +152,7 @@ drop(Port) ->
 %% arguments), as binaries.
 plain_arguments() ->
     [unicode:characters_to_binary(A) || A <- init:get_plain_arguments()].
+
+%% Whether Program is found on PATH.
+on_path(Program) ->
+    os:find_executable(binary_to_list(Program)) =/= false.

@@ -1,5 +1,6 @@
 //// coachd, the coach daemon. The TUI spawns it and talks JSON lines over
-//// stdin and stdout (protocol v1, docs/prd/coachd.md).
+//// stdin and stdout (protocol v1, docs/prd/coachd.md). `tune` and
+//// `transcript` are read-only subcommands over its logs.
 ////
 //// stdin is read by a process of its own that hands each line to the main
 //// loop, so a slow read never holds up the hive, and the hive never waits
@@ -7,6 +8,7 @@
 
 import coachd/daemon
 import coachd/protocol
+import coachd/transcript
 import coachd/tune
 import gleam/erlang/process.{type Subject}
 import gleam/string
@@ -33,6 +35,17 @@ pub fn main() -> Nil {
           halt(2)
         }
       }
+    ["transcript", ..args] ->
+      case transcript.run(args, daemon.config_from_env().coach_dir) {
+        Ok(text) -> {
+          put_line(text)
+          halt(0)
+        }
+        Error(why) -> {
+          daemon.log(why)
+          halt(2)
+        }
+      }
     _ -> serve()
   }
 }
@@ -47,7 +60,7 @@ fn serve() -> Nil {
       halt(1)
     }
     Ok(d) -> {
-      put_line(protocol.ready())
+      put_line(protocol.ready(daemon.capabilities(d)))
       let d = daemon.replay_pending(d)
       process.spawn(fn() { read_lines(inputs) })
       loop(d, inputs)
