@@ -51,9 +51,23 @@ pub fn spawn_editor(
   rows rows: Int,
   on_exit on_exit: fn(Int, Int) -> Nil,
 ) -> Result(Int, String) {
+  spawn_editor_with(command, [], file, cwd:, cols:, rows:, on_exit:)
+}
+
+/// The same, with `extra` arguments before the file (nvim's `-c`, say),
+/// passed as they are, unquoted by anyone.
+pub fn spawn_editor_with(
+  command: String,
+  extra: List(String),
+  file: String,
+  cwd cwd: String,
+  cols cols: Int,
+  rows rows: Int,
+  on_exit on_exit: fn(Int, Int) -> Nil,
+) -> Result(Int, String) {
   spawn(
     "/bin/sh",
-    ["-c", "exec " <> command <> " \"$1\"", "sh", file],
+    ["-c", "exec " <> command <> " \"$@\"", "sh", ..list.append(extra, [file])],
     cwd:,
     cols:,
     rows:,

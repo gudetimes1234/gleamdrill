@@ -1,0 +1,1072 @@
+//// The coach: Claude (Haiku, through the `claude` CLI on the learner's own
+//// login) watching the code of a drill and saying, now and then, the one
+//// thing that is going wrong.
+////
+//// Here: the coach's state and the pure rules that drive it (when a turn is
+//// due, what a turn says, how a reply is read, what the record sums up to),
+//// and thin wrappers over `coach_ffi.mjs`, which keeps the process. The app
+//// (`app.gleam`) calls them; the view draws the strip from `Coach`.
+////
+//// `GLEAMDRILL_COACH=0` turns the coach off. `GLEAMDRILL_COACH_CMD` runs
+//// another command in place of `claude` (the tests use a fake that answers
+//// with canned JSON); it is run through `sh -c`.
+
+import gleam/dynamic/decode
+import gleam/int
+import gleam/json
+import gleam/list
+import gleam/option.{type Option, None, Some}
+import gleam/result
+import gleam/string
+import gleamdrill/content/problem.{type Problem}
+import gleamdrill/model as web
+import gleamdrill_tui/sys
+
+// --- the state ------------------------------------------------------------------
+
+/// What the coach said: the reply, whether the code had moved on a lot by
+/// the time it came, and when.
+pub type Said {
+  Said(reply: Reply, stale: Bool, at: Int)
+}
+
+pub type Reply {
+  Reply(kind: Kind, line: Option(Int), text: String)
+}
+
+pub type Kind {
+  Silent
+  Hint
+  /// A bug that will fail a case: "error" in the reply.
+  Mistake
+  /// On track, or passing: "ok".
+  Fine
+}
+
+/// Why a turn is sent.
+pub type Reason {
+  /// The code changed and then sat still.
+  Idle
+  /// A run's result came in.
+  AfterRun
+  /// The learner pressed the ask key.
+  Asked
+}
+
+pub type Process {
+  NotStarted
+  Running(id: Int)
+  /// It died, wouldn't start or stopped answering, at `at`.
+  Failed(at: Int, reason: String)
+  /// Off: `GLEAMDRILL_COACH=0`, or no `claude` to run.
+  Off
+}
+
+pub type InFlight {
+  InFlight(reason: Reason, sent_at: Int, code: String)
+}
+
+pub type Coach {
+  Coach(
+    process: Process,
+    /// A temp folder the process runs in, made on its first start.
+    cwd: String,
+    /// The drill the rest of this is about (`drill_id`), if any.
+    drill: Option(String),
+    /// The process has been told about this drill (the prompt, the cases).
+    primed: Bool,
+    /// The code as last seen, and when it last changed.
+    code: String,
+    changed_at: Int,
+    /// The code the last turn carried, so the next one can say what changed.
+    sent_code: String,
+    /// When the last automatic turn went.
+    last_auto: Int,
+    in_flight: Option(InFlight),
+    /// A turn wanted while another was out: sent when its reply is in.
+    pending: Option(Reason),
+    /// A run's result not yet told.
+    run_news: Option(String),
+    /// No automatic turns; the ask key still works.
+    muted: Bool,
+    /// What it said about this drill, newest first, silences left out.
+    said: List(Said),
+    /// How far back the strip shows: 0 the newest.
+    back: Int,
+    /// The record's summary for this drill, from earlier sittings.
+    record: String,
+    /// Where the live code is read from, and its last stamp.
+    watch: Option(String),
+    stamp: String,
+    /// When the live file was last looked at.
+    looked_at: Int,
+    turns: Int,
+    /// Deaths in a row: past `max_attempts` the coach gives up.
+    failures: Int,
+    /// What runs: `command()` as it was when the coach was made.
+    command: #(String, List(String)),
+  )
+}
+
+/// Seconds of stillness after a change before an automatic turn.
+pub const idle_ms = 3000
+
+/// The least time between two automatic turns. A turn takes 1.5–2 s on
+/// Haiku, so this is about the learner's attention, not the coach's speed.
+pub const auto_gap_ms = 20_000
+
+/// A turn not answered by then is given up, and the process restarted.
+pub const timeout_ms = 45_000
+
+/// How often the live file is looked at.
+pub const look_ms = 250
+
+/// Restarts after the process dies, before the coach gives up.
+pub const max_attempts = 3
+
+/// Changed lines past which a reply is about older code.
+pub const stale_lines = 3
+
+/// A coach, off if `GLEAMDRILL_COACH=0` or nothing can run it.
+pub fn new() -> Coach {
+  let process = case configured() {
+    True -> NotStarted
+    False -> Off
+  }
+  Coach(..blank(process), command: command())
+}
+
+pub fn blank(process: Process) -> Coach {
+  Coach(
+    process:,
+    cwd: "",
+    drill: None,
+    primed: False,
+    code: "",
+    changed_at: 0,
+    sent_code: "",
+    last_auto: 0,
+    in_flight: None,
+    pending: None,
+    run_news: None,
+    muted: False,
+    said: [],
+    back: 0,
+    record: "",
+    watch: None,
+    stamp: "",
+    looked_at: 0,
+    turns: 0,
+    failures: 0,
+    command: #("", []),
+  )
+}
+
+pub fn is_off(c: Coach) -> Bool {
+  c.process == Off
+}
+
+fn configured() -> Bool {
+  case sys.env("GLEAMDRILL_COACH") {
+    Ok("0") | Ok("off") | Ok("false") -> False
+    _ ->
+      case sys.env("GLEAMDRILL_COACH_CMD") {
+        Ok(_) -> True
+        Error(Nil) -> sys.which("claude")
+      }
+  }
+}
+
+/// A drill's name in the record: its title and language, as a file name.
+pub fn drill_id(title: String, language: problem.Language) -> String {
+  slug(title) <> "." <> problem.language_slug(language)
+}
+
+fn slug(text: String) -> String {
+  text
+  |> string.lowercase
+  |> string.to_graphemes
+  |> list.map(fn(c) {
+    case string.contains("abcdefghijklmnopqrstuvwxyz0123456789", c) {
+      True -> c
+      False -> "-"
+    }
+  })
+  |> string.concat
+  |> string.split("-")
+  |> list.filter(fn(part) { part != "" })
+  |> string.join("-")
+}
+
+/// Starts on a drill: what was said about the last one goes, and the
+/// process, which knows the last drill, is to be restarted fresh.
+pub fn for_drill(c: Coach, id: String, code: String, now: Int) -> Coach {
+  Coach(
+    ..blank(c.process),
+    cwd: c.cwd,
+    muted: c.muted,
+    failures: c.failures,
+    command: c.command,
+    drill: Some(id),
+    code:,
+    sent_code: code,
+    changed_at: now,
+    record: summarize(read_record(id)),
+  )
+}
+
+/// The code as seen now: if it changed, when.
+pub fn saw(c: Coach, code: String, now: Int) -> Coach {
+  case code == c.code {
+    True -> c
+    False -> Coach(..c, code:, changed_at: now, back: 0)
+  }
+}
+
+/// The reply the strip shows: the newest, or one `back` steps older.
+pub fn shown(c: Coach) -> Option(Said) {
+  list.drop(c.said, c.back) |> list.first |> option.from_result
+}
+
+/// Whether a turn is out.
+pub fn thinking(c: Coach) -> Bool {
+  option.is_some(c.in_flight)
+}
+
+// --- when to speak ----------------------------------------------------------------
+
+/// The automatic turn due at `now`, if one is: the code changed since the
+/// last turn and has sat still for `idle_ms`, and the last automatic turn
+/// was `auto_gap_ms` ago. Never while a turn is out or the coach is muted.
+pub fn due(c: Coach, now: Int) -> Option(Reason) {
+  case c.in_flight, c.pending, c.muted {
+    Some(_), _, _ -> None
+    None, Some(reason), _ -> Some(reason)
+    None, None, True -> None
+    None, None, False ->
+      case
+        c.code != c.sent_code
+        && now - c.changed_at >= idle_ms
+        && now - c.last_auto >= auto_gap_ms
+      {
+        True -> Some(Idle)
+        False -> None
+      }
+  }
+}
+
+/// A turn is wanted now (a run came back, or the ask key): it waits if
+/// another is out. A run's turn is automatic, so muting skips it.
+pub fn want(c: Coach, reason: Reason) -> Coach {
+  case reason, c.muted {
+    AfterRun, True -> c
+    _, _ -> Coach(..c, pending: Some(reason))
+  }
+}
+
+/// A turn went out at `now` with the code it carried.
+pub fn sent(c: Coach, reason: Reason, now: Int) -> Coach {
+  Coach(
+    ..c,
+    in_flight: Some(InFlight(reason, now, c.code)),
+    pending: None,
+    sent_code: c.code,
+    run_news: None,
+    primed: True,
+    turns: c.turns + 1,
+    last_auto: case reason {
+      Asked -> c.last_auto
+      _ -> now
+    },
+  )
+}
+
+/// The reply to the turn that was out. A silence is not kept. A reply about
+/// code that has since changed by more than `stale_lines` is marked stale.
+pub fn answered(c: Coach, reply: Reply, now: Int) -> Coach {
+  let stale = case c.in_flight {
+    Some(flight) -> changed_lines(flight.code, c.code) > stale_lines
+    None -> False
+  }
+  let c = Coach(..c, in_flight: None, failures: 0)
+  case reply.kind {
+    Silent -> c
+    _ -> Coach(..c, said: [Said(reply, stale, now), ..c.said], back: 0)
+  }
+}
+
+/// The turn out was lost (the process died, or it took too long).
+pub fn lost(c: Coach) -> Coach {
+  Coach(..c, in_flight: None)
+}
+
+/// The process died, or was given up on, at `now`.
+pub fn failed(c: Coach, reason: String, now: Int) -> Coach {
+  Coach(
+    ..lost(c),
+    process: Failed(now, reason),
+    failures: c.failures + 1,
+    primed: False,
+  )
+}
+
+/// Wait this long after a death before starting again.
+pub const restart_ms = 5000
+
+/// Whether the process should be started now: never started, or died a
+/// while ago and not too often.
+pub fn should_start(c: Coach, now: Int) -> Bool {
+  case c.process {
+    NotStarted -> True
+    Failed(at, _) -> c.failures < max_attempts && now - at >= restart_ms
+    Running(_) | Off -> False
+  }
+}
+
+/// Gave up after too many deaths.
+pub fn given_up(c: Coach) -> Bool {
+  case c.process {
+    Failed(_, _) -> c.failures >= max_attempts
+    _ -> False
+  }
+}
+
+/// The turn out has waited longer than `timeout_ms`.
+pub fn timed_out(c: Coach, now: Int) -> Bool {
+  case c.in_flight {
+    Some(flight) -> now - flight.sent_at > timeout_ms
+    None -> False
+  }
+}
+
+/// One step further back through what was said, round to the newest.
+pub fn step_back(c: Coach) -> Coach {
+  case c.said {
+    [] -> c
+    said -> Coach(..c, back: { c.back + 1 } % list.length(said))
+  }
+}
+
+// --- what a turn says -------------------------------------------------------------
+
+/// Everything the coach is told in one turn.
+pub type Turn {
+  Turn(
+    reason: Reason,
+    /// The drill is new to the process: the prompt and cases go first.
+    first: Bool,
+    problem: Problem,
+    code: String,
+    previous: String,
+    run: Option(String),
+    record: String,
+  )
+}
+
+/// The turn as the coach reads it: compact, as every token is paid for.
+pub fn turn_text(t: Turn) -> String {
+  let p = t.problem
+  let intro = case t.first {
+    False -> []
+    True ->
+      list.flatten([
+        [
+          "DRILL: "
+            <> p.title
+            <> " ("
+            <> problem.language_label(p.language)
+            <> ")",
+          "PROMPT: " <> clip(prompt_text(p), 1500),
+        ],
+        case p.check {
+          Some(check) -> ["TESTS:\n" <> cases(check.harness)]
+          None -> []
+        },
+        case plan(p) {
+          "" -> []
+          text -> ["PLAN (the intended steps; never recite them):\n" <> text]
+        },
+        case t.record {
+          "" -> []
+          text -> ["LEARNER'S RECORD ON THIS DRILL: " <> text]
+        },
+      ])
+  }
+  let event = case t.reason {
+    Idle -> "EVENT: the learner paused typing"
+    AfterRun -> "EVENT: the learner ran the tests"
+    Asked -> "EVENT: the learner asked for a hint (answer, don't be silent)"
+  }
+  let run = case t.run {
+    Some(text) -> ["LAST RUN: " <> text]
+    None -> []
+  }
+  let change = case t.first, diff(t.previous, t.code) {
+    True, _ | _, "" -> []
+    False, text -> ["CHANGED SINCE LAST TURN:\n" <> text]
+  }
+  list.flatten([
+    intro,
+    [event],
+    run,
+    change,
+    ["CODE:\n" <> numbered(t.code)],
+    ["Reply with the JSON object only."],
+  ])
+  |> string.join("\n\n")
+}
+
+/// The system prompt: what the coach is and how it answers.
+pub fn system_prompt() -> String {
+  "You are a coach for coding-interview practice. The learner types a drill "
+  <> "in their editor; you see their code as it changes, and each test run. "
+  <> "Rules:\n"
+  <> "- Never write the solution, and never more than one line of code.\n"
+  <> "- Point at the ONE most important problem (a forgotten step, an "
+  <> "off-by-one, a lost pointer, a wrong base case, a wrong return value), "
+  <> "naming its line.\n"
+  <> "- At most two short sentences, 25 words in all. No preamble, no praise.\n"
+  <> "- Say what is wrong and why; let the learner find the fix.\n"
+  <> "- Prefer silent when the learner is mid-line, still sketching, or on "
+  <> "track. Don't repeat a hint you gave unless a run shows it still matters.\n"
+  <> "- After a run: if cases fail, say why the main one fails in terms of "
+  <> "their code. If all pass, kind ok with a short note, or silent.\n"
+  <> "- When the learner asks, answer with hint, error or ok, never silent.\n"
+  <> "Reply with ONLY one JSON object and nothing else, no code fences:\n"
+  <> "{\"kind\":\"silent\"|\"hint\"|\"error\"|\"ok\",\"line\":<line number or null>,\"text\":\"...\"}\n"
+  <> "error: a bug that will fail a test. hint: a nudge toward the next step. "
+  <> "ok: on track or passing. silent: nothing worth saying (text \"\")."
+}
+
+/// The code, numbered as the learner sees it.
+pub fn numbered(code: String) -> String {
+  let rows = string.split(code, "\n")
+  let width = string.length(int.to_string(list.length(rows)))
+  rows
+  |> list.index_map(fn(row, i) {
+    string.pad_start(int.to_string(i + 1), width, " ") <> "| " <> row
+  })
+  |> string.join("\n")
+}
+
+/// The lines between what two versions share at the start and at the end:
+/// `-n: old` and `+n: new`, at most eight. "" when nothing changed.
+pub fn diff(before: String, after: String) -> String {
+  case before == after {
+    True -> ""
+    False -> {
+      let #(start, old, new) = middle(before, after)
+      let removed =
+        list.index_map(old, fn(row, i) {
+          "-" <> int.to_string(start + i + 1) <> ": " <> row
+        })
+      let added =
+        list.index_map(new, fn(row, i) {
+          "+" <> int.to_string(start + i + 1) <> ": " <> row
+        })
+      let all = list.append(removed, added)
+      let shown = list.take(all, 8)
+      let more = list.length(all) - list.length(shown)
+      list.append(shown, case more > 0 {
+        True -> ["… " <> int.to_string(more) <> " more changed lines"]
+        False -> []
+      })
+      |> string.join("\n")
+    }
+  }
+}
+
+/// How many lines differ between two versions.
+pub fn changed_lines(before: String, after: String) -> Int {
+  case before == after {
+    True -> 0
+    False -> {
+      let #(_, old, new) = middle(before, after)
+      int.max(list.length(old), list.length(new))
+    }
+  }
+}
+
+/// Where the versions start to differ, and what each has from there up to
+/// the lines they end on alike.
+fn middle(before: String, after: String) -> #(Int, List(String), List(String)) {
+  let old = string.split(before, "\n")
+  let new = string.split(after, "\n")
+  let start = shared(old, new, 0)
+  let old = list.drop(old, start)
+  let new = list.drop(new, start)
+  let end =
+    int.min(
+      shared(list.reverse(old), list.reverse(new), 0),
+      int.min(list.length(old), list.length(new)),
+    )
+  #(
+    start,
+    list.take(old, list.length(old) - end),
+    list.take(new, list.length(new) - end),
+  )
+}
+
+fn shared(a: List(String), b: List(String), n: Int) -> Int {
+  case a, b {
+    [x, ..a], [y, ..b] if x == y -> shared(a, b, n + 1)
+    _, _ -> n
+  }
+}
+
+/// A run's result in a line or two: which cases failed and how, or the
+/// error. None while nothing has run.
+pub fn run_text(run: web.RunState) -> Option(String) {
+  case run {
+    web.Ran(web.Cases(results), _) -> {
+      let failed = list.filter(results, fn(c) { !c.passed })
+      let passed = list.length(results) - list.length(failed)
+      let head =
+        int.to_string(passed)
+        <> "/"
+        <> int.to_string(list.length(results))
+        <> " passed"
+      Some(case failed {
+        [] -> head
+        _ ->
+          head
+          <> ". Failed: "
+          <> {
+            list.take(failed, 3)
+            |> list.map(fn(c) {
+              "\""
+              <> c.label
+              <> "\" expected "
+              <> clip(c.expected, 80)
+              <> ", got "
+              <> clip(c.actual, 80)
+            })
+            |> string.join("; ")
+          }
+      })
+    }
+    web.Ran(web.Errored(error), _) ->
+      Some(
+        error.phase
+        <> " error"
+        <> case error.line {
+          Some(line) -> " on line " <> int.to_string(line)
+          None -> ""
+        }
+        <> ": "
+        <> clip(error.message, 300),
+      )
+    web.Ran(web.TimedOut, _) -> Some("timed out (a loop that never ends?)")
+    web.RunIdle | web.Running(_, _) -> None
+  }
+}
+
+/// The harness's cases, as `label: call → expected` where they can be read
+/// (the TypeScript harnesses' `[label, show(expected), attempt(() => call)]`
+/// rows); otherwise the harness from its `run` on, cut short.
+pub fn cases(harness: String) -> String {
+  let rows =
+    string.split(harness, "\n")
+    |> list.filter_map(case_row)
+  case rows {
+    [] -> clip(from_run(harness), 1200)
+    _ -> string.join(list.map(rows, fn(row) { "- " <> row }), "\n")
+  }
+}
+
+fn case_row(line: String) -> Result(String, Nil) {
+  let line = string.trim(line)
+  case line {
+    "[\"" <> rest -> ts_case(rest)
+    "__case__(\"" <> rest -> python_case(rest)
+    _ -> Error(Nil)
+  }
+}
+
+/// `["label", show(expected), attempt(() => call)],`
+fn ts_case(rest: String) -> Result(String, Nil) {
+  use #(label, rest) <- result.try(string.split_once(rest, "\", show("))
+  use #(expected, call) <- result.try(string.split_once(
+    rest,
+    "), attempt(() => ",
+  ))
+  let call = case string.ends_with(call, ")],") {
+    True -> string.drop_end(call, 3)
+    False ->
+      case string.ends_with(call, ")]") {
+        True -> string.drop_end(call, 2)
+        False -> call
+      }
+  }
+  Ok(label <> ": " <> clip(call, 100) <> " → " <> clip(expected, 80))
+}
+
+/// `__case__("call", expected, call)`: the label is the call.
+fn python_case(rest: String) -> Result(String, Nil) {
+  use #(label, rest) <- result.try(string.split_once(rest, "\", "))
+  let tail = ", " <> label <> ")"
+  case string.ends_with(rest, tail) {
+    True ->
+      Ok(
+        clip(label, 100)
+        <> " → "
+        <> clip(string.drop_end(rest, string.length(tail)), 80),
+      )
+    False -> Error(Nil)
+  }
+}
+
+fn from_run(harness: String) -> String {
+  let marks = ["export function run", "def run", "pub fn run", "func Run"]
+  let from =
+    list.find_map(marks, fn(mark) {
+      string.split_once(harness, mark)
+      |> result.map(fn(pair) { mark <> pair.1 })
+    })
+    |> result.unwrap(harness)
+  string.split(from, "\n")
+  |> list.filter(fn(row) { string.trim(row) != "" })
+  |> string.join("\n")
+}
+
+/// The plan's steps with their hints and whys, and a pattern's per-line
+/// notes when there is one.
+pub fn plan(p: Problem) -> String {
+  let walk =
+    list.find_map(p.approach, fn(stage) {
+      case stage {
+        problem.Walk(steps) -> Ok(steps)
+        _ -> Error(Nil)
+      }
+    })
+    |> result.unwrap([])
+    |> list.index_map(fn(step, i) {
+      int.to_string(i + 1)
+      <> ". "
+      <> step.step
+      <> case step.hint {
+        "" -> ""
+        hint -> " | hint: " <> hint
+      }
+      <> case step.why {
+        "" -> ""
+        why -> " | why: " <> why
+      }
+    })
+  let notes = case p.patterns {
+    [pattern, ..] ->
+      list.map(pattern.notes, fn(note) {
+        "- "
+        <> note.pseudo
+        <> case note.hint {
+          "" -> ""
+          hint -> " | " <> hint
+        }
+      })
+    [] -> []
+  }
+  clip(string.join(list.append(walk, notes), "\n"), 1500)
+}
+
+fn prompt_text(p: Problem) -> String {
+  // The drills' prompts are written as HTML, whether or not they say so.
+  strip_tags(p.prompt)
+  |> string.replace("&lt;", "<")
+  |> string.replace("&gt;", ">")
+  |> string.replace("&quot;", "\"")
+  |> string.replace("&#39;", "'")
+  |> string.replace("&amp;", "&")
+}
+
+pub fn strip_tags(html: String) -> String {
+  case string.split_once(html, "<") {
+    Error(Nil) -> html
+    Ok(#(before, rest)) ->
+      case string.split_once(rest, ">") {
+        Ok(#(_, after)) -> before <> strip_tags(after)
+        Error(Nil) -> before
+      }
+  }
+}
+
+fn clip(text: String, most: Int) -> String {
+  case string.length(text) > most {
+    True -> string.slice(text, 0, most) <> "…"
+    False -> text
+  }
+}
+
+// --- reading a reply --------------------------------------------------------------
+
+/// The reply in what the coach wrote: the first JSON object in it that reads
+/// as one, code fences and chatter around it ignored. Error for anything
+/// else, which the app drops.
+pub fn parse_reply(raw: String) -> Result(Reply, Nil) {
+  objects(string.to_graphemes(raw), [])
+  |> list.find_map(fn(candidate) {
+    json.parse(candidate, reply_decoder()) |> result.replace_error(Nil)
+  })
+  |> result.try(fn(reply) {
+    case reply.kind, string.trim(reply.text) {
+      Silent, _ -> Ok(Reply(..reply, text: ""))
+      _, "" -> Error(Nil)
+      _, text -> Ok(Reply(..reply, text:))
+    }
+  })
+}
+
+fn reply_decoder() -> decode.Decoder(Reply) {
+  let kind =
+    decode.string
+    |> decode.then(fn(word) {
+      case string.lowercase(string.trim(word)) {
+        "silent" -> decode.success(Silent)
+        "hint" -> decode.success(Hint)
+        "error" -> decode.success(Mistake)
+        "ok" -> decode.success(Fine)
+        _ -> decode.failure(Silent, "kind")
+      }
+    })
+  // A number, a number written as a string, or nothing.
+  let line =
+    decode.one_of(decode.int |> decode.map(Some), [
+      decode.string |> decode.map(fn(s) { int.parse(s) |> option.from_result }),
+      decode.success(None),
+    ])
+  use kind <- decode.field("kind", kind)
+  use line <- decode.optional_field("line", None, line)
+  use text <- decode.optional_field("text", "", decode.string)
+  decode.success(Reply(kind:, line:, text:))
+}
+
+/// Every balanced `{…}` in the text, in order, strings minded.
+fn objects(chars: List(String), found: List(String)) -> List(String) {
+  case chars {
+    [] -> list.reverse(found)
+    ["{", ..] ->
+      case balanced(chars, 0, False, False, []) {
+        Ok(#(object, rest)) -> objects(rest, [object, ..found])
+        Error(Nil) -> list.reverse(found)
+      }
+    [_, ..rest] -> objects(rest, found)
+  }
+}
+
+fn balanced(
+  chars: List(String),
+  depth: Int,
+  in_string: Bool,
+  escaped: Bool,
+  taken: List(String),
+) -> Result(#(String, List(String)), Nil) {
+  case chars {
+    [] -> Error(Nil)
+    [c, ..rest] -> {
+      let taken = [c, ..taken]
+      case in_string, escaped, c {
+        True, True, _ -> balanced(rest, depth, True, False, taken)
+        True, False, "\\" -> balanced(rest, depth, True, True, taken)
+        True, False, "\"" -> balanced(rest, depth, False, False, taken)
+        True, False, _ -> balanced(rest, depth, True, False, taken)
+        False, _, "\"" -> balanced(rest, depth, True, False, taken)
+        False, _, "{" -> balanced(rest, depth + 1, False, False, taken)
+        False, _, "}" ->
+          case depth - 1 {
+            0 -> Ok(#(string.concat(list.reverse(taken)), rest))
+            d -> balanced(rest, d, False, False, taken)
+          }
+        False, _, _ -> balanced(rest, depth, False, False, taken)
+      }
+    }
+  }
+}
+
+pub fn kind_name(kind: Kind) -> String {
+  case kind {
+    Silent -> "silent"
+    Hint -> "hint"
+    Mistake -> "error"
+    Fine -> "ok"
+  }
+}
+
+pub fn reason_name(reason: Reason) -> String {
+  case reason {
+    Idle -> "idle"
+    AfterRun -> "run"
+    Asked -> "asked"
+  }
+}
+
+// --- the record -------------------------------------------------------------------
+
+/// `$XDG_DATA_HOME/gleamdrill/coach/<id>.jsonl`.
+pub fn record_path(id: String) -> String {
+  sys.data_dir() <> "/coach/" <> id <> ".jsonl"
+}
+
+fn read_record(id: String) -> List(String) {
+  case sys.read_file(record_path(id)) {
+    Ok(text) -> string.split(text, "\n") |> list.filter(fn(l) { l != "" })
+    Error(Nil) -> []
+  }
+}
+
+/// Adds an event to the drill's record.
+pub fn log(
+  id: String,
+  event: String,
+  fields: List(#(String, json.Json)),
+) -> Nil {
+  append_line(
+    record_path(id),
+    json.object([
+      #("t", json.int(sys.now_ms())),
+      #("ev", json.string(event)),
+      ..fields
+    ])
+      |> json.to_string,
+  )
+}
+
+pub fn log_turn(id: String, reason: Reason, code: String) -> Nil {
+  log(id, "turn", [
+    #("reason", json.string(reason_name(reason))),
+    #("hash", json.string(hash(code))),
+    #("lines", json.int(list.length(string.split(code, "\n")))),
+  ])
+}
+
+pub fn log_reply(id: String, reply: Reply, ms: Int, stale: Bool) -> Nil {
+  log(id, "reply", [
+    #("kind", json.string(kind_name(reply.kind))),
+    #("line", json.nullable(reply.line, json.int)),
+    #("text", json.string(reply.text)),
+    #("ms", json.int(ms)),
+    #("stale", json.bool(stale)),
+  ])
+}
+
+pub fn log_run(id: String, run: web.RunState) -> Nil {
+  case run {
+    web.Ran(web.Cases(results), _) ->
+      log(id, "run", [
+        #("passed", json.int(list.count(results, fn(c) { c.passed }))),
+        #("total", json.int(list.length(results))),
+        #(
+          "failed",
+          json.array(
+            list.filter(results, fn(c) { !c.passed })
+              |> list.map(fn(c) { c.label }),
+            json.string,
+          ),
+        ),
+      ])
+    web.Ran(web.Errored(error), _) ->
+      log(id, "run", [
+        #("error", json.string(error.phase)),
+        #("line", json.nullable(error.line, json.int)),
+        #("message", json.string(clip(error.message, 200))),
+      ])
+    web.Ran(web.TimedOut, _) ->
+      log(id, "run", [#("error", json.string("timeout"))])
+    _ -> Nil
+  }
+}
+
+type Event {
+  ReplyEvent(kind: String, text: String)
+  RunEvent(passed: Bool, failed: List(String), error: String)
+  Other
+}
+
+fn event_decoder() -> decode.Decoder(Event) {
+  use ev <- decode.field("ev", decode.string)
+  case ev {
+    "reply" -> {
+      use kind <- decode.field("kind", decode.string)
+      use text <- decode.optional_field("text", "", decode.string)
+      decode.success(ReplyEvent(kind, text))
+    }
+    "run" -> {
+      use passed <- decode.optional_field("passed", -1, decode.int)
+      use total <- decode.optional_field("total", -2, decode.int)
+      use failed <- decode.optional_field(
+        "failed",
+        [],
+        decode.list(decode.string),
+      )
+      use error <- decode.optional_field("error", "", decode.string)
+      decode.success(RunEvent(passed == total, failed, error))
+    }
+    _ -> decode.success(Other)
+  }
+}
+
+/// The record in a line for the coach: how many hints and errors it gave,
+/// how the runs went, and what it said last. "" for a drill with no record.
+pub fn summarize(lines: List(String)) -> String {
+  let events =
+    list.filter_map(lines, fn(line) {
+      json.parse(line, event_decoder()) |> result.replace_error(Nil)
+    })
+  let replies =
+    list.filter_map(events, fn(e) {
+      case e {
+        ReplyEvent(kind, text) -> Ok(#(kind, text))
+        _ -> Error(Nil)
+      }
+    })
+  let runs =
+    list.filter_map(events, fn(e) {
+      case e {
+        RunEvent(passed, failed, error) -> Ok(#(passed, failed, error))
+        _ -> Error(Nil)
+      }
+    })
+  case replies, runs {
+    [], [] -> ""
+    _, _ -> {
+      let count = fn(kind) { list.count(replies, fn(r) { r.0 == kind }) }
+      let passed = list.count(runs, fn(r) { r.0 && r.2 == "" })
+      let failing =
+        runs
+        |> list.flat_map(fn(r) {
+          case r.2 {
+            "" -> r.1
+            error -> [error <> " error"]
+          }
+        })
+        |> list.unique
+        |> list.take(3)
+      let recent =
+        replies
+        |> list.filter(fn(r) { r.0 == "hint" || r.0 == "error" })
+        |> list.reverse
+        |> list.take(2)
+        |> list.map(fn(r) { "\"" <> clip(r.1, 120) <> "\"" })
+      [
+        Some(
+          int.to_string(count("hint"))
+          <> " hints, "
+          <> int.to_string(count("error"))
+          <> " errors pointed out; "
+          <> int.to_string(list.length(runs))
+          <> " runs, "
+          <> int.to_string(passed)
+          <> " passed",
+        ),
+        case failing {
+          [] -> None
+          _ -> Some("failed before: " <> string.join(failing, ", "))
+        },
+        case recent {
+          [] -> None
+          _ -> Some("last said: " <> string.join(recent, "; "))
+        },
+      ]
+      |> option.values
+      |> string.join(". ")
+    }
+  }
+}
+
+// --- the process ------------------------------------------------------------------
+
+/// The command and its arguments: `GLEAMDRILL_COACH_CMD` through the shell,
+/// else `claude` headless on Haiku, no tools, no settings, no MCP servers,
+/// nothing saved, stream-json both ways.
+pub fn command() -> #(String, List(String)) {
+  case sys.env("GLEAMDRILL_COACH_CMD") {
+    Ok(cmd) -> #("/bin/sh", ["-c", "exec " <> cmd])
+    Error(Nil) -> #("claude", claude_args())
+  }
+}
+
+pub fn claude_args() -> List(String) {
+  [
+    "-p",
+    "--model",
+    "haiku",
+    "--effort",
+    "low",
+    "--input-format",
+    "stream-json",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--tools",
+    "",
+    "--strict-mcp-config",
+    "--setting-sources",
+    "",
+    "--no-session-persistence",
+    "--disable-slash-commands",
+    "--system-prompt",
+    system_prompt(),
+  ]
+}
+
+@external(javascript, "./coach_ffi.mjs", "start")
+fn start_ffi(
+  program: String,
+  args: List(String),
+  cwd: String,
+  on_reply: fn(Int, String, Bool) -> Nil,
+  on_exit: fn(Int, Int, String) -> Nil,
+) -> Result(Int, String)
+
+/// Starts the coach's process in `cwd`. Each reply comes to `on_reply(id,
+/// text, is_error)`; its end to `on_exit(id, code, stderr)`.
+pub fn start(
+  c: Coach,
+  cwd: String,
+  on_reply: fn(Int, String, Bool) -> Nil,
+  on_exit: fn(Int, Int, String) -> Nil,
+) -> Result(Int, String) {
+  case c.command {
+    #("", _) -> Error("no command to run")
+    #(program, args) -> start_ffi(program, args, cwd, on_reply, on_exit)
+  }
+}
+
+/// A turn to the process; False if it is gone.
+@external(javascript, "./coach_ffi.mjs", "send")
+pub fn send(id: Int, text: String) -> Bool
+
+@external(javascript, "./coach_ffi.mjs", "stop")
+pub fn stop(id: Int) -> Nil
+
+@external(javascript, "./coach_ffi.mjs", "isAlive")
+pub fn is_alive(id: Int) -> Bool
+
+/// The file's modification time and size, "" when there is none.
+@external(javascript, "./coach_ffi.mjs", "stamp")
+pub fn stamp(file: String) -> String
+
+@external(javascript, "./coach_ffi.mjs", "appendLine")
+fn append_line(file: String, line: String) -> Nil
+
+@external(javascript, "./coach_ffi.mjs", "hash")
+pub fn hash(text: String) -> String
+
+/// The nvim/vim arguments that write the buffer to `side` on every change,
+/// for an editor that can; [] for any other.
+pub fn live_args(program: String, side: String) -> List(String) {
+  let name =
+    string.split(program, " ")
+    |> list.first
+    |> result.unwrap(program)
+    |> string.split("/")
+    |> list.last
+    |> result.unwrap(program)
+  case name {
+    "nvim" | "vim" -> [
+      "-c",
+      "autocmd TextChanged,TextChangedI <buffer> silent! call writefile(getline(1,'$'), '"
+        <> string.replace(side, "'", "''")
+        <> "')",
+    ]
+    _ -> []
+  }
+}

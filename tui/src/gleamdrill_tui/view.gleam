@@ -26,6 +26,7 @@ import gleamdrill/ui/tmux/command
 import gleamdrill_tui/app.{
   type Model, type Pane, type Sitting, CodePane, OutputPane, PromptPane,
 }
+import gleamdrill_tui/coach
 import gleamdrill_tui/editor.{type Editor}
 import gleamdrill_tui/highlight
 import gleamdrill_tui/keymap
@@ -914,13 +915,17 @@ fn drill(buf: Buffer, area: Rect, m: Model) -> #(Buffer, Option(Position)) {
     Some(s) if s.waiting -> #(waiting(buf, area, m, s), None)
     Some(s) -> {
       let up = app.panes(s)
-      let layout = app.drill_layout(s, area)
+      let layout = app.layout(m, s, area)
       let buf = case layout.strip {
         Some(row) -> prompt_strip(buf, row, m, s)
         None -> buf
       }
       let buf = case layout.tabs {
         Some(row) -> pane_tabs(buf, row, m, s, up)
+        None -> buf
+      }
+      let buf = case layout.coach {
+        Some(rect) -> coach_strip(buf, rect, m, s)
         None -> buf
       }
       list.fold(layout.panes, #(buf, None), fn(acc, pair) {
@@ -1085,7 +1090,10 @@ fn pane_view(
       lines(buf, inner, prompt_lines(s), prompt_scroll),
       None,
     )
-    CodePane, _, _ -> #(lines(buf, inner, code_lines(s), code_scroll), None)
+    CodePane, _, _ -> #(
+      lines(buf, inner, code_lines(s, marked_line(m, s)), code_scroll),
+      None,
+    )
     OutputPane, _, _ -> #(
       lines(buf, inner, output_lines(m, s), output_scroll),
       None,
@@ -1194,7 +1202,7 @@ fn shown_solution(s: Sitting) -> Result(#(Int, Int, problem.Solution), Nil) {
   |> result.map(fn(solution) { #(n, count, solution) })
 }
 
-fn code_lines(s: Sitting) -> List(Line) {
+fn code_lines(s: Sitting, marked: Option(Int)) -> List(Line) {
   case s.revealed, shown_solution(s) {
     True, Ok(#(_, _, best)) ->
       list.flatten([
@@ -1213,7 +1221,7 @@ fn code_lines(s: Sitting) -> List(Line) {
     True, Error(Nil) -> [dim("no reference solution")]
     False, _ ->
       case s.problem.check, s.problem.quiz {
-        Some(_), _ -> numbered(s.problem.language, s.draft)
+        Some(_), _ -> numbered_marked(s.problem.language, s.draft, marked)
         None, Some(_) -> []
         None, None -> [
           plain("Nothing to run here: work it out, then look at the answer."),
@@ -1223,13 +1231,139 @@ fn code_lines(s: Sitting) -> List(Line) {
 }
 
 fn numbered(language: problem.Language, code: String) -> List(Line) {
+  numbered_marked(language, code, None)
+}
+
+/// Numbered code, with the coach's `▶` in the gutter of the line it named.
+fn numbered_marked(
+  language: problem.Language,
+  code: String,
+  marked: Option(Int),
+) -> List(Line) {
   let rows = coloured_code(language, code)
   let width = string.length(int.to_string(list.length(rows)))
   list.index_map(rows, fn(runs, i) {
-    let number = text.pad_left(int.to_string(i + 1), width) <> "  "
-    let runs = [#(number, look(ink, base)), ..runs]
+    let number = text.pad_left(int.to_string(i + 1), width)
+    let runs = case marked == Some(i + 1) {
+      True -> [
+        #(number, bold(yellow, base)),
+        #(" ▶", bold(yellow, base)),
+        ..runs
+      ]
+      False -> [#(number <> "  ", look(ink, base)), ..runs]
+    }
     Spans(string.concat(list.map(runs, fn(run) { run.0 })), runs)
   })
+}
+
+/// The line the coach's reply on screen names, if it is about this code.
+fn marked_line(m: Model, s: Sitting) -> Option(Int) {
+  case app.coached(m, s), coach.shown(m.coach) {
+    True, Some(said) if !said.stale -> said.reply.line
+    _, _ -> None
+  }
+}
+
+/// The coach's strip under the code pane: what it said last (or the one
+/// `h` stepped back to), with the line it names, or that it is thinking.
+fn coach_strip(buf: Buffer, area: Rect, m: Model, s: Sitting) -> Buffer {
+  let x = area.position.x + 1
+  let y = area.position.y
+  let w = area.size.width - 2
+  let c = m.coach
+  let buf = fill(buf, area)
+  let status = case c.process, coach.thinking(c), c.muted {
+    _, True, _ -> spinner(m) <> " thinking…"
+    coach.Failed(_, _), _, _ if c.failures >= coach.max_attempts ->
+      "stopped · " <> app.coach_key(m, keymap.CoachAsk) <> " tries again"
+    coach.Failed(_, _), _, _ -> "restarting…"
+    _, _, True -> "muted · " <> app.coach_key(m, keymap.CoachAsk) <> " asks"
+    _, _, False -> ""
+  }
+  let place = case c.said, c.back {
+    _, 0 -> ""
+    said, back ->
+      int.to_string(list.length(said) - back)
+      <> "/"
+      <> int.to_string(list.length(said))
+  }
+  let head = "◆ coach"
+  let buf = print(buf, x, y, w, head, bold(mauve, base))
+  let used = width_of(head)
+  let right =
+    [place, status]
+    |> list.filter(fn(part) { part != "" })
+    |> string.join(" · ")
+  let buf = case right {
+    "" -> buf
+    _ ->
+      print(
+        buf,
+        x + used + 2,
+        y,
+        w - used - 2,
+        right,
+        look(
+          case coach.thinking(c) {
+            True -> mauve
+            False -> overlay
+          },
+          base,
+        ),
+      )
+  }
+  let body = case coach.shown(c), c.process {
+    Some(said), _ -> {
+      let colour = case said.reply.kind {
+        coach.Mistake -> red
+        coach.Fine -> green
+        _ -> yellow
+      }
+      let line = case said.reply.line, s.term {
+        Some(n), _ -> "line " <> int.to_string(n) <> " · "
+        None, _ -> ""
+      }
+      let tail = case said.stale {
+        True -> " (about older code)"
+        False -> ""
+      }
+      let colour = case said.stale {
+        True -> overlay
+        False -> colour
+      }
+      [Line(line <> said.reply.text <> tail, look(colour, base))]
+    }
+    None, coach.Failed(_, reason) -> [dim("coach: " <> reason)]
+    None, _ ->
+      case c.muted {
+        True -> []
+        False -> [
+          dim(
+            "watching: it speaks after a pause, after a run, or when asked ("
+            <> app.coach_key(m, keymap.CoachAsk)
+            <> ")",
+          ),
+        ]
+      }
+  }
+  // What doesn't fit ends in an ellipsis rather than mid-word.
+  let rows = int.max(0, area.size.height - 1)
+  let body = case wrapped(body, w) {
+    wrapped if rows > 0 ->
+      case list.length(wrapped) > rows {
+        False -> wrapped
+        True ->
+          list.index_map(list.take(wrapped, rows), fn(line, i) {
+            case i == rows - 1, line {
+              True, Line(text, st) ->
+                Line(string.slice(string.trim_end(text), 0, w - 1) <> "…", st)
+              _, _ -> line
+            }
+          })
+      }
+    wrapped -> wrapped
+  }
+  lines(buf, geometry.rect_new(x, y + 1, w, rows), body, 0)
 }
 
 fn output_lines(m: Model, s: Sitting) -> List(Line) {

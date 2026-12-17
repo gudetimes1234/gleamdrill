@@ -98,6 +98,12 @@ pub type Action {
   PickPane(Int)
   /// Folds the prompt away to a strip, or opens it again.
   TogglePrompt
+  /// Asks the coach now.
+  CoachAsk
+  /// Mutes the coach's own hints, or lets them back.
+  CoachMute
+  /// The coach's strip shows an earlier hint.
+  CoachBack
 }
 
 /// Where a row's hint is drawn. Its help is in the `?` overlay whenever it
@@ -587,6 +593,17 @@ fn layer(ctx: Context, prefix_key: String) -> List(Row) {
         ),
         Row(name <> " z", "zoom", "zoom the code pane", Footer, []),
         Row(name <> " P", "prompt", "hide / show the prompt", Footer, []),
+        Row(
+          name <> " c",
+          "coach",
+          "ask the coach; "
+            <> name
+            <> " m mutes it, "
+            <> name
+            <> " h shows an earlier hint",
+          Footer,
+          [],
+        ),
         Row(name <> " ?", "keys", "", Footer, []),
         Row(
           name <> " " <> name,
@@ -639,6 +656,7 @@ fn layer(ctx: Context, prefix_key: String) -> List(Row) {
             #("]", StepSolution(1)),
           ]),
         ],
+        coach_rows(checked),
         drill_rows(),
       ])
     }
@@ -659,6 +677,20 @@ fn layer(ctx: Context, prefix_key: String) -> List(Row) {
         drill_rows(),
       ])
   }
+}
+
+/// The coach's keys in a drill with code to run. The prefix has them too,
+/// for when an editor has the keys.
+fn coach_rows(place: Place) -> List(Row) {
+  [
+    Row("c", "coach", "ask the coach now", place, [#("c", CoachAsk)]),
+    Row("m", "", "mute / unmute the coach's own hints", Unlisted, [
+      #("m", CoachMute),
+    ]),
+    Row("h", "", "the coach's earlier hints, one at a time", Unlisted, [
+      #("h", CoachBack),
+    ]),
+  ]
 }
 
 /// A list's cursor.
@@ -810,6 +842,14 @@ fn prefix_groups(prefix_key: String) -> List(Group) {
         ],
       ]),
     ),
+    // The app's own: the web has no coach.
+    Group("coach", [
+      Row("c", "", "Ask the coach", Unlisted, [#("c", CoachAsk)]),
+      Row("m", "", "Mute / unmute the coach's own hints", Unlisted, [
+        #("m", CoachMute),
+      ]),
+      Row("h", "", "The coach's earlier hints", Unlisted, [#("h", CoachBack)]),
+    ]),
     Group(
       "more",
       list.append(each(of(More)), [

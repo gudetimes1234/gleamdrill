@@ -86,6 +86,12 @@ pub fn send(message: msg) -> Nil {
   post(message)
 }
 
+/// Takes what was posted and not yet received: for a test standing in for
+/// the loop.
+pub fn take_posted() -> List(msg) {
+  drain()
+}
+
 /// An effect that sends whatever a promise resolves to.
 pub fn from_promise(work: fn() -> Promise(a), to: fn(a) -> msg) -> Effect(msg) {
   fn(send) {

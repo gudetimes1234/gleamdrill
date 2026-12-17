@@ -48,12 +48,13 @@ pub fn the_help_lists_this_context_first_test() -> Nil {
   let assert [here, ..rest] = keymap.help(keymap.StudyList, prefix)
   assert here.title == "here · study"
   assert list.any(here.rows, fn(row) { row.label == "↵" })
-  // Then what the prefix does, in four groups.
+  // Then what the prefix does, in five groups.
   assert list.map(rest, fn(group) { group.title })
     == [
       "windows · C-a then",
       "tracks · C-a then",
       "panes · C-a then",
+      "coach · C-a then",
       "more · C-a then",
     ]
   // Nothing is listed without words to go with it.

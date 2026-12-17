@@ -11,6 +11,7 @@ import etui/geometry.{type Rect, Fill, Horizontal, Length, Percentage, Vertical}
 import fsrs
 import gleam/dict
 import gleam/int
+import gleam/json
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
@@ -25,6 +26,7 @@ import gleamdrill/model as web
 import gleamdrill/shared/common
 import gleamdrill/ui/tmux/command.{type Command}
 import gleamdrill/ui/tmux/windows
+import gleamdrill_tui/coach
 import gleamdrill_tui/editor.{type Editor}
 import gleamdrill_tui/keymap.{type Action, type Context, type Motion}
 import gleamdrill_tui/keys
@@ -71,6 +73,8 @@ pub type Model {
     login: Option(Login),
     /// Milliseconds since start, for the spinner.
     clock: Int,
+    /// Claude watching the drill: `coach.gleam`.
+    coach: coach.Coach,
     quit: Bool,
   )
 }
@@ -146,8 +150,10 @@ pub type Sitting {
 /// The editor in the code pane: its terminal session, and the file it edits
 /// in a folder of its own.
 pub type Term {
-  /// `name`: the program, for the pane's title (`nvim`).
-  Term(id: Int, dir: String, file: String, name: String)
+  /// `name`: the program, for the pane's title (`nvim`). `live`: where nvim
+  /// writes the buffer on every change, for the coach; "" for an editor
+  /// that can't, whose saved file is watched instead.
+  Term(id: Int, dir: String, file: String, name: String, live: String)
 }
 
 pub type Msg {
@@ -162,6 +168,11 @@ pub type Msg {
   LoggedIn(Result(wire.Session, store.ApiError))
   DraftSaved(Result(Nil, store.ApiError))
   LoggedOut
+  /// The coach's process `id` answered a turn: its text, and whether the
+  /// CLI says the turn failed.
+  CoachReplied(Int, String, Bool)
+  /// The coach's process `id` ended, with its code and its last stderr.
+  CoachExited(Int, Int, String)
 }
 
 type Step =
@@ -228,6 +239,7 @@ pub fn new(guest: store.Guest, writable: Bool, prefix_key: String) -> Model {
     sitting: None,
     login: None,
     clock: 0,
+    coach: coach.new(),
     quit: False,
   )
 }
@@ -437,8 +449,10 @@ pub fn screens(m: Model) -> List(#(Int, String, Screen)) {
 /// The clock moved on: a frame is wanted when a waiting sitting's card came
 /// back, as no key was pressed to bring it.
 pub fn update(m: Model, dt: Int) -> #(Model, Bool) {
-  let ticked = tick(Model(..m, clock: m.clock + dt), sys.now_ms())
-  #(ticked, is_waiting(ticked) != is_waiting(m) || fit_term(ticked))
+  let now = sys.now_ms()
+  let ticked = tick(Model(..m, clock: m.clock + dt), now)
+  let #(ticked, coached) = coach_tick(ticked, now)
+  #(ticked, is_waiting(ticked) != is_waiting(m) || fit_term(ticked) || coached)
 }
 
 /// The editor in the code pane takes the pane's size (after a resize, a
@@ -451,7 +465,7 @@ fn fit_term(m: Model) -> Bool {
         True -> {
           let #(cols, rows) = sys.window_size()
           let body = geometry.rect_new(0, 0, cols, int.max(0, rows - 1))
-          case list.key_find(drill_layout(s, body).panes, CodePane) {
+          case list.key_find(layout(m, s, body).panes, CodePane) {
             Ok(rect) -> {
               let inner = term_area(rect)
               pty.resize(t.id, inner.size.width, inner.size.height)
@@ -505,7 +519,13 @@ fn is_waiting(m: Model) -> Bool {
 }
 
 pub fn received(m: Model, message: Msg) -> Step {
-  reap(m, receive(m, message))
+  let #(after, effects) = receive(m, message)
+  // A run of this drill's came back: the coach hears how it went.
+  let after = case message, m.sitting {
+    RunFinished(id, state), Some(s) if s.run_id == id -> coach_ran(after, state)
+    _, _ -> after
+  }
+  reap(m, #(after, effects))
 }
 
 fn receive(m: Model, message: Msg) -> Step {
@@ -615,6 +635,11 @@ fn receive(m: Model, message: Msg) -> Step {
     DraftSaved(Ok(Nil)) -> #(m, [])
     DraftSaved(Error(error)) -> #(failed(m, error), [])
     LoggedOut -> #(m, [])
+    CoachReplied(id, text, is_error) -> #(
+      coach_replied(m, id, text, is_error),
+      [],
+    )
+    CoachExited(id, code, stderr) -> #(coach_exited(m, id, code, stderr), [])
   }
 }
 
@@ -637,7 +662,7 @@ pub fn quit(m: Model) -> Bool {
 fn quitting(m: Model) -> Step {
   use m <- settled(m)
   let #(m, effects) = close_editor(m)
-  #(Model(..m, quit: True), effects)
+  #(Model(..stop_coach(m), quit: True), effects)
 }
 
 /// Pasted text, as one piece: into the built-in editor, the command line or
@@ -680,6 +705,7 @@ pub fn pasted(m: Model, text: String) -> Step {
 pub fn animating(m: Model) -> Bool {
   m.loading
   || { m.screen == screen.Stats && m.stats == None }
+  || { m.screen == screen.Drill && coach.thinking(m.coach) }
   || case m.sitting, m.login {
     Some(Sitting(run: web.Running(_, _), ..)), _ -> True
     _, Some(Login(busy: True, ..)) -> True
@@ -1275,6 +1301,26 @@ fn perform(m: Model, ctx: Context, action: Action) -> Step {
       [],
     )
     keymap.TogglePrompt -> on_drill(m, toggle_prompt)
+    keymap.CoachAsk -> #(coach_ask(m), [])
+    keymap.CoachMute -> {
+      let muted = !m.coach.muted
+      let m = Model(..m, coach: coach.Coach(..m.coach, muted:))
+      #(
+        say(m, case muted {
+          True ->
+            "coach muted: it speaks only when asked ("
+            <> coach_key(m, keymap.CoachAsk)
+            <> ")"
+          False -> "coach unmuted"
+        }),
+        [],
+      )
+    }
+    keymap.CoachBack ->
+      case m.coach.said {
+        [] -> #(say(m, "the coach hasn't said anything on this drill yet"), [])
+        _ -> #(Model(..m, coach: coach.step_back(m.coach)), [])
+      }
   }
 }
 
@@ -1947,12 +1993,19 @@ fn embed(
       let #(cols, rows) = sys.window_size()
       let body = geometry.rect_new(0, 0, cols, int.max(0, rows - 1))
       let inner =
-        list.key_find(drill_layout(s, body).panes, CodePane)
+        list.key_find(layout(m, s, body).panes, CodePane)
         |> result.map(term_area)
         |> result.unwrap(geometry.rect_new(0, 0, 80, 24))
+      // nvim writes its buffer here on every change, so the coach sees the
+      // code as it is typed, not only on `:w`.
+      let live = case coach.is_off(m.coach) {
+        True -> []
+        False -> coach.live_args(program, dir <> "/.live")
+      }
       case
-        pty.spawn_editor(
+        pty.spawn_editor_with(
           program,
+          live,
           file,
           cwd: dir,
           cols: inner.size.width,
@@ -1968,7 +2021,11 @@ fn embed(
             |> string.split("/")
             |> list.last
             |> result.unwrap(program)
-          let s = Sitting(..s, term: Some(Term(id:, dir:, file:, name:)))
+          let live = case live {
+            [] -> ""
+            _ -> dir <> "/.live"
+          }
+          let s = Sitting(..s, term: Some(Term(id:, dir:, file:, name:, live:)))
           Ok(#(Model(..m, sitting: Some(s)), []))
         }
         Error(reason) -> Error(reason)
@@ -2043,16 +2100,72 @@ pub const narrow_width = 90
 pub const output_rows = 9
 
 /// Where the drill's parts go in `area`: the folded prompt's strip, the
-/// tabs of a narrow screen, and each pane shown.
+/// tabs of a narrow screen, each pane shown, and the coach's strip under
+/// the code.
 pub type DrillLayout {
   DrillLayout(
     strip: Option(Rect),
     tabs: Option(Rect),
     panes: List(#(Pane, Rect)),
+    coach: Option(Rect),
   )
 }
 
+/// The coach's strip, in rows, under the code pane.
+pub const coach_rows = 3
+
+/// The layout as drawn: with the coach's strip where the coach is on and
+/// the drill has code to run.
+pub fn layout(m: Model, s: Sitting, area: Rect) -> DrillLayout {
+  drill_layout_with(s, area, case coached(m, s) {
+    True -> coach_rows
+    False -> 0
+  })
+}
+
+/// Whether the coach watches this drill: it is on, and the drill has a
+/// check to run (not a quiz, not a reveal-only drill).
+pub fn coached(m: Model, s: Sitting) -> Bool {
+  !coach.is_off(m.coach)
+  && option.is_some(s.problem.check)
+  && s.problem.quiz == None
+}
+
 pub fn drill_layout(s: Sitting, area: Rect) -> DrillLayout {
+  drill_layout_with(s, area, 0)
+}
+
+/// The code pane gives up its bottom `strip` rows to the coach, when it is
+/// tall enough to spare them.
+pub fn drill_layout_with(s: Sitting, area: Rect, strip: Int) -> DrillLayout {
+  let DrillLayout(strip: top, tabs:, panes:, coach: _) = base_layout(s, area)
+  let #(coach, panes) =
+    list.map_fold(panes, None, fn(found, pair) {
+      case pair {
+        #(CodePane, rect) if strip > 0 && rect.size.height >= strip + 6 -> {
+          let code =
+            geometry.rect_new(
+              rect.position.x,
+              rect.position.y,
+              rect.size.width,
+              rect.size.height - strip,
+            )
+          let below =
+            geometry.rect_new(
+              rect.position.x,
+              rect.position.y + rect.size.height - strip,
+              rect.size.width,
+              strip,
+            )
+          #(Some(below), #(CodePane, code))
+        }
+        _ -> #(found, pair)
+      }
+    })
+  DrillLayout(strip: top, tabs:, panes:, coach:)
+}
+
+fn base_layout(s: Sitting, area: Rect) -> DrillLayout {
   let up = panes(s)
   let narrow = area.size.width < narrow_width
   let #(strip, area) = case s.collapsed && !s.zoomed {
@@ -2089,7 +2202,7 @@ pub fn drill_layout(s: Sitting, area: Rect) -> DrillLayout {
       list.append(prompt, rest)
     }
   }
-  DrillLayout(strip:, tabs:, panes: shown)
+  DrillLayout(strip:, tabs:, panes: shown, coach: None)
 }
 
 fn top_row(area: Rect) -> Rect {
@@ -2284,5 +2397,302 @@ fn grade(m: Model, s: Sitting, rating: fsrs.Rating) -> Step {
         )
       }
     }
+  }
+}
+
+// --- the coach --------------------------------------------------------------------
+//
+// `coach.gleam` decides; these apply its decisions to the model and do the
+// side effects (the process, the record). Nothing here waits on the coach:
+// a turn is written to its stdin and its reply comes back as `CoachReplied`.
+
+/// The sitting the coach is watching now, if it is watching one: a drill
+/// with code to run, up and not over.
+fn watched(m: Model) -> Option(Sitting) {
+  case m.sitting {
+    Some(s) if !s.done && !s.waiting ->
+      case coached(m, s) {
+        True -> Some(s)
+        False -> None
+      }
+    _ -> None
+  }
+}
+
+/// Every frame: the drill it watches, the code as it is now, a turn that
+/// took too long, the process, and an automatic turn if one is due. True
+/// when what the strip shows changed.
+fn coach_tick(m: Model, now: Int) -> #(Model, Bool) {
+  case coach.is_off(m.coach) || m.quit, watched(m) {
+    True, _ | False, None -> #(m, False)
+    False, Some(s) -> {
+      let before = m.coach
+      let m = Model(..m, coach: on_drill_coach(m.coach, s, now))
+      let m = Model(..m, coach: look(m.coach, s, now))
+      let m = case coach.timed_out(m.coach, now) {
+        True -> {
+          stop_process(m.coach)
+          Model(..m, coach: coach.failed(m.coach, "no reply in 45 s", now))
+        }
+        False -> m
+      }
+      let m = coach_step(m, s, now)
+      #(m, shows(before) != shows(m.coach))
+    }
+  }
+}
+
+/// What the strip draws from, to tell whether a frame is due.
+fn shows(c: coach.Coach) -> #(Bool, Int, Int, Bool, Bool) {
+  #(coach.thinking(c), list.length(c.said), c.back, c.muted, coach.given_up(c))
+}
+
+/// A new drill: the coach starts over on it, in a fresh process.
+fn on_drill_coach(c: coach.Coach, s: Sitting, now: Int) -> coach.Coach {
+  let id = coach.drill_id(s.problem.title, s.problem.language)
+  case c.drill == Some(id) {
+    True -> c
+    False -> {
+      let c = case c.process {
+        coach.Running(_) -> {
+          stop_process(c)
+          coach.Coach(..c, process: coach.NotStarted)
+        }
+        _ -> c
+      }
+      coach.for_drill(c, id, current_code(s), now)
+    }
+  }
+}
+
+/// The code as the learner has it now: nvim's live buffer, another editor's
+/// last save, the built-in editor's text, or the draft.
+fn current_code(s: Sitting) -> String {
+  case s.term, s.editing {
+    Some(t), _ ->
+      case t.live != "" && sys.exists(t.live) {
+        True -> sys.read_file(t.live) |> result.unwrap(s.draft)
+        False -> sys.read_file(t.file) |> result.unwrap(s.draft)
+      }
+    None, Some(e) -> editor.text(e)
+    None, None -> s.draft
+  }
+}
+
+/// Looks at the code at most every `coach.look_ms`, reading a file only
+/// when its stamp changed.
+fn look(c: coach.Coach, s: Sitting, now: Int) -> coach.Coach {
+  case now - c.looked_at >= coach.look_ms {
+    False -> c
+    True -> {
+      let c = coach.Coach(..c, looked_at: now)
+      case s.term, s.editing {
+        Some(t), _ -> {
+          let file = case t.live != "" && coach.stamp(t.live) != "" {
+            True -> t.live
+            False -> t.file
+          }
+          let stamp = file <> "@" <> coach.stamp(file)
+          case stamp == c.stamp {
+            True -> c
+            False ->
+              case sys.read_file(file) {
+                Ok(text) -> coach.saw(coach.Coach(..c, stamp:), text, now)
+                Error(Nil) -> c
+              }
+          }
+        }
+        None, Some(e) -> coach.saw(c, editor.text(e), now)
+        None, None -> coach.saw(c, s.draft, now)
+      }
+    }
+  }
+}
+
+/// Starts the process if it should be running, then sends the turn that is
+/// due, if one is.
+fn coach_step(m: Model, s: Sitting, now: Int) -> Model {
+  let c = m.coach
+  let c = case coach.should_start(c, now) {
+    False -> c
+    True -> {
+      let cwd = case c.cwd {
+        "" -> sys.temp_dir("gleamdrill-coach-")
+        cwd -> cwd
+      }
+      case
+        coach.start(
+          c,
+          cwd,
+          fn(id, text, is_error) {
+            runtime.send(CoachReplied(id, text, is_error))
+          },
+          fn(id, code, stderr) { runtime.send(CoachExited(id, code, stderr)) },
+        )
+      {
+        Ok(id) ->
+          coach.Coach(..c, cwd:, process: coach.Running(id), primed: False)
+        Error(reason) -> coach.failed(coach.Coach(..c, cwd:), reason, now)
+      }
+    }
+  }
+  case c.process, coach.due(c, now) {
+    coach.Running(id), Some(reason) -> {
+      let turn =
+        coach.Turn(
+          reason:,
+          first: !c.primed,
+          problem: s.problem,
+          code: c.code,
+          previous: c.sent_code,
+          run: case c.run_news, c.primed {
+            Some(news), _ -> Some(news)
+            None, False -> coach.run_text(s.run)
+            None, True -> None
+          },
+          record: c.record,
+        )
+      case coach.send(id, coach.turn_text(turn)) {
+        True -> {
+          option.map(c.drill, coach.log_turn(_, reason, c.code))
+          Model(..m, coach: coach.sent(c, reason, now))
+        }
+        False -> Model(..m, coach: coach.failed(c, "its input closed", now))
+      }
+    }
+    _, _ -> Model(..m, coach: c)
+  }
+}
+
+/// The ask key: a turn now, or as soon as the one out is answered.
+fn coach_ask(m: Model) -> Model {
+  case coach.is_off(m.coach), watched(m) {
+    True, _ ->
+      say(m, "the coach is off (GLEAMDRILL_COACH=0, or no claude on the PATH)")
+    False, None -> say(m, "the coach watches drills with code to run")
+    False, Some(s) -> {
+      let now = sys.now_ms()
+      let c = on_drill_coach(m.coach, s, now)
+      // The code as it is this moment, not as last looked at.
+      let c = coach.saw(coach.Coach(..c, looked_at: 0), current_code(s), now)
+      let c = case coach.given_up(c) {
+        // Asking is a reason to try again.
+        True -> coach.Coach(..c, failures: 0)
+        False -> c
+      }
+      let c = case c.process {
+        coach.Failed(_, reason) ->
+          coach.Coach(..c, process: coach.Failed(0, reason))
+        _ -> c
+      }
+      coach_step(Model(..m, coach: coach.want(c, coach.Asked)), s, now)
+    }
+  }
+}
+
+fn coach_replied(m: Model, id: Int, text: String, is_error: Bool) -> Model {
+  case m.coach.process {
+    coach.Running(current) if current == id -> {
+      let now = sys.now_ms()
+      let c = m.coach
+      let took = case c.in_flight {
+        Some(flight) -> now - flight.sent_at
+        None -> 0
+      }
+      let m = case is_error, coach.parse_reply(text) {
+        False, Ok(reply) -> {
+          let c = coach.answered(c, reply, now)
+          let stale = case coach.shown(c) {
+            Some(said) if said.at == now -> said.stale
+            _ -> False
+          }
+          option.map(c.drill, coach.log_reply(_, reply, took, stale))
+          Model(..m, coach: c)
+        }
+        True, _ -> {
+          option.map(
+            c.drill,
+            coach.log(_, "failed", [
+              #("text", json.string(string.slice(text, 0, 300))),
+            ]),
+          )
+          Model(..m, coach: coach.lost(c))
+          |> say("coach: " <> string.slice(text, 0, 120))
+        }
+        False, Error(Nil) -> {
+          option.map(
+            c.drill,
+            coach.log(_, "unreadable", [
+              #("text", json.string(string.slice(text, 0, 300))),
+            ]),
+          )
+          Model(..m, coach: coach.lost(c))
+        }
+      }
+      // A turn that waited for this one goes now.
+      case watched(m) {
+        Some(s) -> coach_step(m, s, now)
+        None -> m
+      }
+    }
+    // An old process's last word.
+    _ -> m
+  }
+}
+
+fn coach_exited(m: Model, id: Int, code: Int, stderr: String) -> Model {
+  case m.coach.process {
+    coach.Running(current) if current == id -> {
+      let reason = case stderr {
+        "" -> "the coach exited with " <> int.to_string(code)
+        text -> string.slice(text, 0, 160)
+      }
+      Model(..m, coach: coach.failed(m.coach, reason, sys.now_ms()))
+    }
+    _ -> m
+  }
+}
+
+/// A run came back: the record keeps it, and the coach is told (unless
+/// muted).
+fn coach_ran(m: Model, state: web.RunState) -> Model {
+  case coach.is_off(m.coach), watched(m) {
+    False, Some(s) -> {
+      let now = sys.now_ms()
+      let c = on_drill_coach(m.coach, s, now)
+      option.map(c.drill, coach.log_run(_, state))
+      let c = coach.Coach(..c, run_news: coach.run_text(state))
+      let c = coach.saw(c, current_code(s), now)
+      coach_step(Model(..m, coach: coach.want(c, coach.AfterRun)), s, now)
+    }
+    _, _ -> m
+  }
+}
+
+fn stop_process(c: coach.Coach) -> Nil {
+  case c.process {
+    coach.Running(id) -> coach.stop(id)
+    _ -> Nil
+  }
+}
+
+/// Stops the coach's process and removes its folder: on quitting.
+fn stop_coach(m: Model) -> Model {
+  stop_process(m.coach)
+  case m.coach.cwd {
+    "" -> Nil
+    cwd -> sys.remove_dir(cwd)
+  }
+  Model(..m, coach: coach.blank(coach.Off))
+}
+
+/// The key that does a coach action in the drill as it is now.
+pub fn coach_key(m: Model, action: Action) -> String {
+  case context(m) {
+    keymap.DrillCode(..) as ctx -> keymap.key_for(ctx, m.prefix_key, action)
+    _ ->
+      keys.tmux_name(m.prefix_key)
+      <> " "
+      <> keymap.key_for(keymap.Prefixed, m.prefix_key, action)
   }
 }

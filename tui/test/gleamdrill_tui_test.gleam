@@ -22,7 +22,16 @@ import gleamdrill_tui/sys
 import gleeunit
 import wire
 
+@external(javascript, "./gleamdrill_tui_test_ffi.mjs", "setEnv")
+fn set_env(name: String, value: String) -> Nil
+
 pub fn main() -> Nil {
+  // No real coach in the tests, and no record in the user's data: the
+  // coach's tests turn a fake one on where they want it.
+  set_env("GLEAMDRILL_COACH", "0")
+  // Never the real one, whatever a test turns on.
+  set_env("GLEAMDRILL_COACH_CMD", "exit 0")
+  set_env("XDG_DATA_HOME", sys.temp_dir("gleamdrill-test-data-"))
   gleeunit.main()
 }
 
