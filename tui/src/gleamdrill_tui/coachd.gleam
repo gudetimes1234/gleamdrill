@@ -7,8 +7,11 @@
 ////
 //// The protocol is fixed (coachd protocol v1): one JSON object per line,
 //// `append`, `get` and `quit` from here; `ready`, `state`, `followup` and
-//// `error` back. Here: the client's state and the pure rules (when to start,
-//// what a line says, what goes where), and thin wrappers over
+//// `error` back. v1.3 adds the live coach: when the `ready` line lists the
+//// `coach` capability, `coach.gleam` runs the coach through the daemon
+//// (`coach_open`, `coach_turn`, `coach_close`; `coach_reply` and
+//// `coach_status` back). Here: the client's state and the pure rules (when to
+//// start, what a line says, what goes where), and thin wrappers over
 //// `coachd_ffi.mjs`, which keeps the process.
 ////
 //// `GLEAMDRILL_COACHD=0|off|false` keeps it off. `GLEAMDRILL_COACHD_CMD`
@@ -68,10 +71,18 @@ pub type Recent {
 
 /// A line from the daemon.
 pub type Incoming {
-  Said(protocol: Int)
+  /// `ready`: the protocol, and what the daemon can do beyond v1 (v1.3:
+  /// `history`, `coach`; none from an older daemon).
+  Said(protocol: Int, capabilities: List(String))
   StateOf(concept: String, req: Option(String), state: State)
   Followup(req: String, pick: Option(String), ask: Option(String))
   Complained(req: Option(String), message: String)
+  /// v1.3: the coach that `coach_open` `req` started answered a turn: its
+  /// text as claude gave it, and whether claude reported an error.
+  CoachReply(req: String, text: String, error: Bool)
+  /// v1.3: that coach is `open`, `closed` (it timed out, or another took its
+  /// place) or hit an `error` (it crashed, or couldn't start).
+  CoachStatus(req: String, status: String, message: String)
   /// A type this client doesn't know: ignored.
   Unknown
 }
@@ -89,6 +100,8 @@ pub type Daemon {
     states: Dict(String, State),
     /// The last request number used.
     req: Int,
+    /// What the `ready` line said it can do.
+    capabilities: List(String),
   )
 }
 
@@ -112,7 +125,15 @@ pub fn new() -> Daemon {
 }
 
 pub fn blank(process: Process, command: #(String, List(String))) -> Daemon {
-  Daemon(process:, command:, failures: 0, queue: [], states: dict.new(), req: 0)
+  Daemon(
+    process:,
+    command:,
+    failures: 0,
+    queue: [],
+    states: dict.new(),
+    req: 0,
+    capabilities: [],
+  )
 }
 
 /// The command to run, or why there is none.
@@ -176,6 +197,22 @@ pub fn timed_out(d: Daemon, now: Int) -> Bool {
   case d.process {
     Starting(_, since) -> now - since > ready_ms
     _ -> False
+  }
+}
+
+/// Where the live coach runs (v1.3): `Ok(Some(id))` through daemon process
+/// `id`, which is ready and runs coaches; `Ok(None)` in the TUI's own
+/// process (the daemon is off, dead, or older); `Error(Nil)` not yet, as the
+/// daemon is starting (it says `ready` or is given up on within `ready_ms`).
+pub fn coach_route(d: Daemon) -> Result(Option(Int), Nil) {
+  case d.process {
+    Ready(id) ->
+      case list.contains(d.capabilities, "coach") {
+        True -> Ok(Some(id))
+        False -> Ok(None)
+      }
+    Starting(_, _) -> Error(Nil)
+    NotStarted | Failed(_, _) | Off(_) -> Ok(None)
   }
 }
 
@@ -243,7 +280,24 @@ fn incoming_decoder() -> Decoder(Incoming) {
   case kind {
     "ready" -> {
       use protocol <- decode.optional_field("protocol", 1, decode.int)
-      decode.success(Said(protocol))
+      use capabilities <- decode.optional_field(
+        "capabilities",
+        [],
+        decode.one_of(decode.list(decode.string), [decode.success([])]),
+      )
+      decode.success(Said(protocol, capabilities))
+    }
+    "coach_reply" -> {
+      use req <- decode.field("req", decode.string)
+      use text <- decode.optional_field("text", "", decode.string)
+      use error <- decode.optional_field("error", False, decode.bool)
+      decode.success(CoachReply(req, text, error))
+    }
+    "coach_status" -> {
+      use req <- decode.field("req", decode.string)
+      use status <- decode.optional_field("status", "", decode.string)
+      use message <- decode.optional_field("message", "", decode.string)
+      decode.success(CoachStatus(req, status, message))
     }
     "state" -> {
       use concept <- decode.field("concept", decode.string)
@@ -452,11 +506,12 @@ pub fn emit(d: Daemon, line: String, now: Int) -> Daemon {
   }
 }
 
-/// It said `ready`: what was queued goes, in order.
-pub fn readied(d: Daemon, id: Int) -> Daemon {
+/// It said `ready`, able to do `capabilities`: what was queued goes, in
+/// order.
+pub fn readied(d: Daemon, id: Int, capabilities: List(String)) -> Daemon {
   case d.process {
     Starting(current, _) if current == id -> {
-      let d = Daemon(..d, process: Ready(id), failures: 0)
+      let d = Daemon(..d, process: Ready(id), failures: 0, capabilities:)
       list.fold(d.queue, Daemon(..d, queue: []), fn(d, line) {
         case d.process {
           Ready(id) ->
@@ -584,6 +639,61 @@ pub fn offer(
     }
     _ -> Error(Nil)
   }
+}
+
+// --- the live coach (v1.3) ---------------------------------------------------------
+
+/// `coach_open`: start the question's coach, with the TUI's system prompt.
+pub fn coach_open_line(
+  req req: String,
+  concept concept: String,
+  stem stem: String,
+  session session: String,
+  system system: String,
+) -> String {
+  json.object([
+    #("op", json.string("coach_open")),
+    #("req", json.string(req)),
+    #("concept", json.string(concept)),
+    #("stem", json.string(stem)),
+    #("session", json.string(session)),
+    #("system", json.string(system)),
+  ])
+  |> json.to_string
+}
+
+/// `coach_turn`: one turn for coach `req`, and why it is sent.
+pub fn coach_turn_line(
+  req req: String,
+  concept concept: String,
+  stem stem: String,
+  text text: String,
+  reason reason: String,
+) -> String {
+  json.object([
+    #("op", json.string("coach_turn")),
+    #("req", json.string(req)),
+    #("concept", json.string(concept)),
+    #("stem", json.string(stem)),
+    #("text", json.string(text)),
+    #("reason", json.string(reason)),
+  ])
+  |> json.to_string
+}
+
+/// `coach_close`: stop coach `req`.
+pub fn coach_close_line(
+  req req: String,
+  concept concept: String,
+  stem stem: String,
+) -> String {
+  json.object([
+    #("op", json.string("coach_close")),
+    #("req", json.string(req)),
+    #("concept", json.string(concept)),
+    #("stem", json.string(stem)),
+  ])
+  |> json.to_string
 }
 
 /// A state came: kept as the concept's newest.

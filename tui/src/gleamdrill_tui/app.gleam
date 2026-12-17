@@ -3118,9 +3118,9 @@ fn look(c: coach.Coach, s: Sitting, now: Int) -> coach.Coach {
 /// due, if one is.
 fn coach_step(m: Model, s: Sitting, now: Int) -> Model {
   let c = with_help(m.coach, s)
-  let c = case coach.should_start(c, now) {
-    False -> c
-    True -> {
+  let c = case coach.should_start(c, now), coach_route(m, s) {
+    False, _ | True, Error(Nil) -> c
+    True, Ok(remote) -> {
       let cwd = case c.cwd {
         "" -> sys.temp_dir("gleamdrill-coach-")
         cwd -> cwd
@@ -3129,6 +3129,7 @@ fn coach_step(m: Model, s: Sitting, now: Int) -> Model {
         coach.start(
           c,
           cwd,
+          remote,
           fn(id, text, is_error) {
             runtime.send(CoachReplied(id, text, is_error))
           },
@@ -3163,7 +3164,7 @@ fn coach_step(m: Model, s: Sitting, now: Int) -> Model {
             None -> True
           },
         )
-      case coach.send(id, coach.turn_text(turn)) {
+      case coach.send_turn(id, reason, coach.turn_text(turn)) {
         True -> {
           coach.log_turn(c, reason, c.code)
           Model(..m, coach: coach.sent(c, reason, now))
@@ -3172,6 +3173,26 @@ fn coach_step(m: Model, s: Sitting, now: Int) -> Model {
       }
     }
     _, _ -> Model(..m, coach: c)
+  }
+}
+
+/// Where a concept step's coach runs (v1.3): in coachd when it is ready and
+/// runs coaches, else here; Error(Nil) while coachd is starting (it waits).
+fn coach_route(m: Model, s: Sitting) -> Result(Option(coach.Remote), Nil) {
+  case s.concept {
+    None -> Ok(None)
+    Some(session) ->
+      coachd.coach_route(m.coachd)
+      |> result.map(
+        option.map(_, fn(daemon) {
+          coach.Remote(
+            daemon:,
+            concept: session.id,
+            stem: stem_of(s, session),
+            session: int.to_string(session.started),
+          )
+        }),
+      )
   }
 }
 
@@ -4500,8 +4521,10 @@ fn coachd_said(m: Model, id: Int, said: coachd.Incoming) -> Model {
   let at = sys.now_ms()
   case current, said {
     False, _ -> m
-    True, coachd.Said(_) -> {
-      let m = Model(..m, coachd: coachd.readied(m.coachd, id)) |> get_states
+    True, coachd.Said(_, capabilities) -> {
+      let m =
+        Model(..m, coachd: coachd.readied(m.coachd, id, capabilities))
+        |> get_states
       // The wait for the state after `session_started` starts now.
       with_session(m, fn(session) {
         case session.awaiting {
@@ -4539,6 +4562,17 @@ fn coachd_said(m: Model, id: Int, said: coachd.Incoming) -> Model {
       }
     }
     True, coachd.Followup(req, pick, ask) -> picked(m, req, pick, ask)
+    // The coach coachd runs (v1.3), as if it were a process here.
+    True, coachd.CoachReply(req, text, is_error) ->
+      case coach.remote_id(req) {
+        Ok(coach_id) -> coach_replied(m, coach_id, text, is_error)
+        Error(Nil) -> m
+      }
+    True, coachd.CoachStatus(req, status, message) ->
+      case coach.remote_ended(req, status) {
+        Ok(coach_id) -> coach_exited(m, coach_id, -1, message)
+        Error(Nil) -> m
+      }
     True, _ -> m
   }
 }
@@ -4584,6 +4618,11 @@ fn coachd_exited(m: Model, id: Int, code: Int, stderr: String) -> Model {
     text -> string.slice(text, 0, 160)
   }
   let at = sys.now_ms()
+  // Its coaches went with it.
+  let m =
+    list.fold(coach.remotes_gone(), m, fn(m, coach_id) {
+      coach_exited(m, coach_id, -1, reason)
+    })
   Model(..m, coachd: coachd.died(m.coachd, id, reason, at)) |> settle(at)
 }
 
