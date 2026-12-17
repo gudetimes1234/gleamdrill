@@ -9,6 +9,7 @@ import coachd/daemon
 import coachd/protocol
 import gleam/erlang/process.{type Subject}
 import gleam/string
+import waggle
 
 type Input {
   Line(String)
@@ -17,6 +18,8 @@ type Input {
 
 pub fn main() -> Nil {
   setup_io()
+  // Crash and supervisor reports would go to stdout and break the protocol.
+  waggle.log_to_stderr()
   let config = daemon.config_from_env()
   let inputs = process.new_subject()
   // The judge's notes come back as lines of the daemon's own, queued after

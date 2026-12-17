@@ -7,7 +7,7 @@ Status: M2 built (2026-12-17), tsk T411; the judge (M3) built the same day, tsk 
 A small Erlang program, written in Gleam, that keeps the learner's
 understanding of each concept. The TUI starts it and talks to it in JSON
 lines over stdin and stdout. It is built on
-[waggle](https://hex.pm/packages/waggle): one waggle run per concept id,
+[waggle](https://hex.pm/packages/waggle) 0.2: one waggle run per concept id,
 in a hive whose logs are files.
 
 - **The log is the truth.** Every event the TUI sends goes into its
@@ -110,6 +110,8 @@ for the next question (nudges don't change it). `score` and `help` follow §3 of
   of a known type, including `question_started`, `ran` and `hint`, whose
   state lines look the same as the one before. Repeated ids and unknown
   types write no line.
+- A `get` reply comes after the state lines of every event appended
+  before it.
 - `last_e` is `0.0` before the first rated question. In `recent`,
   `runs_to_pass` is `null` for a question that never passed.
 - A `question_finished` with `rating: null` (skipped with no run) changes
@@ -277,22 +279,19 @@ Erlang's crash and supervisor reports included.
 - A run stops after 60 s with nothing to do, and the next op for its
   concept starts it again from the log. A run that crashes is restarted by
   the hive's supervisor and replays the same way; other concepts carry on.
-- A restarted run has no subscribers, so the daemon checks the run's pid on
-  every op and subscribes its scribe again when the pid has changed, before
-  it appends.
-- **Every append is confirmed.** `waggle.append` is a plain message: sent
-  to a run that dies at that moment, it is lost. So after each append the
-  daemon asks the same run for a snapshot, which answers only after the
-  append was written and applied, and checks the event's id is in it (the
-  ids of unknown events are recorded too, for this). If the run died or the
-  id is missing, it wakes the run that replaced it and appends again, up to
-  5 times; `apply` skips the id if the first try landed after all. Only
-  then does it read the next line. Giving up writes an `error` line.
-- **No state line is lost to a restart.** The confirmed state also goes to
-  the scribe (`Settle`). The scribe writes a line and a page only when a
-  state's count of applied events is higher than the last one it wrote, so
-  the step from the subscription and the `Settle` write it once between
-  them, and a step a dying run never sent is written from the `Settle`.
+- **Every append is confirmed.** The daemon appends with `hive.append`
+  (waggle 0.2), which returns once the event is written and applied. If the
+  run dies first, waggle tries once more on the run that replaced it; if the
+  first try had written the event after all, `apply` skips the repeated id.
+  Only then does the daemon read the next line. A failed append writes an
+  `error` line.
+- **No state line is lost to a restart.** The scribe subscribes to each
+  concept with `hive.subscribe`, which the hive keeps across crashes and
+  idle stops. Every update carries the run's step count `n`; a run that
+  replaced a crashed one first sends its current state (`Current`), which
+  holds any step the crashed run applied but never sent. The scribe skips
+  an update whose `n` it has seen, and writes a line and a page only when
+  the state's count of applied events is higher than the last one it wrote.
 - The tests kill the run at random moments while 40 events are appended
   (`appends_survive_a_run_killed_at_any_moment_test`): every event lands
   once and gets one state line, in order.
@@ -318,4 +317,4 @@ Erlang's crash and supervisor reports included.
 | `coachd/memory.gleam` | The memory page. |
 | `coachd/followup.gleam` | The `offer_followup` request, the default answer, `accept`. |
 | `coachd/judge.gleam` | The judge: env, prompt, turn, running it, reading and checking its reply. |
-| `coachd_ffi.erl` | stdin and stdout lines, logger to stderr, `rescue`, halt, running a command with a time limit. |
+| `coachd_ffi.erl` | stdin and stdout lines, `rescue`, halt, running a command with a time limit. Logger reports go to stderr through `waggle.log_to_stderr()`. |
