@@ -34,7 +34,12 @@ pub fn main() -> Nil {
   // Nor the coach daemon: its tests turn a fake one on.
   set_env("GLEAMDRILL_COACHD", "0")
   set_env("GLEAMDRILL_COACHD_CMD", "exit 0")
+  // Every XDG folder is a throwaway one: opening a track writes the config's
+  // `track`, and a sign-in token there would be read. A test never reads or
+  // writes the user's own files.
   set_env("XDG_DATA_HOME", sys.temp_dir("gleamdrill-test-data-"))
+  set_env("XDG_CONFIG_HOME", sys.temp_dir("gleamdrill-test-config-"))
+  set_env("XDG_CACHE_HOME", sys.temp_dir("gleamdrill-test-cache-"))
   gleeunit.main()
 }
 
