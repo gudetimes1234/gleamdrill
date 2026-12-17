@@ -1,0 +1,4 @@
+@kind Spread a Map
+@big-o O(u) time · O(u) space
+@order 2
+A Map iterates as [key, value] pairs, so spreading it into an array gives exactly the rows amp15 returns. Object.entries(obj) is the plain-object version, with every key turned into a string.

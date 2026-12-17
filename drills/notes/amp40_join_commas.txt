@@ -1,0 +1,4 @@
+@kind join
+@big-o O(n) time · O(n) space
+@order 2
+join puts the separator between elements, never before the first or after the last, and turns numbers into strings on the way. An empty array joins to "".

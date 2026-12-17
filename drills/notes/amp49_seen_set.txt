@@ -1,0 +1,4 @@
+@kind Set of Seen Ids
+@big-o O(n) time · O(n) space
+@order 2
+has on a Set costs the same however many ids it holds, where includes on an array scans it. Same shape as the starter, three words changed, and O(n²) becomes O(n). amp16's dedupe is this loop keeping events instead of returning.

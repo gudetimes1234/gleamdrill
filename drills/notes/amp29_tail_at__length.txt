@@ -1,0 +1,4 @@
+@kind length - 1
+@big-o O(1) time · O(1) space
+@order 1
+The starter, and the only way before at arrived. It names snake twice, which is easy to get wrong when the array has a longer name.

@@ -1,0 +1,4 @@
+@kind Copy, Then sort
+@big-o O(n log n) time · O(n) space
+@order 1
+Spread into a new array and sort that. The way to write it before toSorted, and still common in code you will read.

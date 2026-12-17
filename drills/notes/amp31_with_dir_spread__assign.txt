@@ -1,0 +1,4 @@
+@kind Object.assign
+@big-o O(k) time · O(k) space for k fields
+@order 1
+Copies game into a fresh {} and then dir over it. The empty object first matters: Object.assign(game, { dir }) would change the caller's game.

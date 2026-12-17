@@ -6,8 +6,11 @@
 //// the linked-list swap are questions candidates report; the feature gate is
 //// a guess at the Statsig team's domain. The Snake pieces split the Snake
 //// question into small drills, and the event-log drills practise the kind of
-//// data Amplitude's product works on. The newer drills' starters and
-//// solutions are plain JavaScript, which runs unchanged as TypeScript.
+//// data Amplitude's product works on. One-minute drills that each teach one
+//// JavaScript idiom (`some`, `slice(0, -1)`, `toSorted`, ...), checked by
+//// `style:` cases, come just before the full questions they build up to.
+//// The newer drills' starters and solutions are plain JavaScript, which runs
+//// unchanged as TypeScript.
 ////
 //// The sources are ordinary TypeScript drills (drills/ts, stems `amp*`), so
 //// `make verify` runs every solution, and Snake's buggy starter lives in
@@ -93,6 +96,54 @@ fn groups() -> List(#(String, List(Drill))) {
 </ul>",
       ),
       Drill(
+        "split(\",\") · the empty-input trap",
+        "amp36_split_empty",
+        Easy,
+        "<p>Write <code>words(input)</code>: the comma-separated words, with <code>[]</code> for an empty input. <code>\"\".split(\",\")</code> is <code>[\"\"]</code>, one empty word, so check for <code>\"\"</code> first.</p>",
+      ),
+      Drill(
+        "Map · word to index, first seen first",
+        "amp37_first_seen_map",
+        Easy,
+        "<p>Write <code>indexWords(words)</code>: a <code>Map</code> from each distinct word to its 0-based index, in the order words first appear. <code>index.size</code> is the next free index.</p>",
+      ),
+      Drill(
+        "indexOf + slice · split at the first colon",
+        "amp38_split_first_colon",
+        Easy,
+        "<p>Write <code>splitAtColon(text)</code> with <code>indexOf</code> and <code>slice</code>: the parts before and after the first <code>:</code>, and <code>[text, \"\"]</code> when there is none.</p>",
+      ),
+      Drill(
+        "map(Number) · strings to numbers",
+        "amp39_map_number",
+        Easy,
+        "<p>Rewrite <code>toNumbers(parts)</code> with <code>map(Number)</code>. Not <code>map(parseInt)</code>: map passes the index as a second argument, and <code>parseInt</code> reads it as the base.</p>",
+      ),
+      Drill(
+        "join(\",\") · numbers to a string",
+        "amp40_join_commas",
+        Easy,
+        "<p>Rewrite <code>joinIndices(nums)</code> with <code>join(\",\")</code>. No loop and no comma bookkeeping.</p>",
+      ),
+      Drill(
+        "reduceRight · build a linked list",
+        "amp41_build_list",
+        Easy,
+        "<p>Write <code>buildList(vals)</code> with <code>reduceRight</code>: nodes <code>{ val, next }</code> in order, starting from <code>null</code> at the end. <code>[]</code> gives <code>null</code>.</p>",
+      ),
+      Drill(
+        "while · walk a linked list",
+        "amp42_list_to_array",
+        Easy,
+        "<p>Write <code>toArray(head)</code> with a <code>while</code> loop: step <code>node = node.next</code> until <code>null</code>, collecting each <code>val</code>.</p>",
+      ),
+      Drill(
+        "Two pointers · kth node from the end",
+        "amp43_kth_from_end",
+        Medium,
+        "<p>Write <code>kthFromEnd(head, k)</code> with two pointers: move <code>ahead</code> <code>k</code> nodes, then move both until <code>ahead</code> is <code>null</code>. Return the node <code>behind</code> is on. <code>1 &lt;= k &lt;= n</code>.</p>",
+      ),
+      Drill(
         "Dictionary Encoding",
         "amp13_dictionary_encoding",
         Easy,
@@ -124,6 +175,114 @@ fn groups() -> List(#(String, List(Drill))) {
       ),
     ]),
     #("Snake pieces", [
+      Drill(
+        "Destructuring · const [dx, dy] = DELTA[dir]",
+        "amp18_snake_delta",
+        Easy,
+        "<p>Rewrite <code>step(head, dir)</code> with array destructuring: <code>const [dx, dy] = DELTA[dir]</code>. No <code>DELTA[dir][0]</code>.</p>",
+      ),
+      Drill(
+        "Bounds · >= 0 and < width",
+        "amp19_snake_in_bounds",
+        Easy,
+        "<p>Write <code>inBounds([x, y], width, height)</code> with <code>&gt;=</code> and <code>&lt;</code>: true when <code>0 &lt;= x &lt; width</code> and <code>0 &lt;= y &lt; height</code>. No <code>width - 1</code>.</p>",
+      ),
+      Drill(
+        "Element compare · arrays are never ===",
+        "amp20_same_point",
+        Easy,
+        "<p>Write <code>samePoint(a, b)</code> for two <code>[x, y]</code> points by comparing their elements. <code>a === b</code> asks whether they are the same array, so <code>[1, 2] === [1, 2]</code> is false.</p>",
+      ),
+      Drill(
+        "some · is the point on the snake?",
+        "amp21_on_snake_some",
+        Easy,
+        "<p>Rewrite <code>onSnake(snake, point)</code> with <code>some</code>: true when any cell equals <code>point</code>. No <code>for</code> loop.</p>",
+      ),
+      Drill(
+        "Template literal · pointKey([x, y])",
+        "amp22_point_key",
+        Easy,
+        "<p>Write <code>pointKey([x, y])</code> with a template literal: <code>[3, 4]</code> gives <code>\"3,4\"</code>. No <code>+</code>.</p>",
+      ),
+      Drill(
+        "new Set · the occupied cells",
+        "amp23_occupied_set",
+        Easy,
+        "<p>Write <code>occupied(snake)</code> as one <code>new Set(...)</code> of <code>\"x,y\"</code> keys, one per cell: pass <code>snake.map(...)</code> straight to the constructor.</p>",
+      ),
+      Drill(
+        "Set.has · is the cell free?",
+        "amp24_cell_free_has",
+        Easy,
+        "<p>Write <code>isFree(occupied, [x, y])</code> with <code>has</code>: <code>occupied</code> is a Set of <code>\"x,y\"</code> keys, and the cell is free when its key is not in it.</p>",
+      ),
+      Drill(
+        "Lookup object · OPPOSITE[dir]",
+        "amp25_opposite",
+        Easy,
+        "<p>Write <code>isReverse(current, next)</code> with a lookup object, <code>const OPPOSITE = { up: \"down\", ... }</code>, then one comparison. No <code>if</code> or <code>switch</code>.</p>",
+      ),
+      Drill(
+        "?? null · keyToDir for unknown keys",
+        "amp26_key_to_dir",
+        Easy,
+        "<p>Write <code>keyToDir(key)</code> with <code>KEYS[key] ?? null</code>: the direction for a known key, <code>null</code> for any other. A missing key reads as <code>undefined</code>, and <code>??</code> swaps it.</p>",
+      ),
+      Drill(
+        "Array spread · [head, ...snake]",
+        "amp27_grow_spread",
+        Easy,
+        "<p>Write <code>grow(snake, head)</code> with array spread: a new array with <code>head</code> first, then every cell of <code>snake</code>. No <code>unshift</code>; it changes <code>snake</code>.</p>",
+      ),
+      Drill(
+        "slice(0, -1) · drop the tail",
+        "amp28_drop_tail",
+        Easy,
+        "<p>Rewrite <code>dropTail(snake)</code> with <code>slice(0, -1)</code>: every cell but the last, as a new array. No loop, no <code>pop</code>.</p>",
+      ),
+      Drill(
+        "at(-1) · the tail cell",
+        "amp29_tail_at",
+        Easy,
+        "<p>Rewrite <code>tail(snake)</code> with <code>at(-1)</code>: the last cell. No <code>length - 1</code>.</p>",
+      ),
+      Drill(
+        "slice(1) · the next food",
+        "amp30_next_food_slice",
+        Easy,
+        "<p>Write <code>nextFood(food)</code> with <code>slice(1)</code>: the queue once <code>food[0]</code> is eaten. No <code>shift</code>; it changes <code>food</code>.</p>",
+      ),
+      Drill(
+        "Object spread · { ...game, dir }",
+        "amp31_with_dir_spread",
+        Easy,
+        "<p>Rewrite <code>withDir(game, dir)</code> with object spread: a new game with <code>dir</code> changed and every other field kept, including ones the starter forgets. No copying fields by name.</p>",
+      ),
+      Drill(
+        "Array.from · an empty board",
+        "amp32_empty_board",
+        Easy,
+        "<p>Write <code>emptyBoard(width, height)</code> with <code>Array.from({ length: height }, ...)</code>: <code>height</code> rows of <code>width</code> <code>\".\"</code> cells. Each row must be its own array.</p>",
+      ),
+      Drill(
+        "map + join · rows to strings",
+        "amp33_rows_map_join",
+        Easy,
+        "<p>Write <code>drawRows(grid)</code> with <code>map</code> and <code>join(\"\")</code>: each row of one-character cells becomes one string.</p>",
+      ),
+      Drill(
+        "for...of · walk a move string",
+        "amp34_moves_for_of",
+        Easy,
+        "<p>Rewrite <code>follow(start, moves)</code> with <code>for (const move of moves)</code>: a string iterates one character at a time. No index <code>i</code>.</p>",
+      ),
+      Drill(
+        "Array includes · is it a move?",
+        "amp35_is_move_includes",
+        Easy,
+        "<p>Write <code>isMove(ch)</code> with an array's <code>includes</code>. <code>\"UDLR\".includes(ch)</code> looks right but is true for <code>\"\"</code> and <code>\"UD\"</code>.</p>",
+      ),
       Drill(
         "Snake: Next Head",
         "amp7_snake_next_head",
@@ -212,6 +371,60 @@ fn groups() -> List(#(String, List(Drill))) {
       ),
     ]),
     #("Event logs", [
+      Drill(
+        "filter · events of one type",
+        "amp44_filter_type",
+        Easy,
+        "<p>Rewrite <code>ofType(events, type)</code> with <code>filter</code>: the events whose <code>event_type</code> is <code>type</code>, in order. No loop.</p>",
+      ),
+      Drill(
+        "Map and ?? 0 · count per user",
+        "amp45_count_map",
+        Easy,
+        "<p>Write <code>countUsers(events)</code>: a <code>Map</code> from <code>user_id</code> to how many events that user sent. Use <code>(counts.get(id) ?? 0) + 1</code>, so a new user starts from 0.</p>",
+      ),
+      Drill(
+        "Spread a Map · [...counts] as pairs",
+        "amp46_map_pairs",
+        Easy,
+        "<p>Write <code>toPairs(counts)</code> with spread: <code>[...counts]</code> turns a <code>Map</code> into <code>[key, value]</code> pairs, in insertion order. For a plain object, <code>Object.entries</code> does the same.</p>",
+      ),
+      Drill(
+        "sort with a tie-break · count, then id",
+        "amp47_sort_tie_break",
+        Easy,
+        "<p>Write <code>rank(pairs)</code> with one comparator: <code>b[1] - a[1]</code> for the biggest count first, then <code>||</code> to fall through to <code>a[0].localeCompare(b[0])</code> when counts tie.</p>",
+      ),
+      Drill(
+        "toSorted · sort without changing the input",
+        "amp48_to_sorted",
+        Easy,
+        "<p>Rewrite <code>byTime(events)</code> with <code>toSorted</code>: <code>sort</code> reorders the caller's array in place, and <code>toSorted</code> returns a sorted copy.</p>",
+      ),
+      Drill(
+        "Set · seen insert_ids",
+        "amp49_seen_set",
+        Easy,
+        "<p>Rewrite <code>hasRepeat(events)</code> with a <code>Set</code> of seen <code>insert_id</code>s: <code>has</code> and <code>add</code>, not <code>includes</code> and <code>push</code>.</p>",
+      ),
+      Drill(
+        "Map.groupBy · events by user",
+        "amp50_group_by_user",
+        Easy,
+        "<p>Write <code>byUser(events)</code> with <code>Map.groupBy</code>: a <code>Map</code> from each <code>user_id</code> to that user's events, in arrival order.</p>",
+      ),
+      Drill(
+        "map with an index · gaps between times",
+        "amp51_time_gaps",
+        Easy,
+        "<p>Write <code>gaps(times)</code> with <code>slice(1).map((time, i) =&gt; ...)</code>: for sorted times, each time minus the one before. In the slice, index <code>i</code> is the previous time's index in <code>times</code>.</p>",
+      ),
+      Drill(
+        "Runs · split sorted times at long gaps",
+        "amp52_split_runs",
+        Medium,
+        "<p>Write <code>splitRuns(times, gapMs)</code> for sorted times: start a new run when the gap since the previous time is more than <code>gapMs</code>. Use <code>at(-1)</code> for the current run and its last time.</p>",
+      ),
       Drill(
         "Events Per User",
         "amp15_events_per_user",

@@ -1,0 +1,4 @@
+@kind Index Twice
+@big-o O(1) time · O(1) space
+@order 1
+The starter. It works, but it looks DELTA[dir] up twice, and [0] and [1] do not say which one is x.

@@ -1,0 +1,4 @@
+@kind Extend the Last Run
+@big-o O(n) time · O(n) space
+@order 2
+runs.at(-1) is the run being built and current.at(-1) its last time, so the gap is measured from the previous event, not from where the run began. The first time finds no run and starts one. This is the heart of amp17's sessions.

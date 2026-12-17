@@ -1,0 +1,4 @@
+@kind Array some
+@big-o O(n) time · O(1) space
+@order 2
+some asks the question the loop was spelling out: does any cell match? It stops at the first match, as the early return did, and gives false for an empty snake. The callback destructures each cell as [x, y].

@@ -1,0 +1,4 @@
+@kind For Loop
+@big-o O(n) time · O(n) space
+@order 1
+The starter. The if (i > 0) is the comma bookkeeping join does for you.

@@ -1,0 +1,4 @@
+@kind Set, Then Map
+@big-o O(n) time · O(u) space
+@order 1
+A Set keeps the first of each word in order; spread it, pair each word with its index, and hand the pairs to new Map. Two idioms in one line, so it is harder to read.

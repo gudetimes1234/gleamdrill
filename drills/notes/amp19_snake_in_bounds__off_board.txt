@@ -1,0 +1,4 @@
+@kind Off the Board
+@big-o O(1) time · O(1) space
+@order 1
+The same test turned around: name the four ways off the board, then negate. This is the shape amp9's move uses, where leaving the board is the case you act on.

@@ -1,0 +1,4 @@
+@kind Template Literal
+@big-o O(1) time · O(1) space
+@order 2
+Backticks, with ${...} around each value. Arrays are never equal to each other, but strings are, so a key like "3,4" is how a point goes into a Set or a Map. The comma matters: without it [1, 12] and [11, 2] would both be "112".

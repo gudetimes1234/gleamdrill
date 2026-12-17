@@ -1,0 +1,4 @@
+@kind Object Spread
+@big-o O(k) time · O(k) space for k fields
+@order 2
+...game copies every field, and dir after it overrides the old one: later keys win. dir alone is shorthand for dir: dir. The game passed in is untouched, which is what lets step return a new state.

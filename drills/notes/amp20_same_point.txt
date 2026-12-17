@@ -1,0 +1,4 @@
+@kind Compare Elements
+@big-o O(1) time · O(1) space
+@order 2
+=== on two arrays compares references: it is true only for the very same array. A point has two numbers, so compare the two numbers. amp9 and amp10 keep this as a one-line helper called same.

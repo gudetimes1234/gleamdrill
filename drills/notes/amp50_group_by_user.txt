@@ -1,0 +1,4 @@
+@kind Map.groupBy
+@big-o O(n) time · O(n) space
+@order 2
+Map.groupBy calls the callback on each item and files the item under what it returns. Keys come out in first-seen order and each group keeps arrival order. Object.groupBy does the same into a plain object; it arrived with Node 21 and current browsers.

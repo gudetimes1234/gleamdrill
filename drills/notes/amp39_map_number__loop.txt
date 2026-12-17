@@ -1,0 +1,4 @@
+@kind For Loop
+@big-o O(n) time · O(n) space
+@order 1
+The starter. parseInt(part, 10) is safe because the base is spelled out; the loop around it is what map replaces.

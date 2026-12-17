@@ -1,0 +1,4 @@
+@kind While Loop
+@big-o O(n) time · O(n) space
+@order 2
+A list has no length to count to, so loop on the condition: while there is a node, take its val and move on. Moving with node = node.next last is the line people forget, and then the loop never ends.

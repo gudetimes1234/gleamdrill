@@ -1,0 +1,4 @@
+@kind Counting Loop
+@big-o O(n) time · O(n) space
+@order 1
+Start at 1 and subtract the one before. Here the loop is as clear as the map, and some people find it clearer.

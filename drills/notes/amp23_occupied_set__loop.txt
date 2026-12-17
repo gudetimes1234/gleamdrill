@@ -1,0 +1,4 @@
+@kind Add in a Loop
+@big-o O(n) time · O(n) space
+@order 1
+An empty Set and one add per cell. Same result; the constructor version skips the loop.

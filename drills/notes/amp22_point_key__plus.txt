@@ -1,0 +1,4 @@
+@kind String Plus
+@big-o O(1) time · O(1) space
+@order 1
+Same string, built with +. It works because a string on one side turns the number into a string, which is also why 1 + 2 + "," is "3," and not "12,".

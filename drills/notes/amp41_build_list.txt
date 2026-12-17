@@ -1,0 +1,4 @@
+@kind reduceRight
+@big-o O(n) time · O(n) space
+@order 2
+A list is built from its end: the last node points at null, the one before points at it. reduceRight walks the array backwards with the list so far as the accumulator. The object literal needs parentheses, or the braces read as a function body.

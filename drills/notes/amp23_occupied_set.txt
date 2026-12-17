@@ -1,0 +1,4 @@
+@kind Set From an Array
+@big-o O(n) time · O(n) space
+@order 2
+new Set(iterable) adds every element of what it is given, so map the cells to keys and hand the array over. The Set holds strings, not [x, y] arrays, because a Set compares arrays by reference and would never find a fresh [x, y].

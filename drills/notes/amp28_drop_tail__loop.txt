@@ -1,0 +1,4 @@
+@kind For Loop
+@big-o O(n) time · O(n) space
+@order 1
+The starter: copy every index but the last. The < snake.length - 1 bound is the part slice(0, -1) lets you stop thinking about.

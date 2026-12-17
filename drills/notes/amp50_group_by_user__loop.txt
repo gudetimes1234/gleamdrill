@@ -1,0 +1,4 @@
+@kind Get or Create
+@big-o O(n) time · O(n) space
+@order 1
+The long way, and the one to fall back on if groupBy is not there: look the group up, push onto it, or start it with this event. amp17's sessions groups like this.

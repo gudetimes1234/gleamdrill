@@ -1,0 +1,4 @@
+@kind toSorted
+@big-o O(n log n) time · O(n) space
+@order 2
+sort returns the same array it was called on, reordered, so the caller's events change under them. toSorted takes the same comparator and returns a new array. Both are stable: events with equal times keep their arrival order.

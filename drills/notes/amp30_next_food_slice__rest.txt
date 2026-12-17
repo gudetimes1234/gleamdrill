@@ -1,0 +1,4 @@
+@kind Rest Destructuring
+@big-o O(n) time · O(n) space
+@order 1
+The leading comma skips element 0 and ...rest collects the others into a new array. Handy when you want the first item too: const [first, ...rest] = food.

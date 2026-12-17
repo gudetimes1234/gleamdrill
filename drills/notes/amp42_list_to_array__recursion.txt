@@ -1,0 +1,4 @@
+@kind Recursion
+@big-o O(n²) time · O(n) space
+@order 1
+The first val, then the rest of the list. Short, but every level copies the array below it, and a long list runs out of stack.

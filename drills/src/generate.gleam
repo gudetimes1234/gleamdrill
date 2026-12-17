@@ -1146,6 +1146,12 @@ const ts_starters = "ts/starters/"
 ///
 /// A hand-written starter is checked the other way round: it must run, and it
 /// must fail at least one case, or the drill hands over a finished answer.
+///
+/// A `style:` case checks the code itself (the Amplitude one-idiom drills: "uses
+/// .some", "no for loop"), as in the refactoring decks. Only the primary file
+/// (`<stem>.ts`) is held to those: an alternate such as `<stem>__loop.ts` is
+/// the plain version kept for contrast, so it must pass every behaviour case
+/// and may fail the style ones.
 fn generate_ts_verifier(
   rows: List(#(String, String, String)),
   starters: List(String),
@@ -1210,14 +1216,19 @@ fn generate_ts_verifier(
   let table =
     rows
     |> list.index_map(fn(row, index) {
-      let #(module, label, _stem) = row
+      let #(module, label, stem) = row
       "  [\""
       <> escape(module)
       <> "\", \""
       <> escape(label)
       <> "\", v"
       <> int.to_string(index)
-      <> ".run],\n"
+      <> ".run, "
+      <> case stem == module {
+        True -> "true"
+        False -> "false"
+      }
+      <> "],\n"
     })
     |> string.concat
 
@@ -1228,11 +1239,13 @@ fn generate_ts_verifier(
     <> imports
     <> starter_imports
     <> "\ntype Case = [string, string, string];\n\n"
-    <> "const VARIANTS: [string, string, () => Case[]][] = [\n"
+    <> "// primary: the variant in <stem>.ts. Only it must pass the style: cases;\n"
+    <> "// an alternate is the plain version kept for contrast.\n"
+    <> "const VARIANTS: [string, string, () => Case[], boolean][] = [\n"
     <> table
     <> "];\n\n"
     <> "const failures: string[] = [];\n"
-    <> "for (const [module, label, run] of VARIANTS) {\n"
+    <> "for (const [module, label, run, primary] of VARIANTS) {\n"
     <> "  let cases: Case[];\n"
     <> "  try {\n"
     <> "    cases = run();\n"
@@ -1244,7 +1257,7 @@ fn generate_ts_verifier(
     <> "    failures.push(`${module} [${label}] harness produced no cases`);\n"
     <> "  }\n"
     <> "  for (const [name, expected, actual] of cases) {\n"
-    <> "    if (expected !== actual) {\n"
+    <> "    if (expected !== actual && (primary || !name.startsWith(\"style:\"))) {\n"
     <> "      failures.push(`${module} [${label}] ${name}: expected ${expected}, got ${actual}`);\n"
     <> "    }\n"
     <> "  }\n"

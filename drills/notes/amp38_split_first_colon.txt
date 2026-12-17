@@ -1,0 +1,4 @@
+@kind indexOf and slice
+@big-o O(n) time · O(n) space
+@order 2
+indexOf gives the position of the first colon, or -1. slice(0, at) stops before it and slice(at + 1) starts after it, so later colons stay in the second part. Check -1 first: slice(0, -1) would quietly chop the last character.
