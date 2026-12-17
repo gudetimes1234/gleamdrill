@@ -1,0 +1,6 @@
+id: faster
+kind: faster
+ask: Good. Now say the array holds a hundred thousand numbers. Can you find the minimum while reading only a few dozen of them?
+needs: none
+to: canonical
+from: __linear_scan

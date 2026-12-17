@@ -1,0 +1,6 @@
+id: constant-space
+kind: no-extra-space
+ask: Can you answer with only a fixed amount of extra memory, however long the list is? No Set, no Map, no arrays.
+needs: none
+to: canonical
+from: __seen_set

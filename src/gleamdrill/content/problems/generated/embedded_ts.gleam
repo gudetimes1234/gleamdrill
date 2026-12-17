@@ -6767,6 +6767,24 @@ export function reverseList(head) {
   return previous;
 }",
       ),
+      #(
+        "Tail Recursion",
+        "O(n) time · O(n) stack",
+        "The loop, written as calls: previous is the reversed part so far, a default parameter that starts as null. Each call relinks one node and hands the rest of the work to the next call, returned directly, so nothing is left to do when it comes back. An engine with tail calls would run this in O(1) space; Node does not, so a very long list still overflows the stack.",
+        "export class ListNode {
+  constructor(val = 0, next = null) {
+    this.val = val;
+    this.next = next;
+  }
+}
+
+export function reverseList(head, previous = null) {
+  if (head === null) return previous;
+  const following = head.next;
+  head.next = previous;
+  return reverseList(following, head);
+}",
+      ),
     ],
     check: Check(
       signature: "export class ListNode

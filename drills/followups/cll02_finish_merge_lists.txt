@@ -1,0 +1,6 @@
+id: recursive
+kind: recursion
+ask: Now merge them with a function that calls itself, and no loops.
+needs: none
+to: __recursion
+from: canonical
