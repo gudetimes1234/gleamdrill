@@ -53,7 +53,7 @@ pub fn render(state: State) -> String {
       <> "|---|---|---|---|---|---|\n"
       <> string.concat(list.map(recent, row))
   }
-  let judge = case state.judge_notes {
+  let judge = case list.take(state.judge_notes, 5) {
     [] -> "None yet.\n"
     notes ->
       list.map(notes, fn(n) {

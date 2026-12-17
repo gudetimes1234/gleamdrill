@@ -5,9 +5,11 @@
 //// is written when it returns), then reads what is there with a deadline.
 
 import coachd/daemon.{type Daemon}
+import coachd/judge
 import coachd/memory
 import gleam/erlang/process.{type Subject}
 import gleam/int
+import gleam/json
 import gleam/list
 import gleam/string
 import simplifile
@@ -31,10 +33,21 @@ fn temp_root(name: String) -> String {
 }
 
 fn start(root: String) -> #(Daemon, Subject(String)) {
-  let out = process.new_subject()
-  let assert Ok(d) =
-    daemon.start(daemon.config_in(root), fn(line) { process.send(out, line) })
+  let #(d, out, _inbox) = start_with(daemon.config_in(root))
   #(d, out)
+}
+
+/// The daemon, the lines it writes, and the lines it feeds back to itself.
+pub fn start_with(
+  config: daemon.Config,
+) -> #(Daemon, Subject(String), Subject(String)) {
+  let out = process.new_subject()
+  let inbox = process.new_subject()
+  let assert Ok(d) =
+    daemon.start(config, fn(line) { process.send(out, line) }, fn(line) {
+      process.send(inbox, line)
+    })
+  #(d, out, inbox)
 }
 
 fn feed(d: Daemon, lines: List(String)) -> Daemon {
@@ -363,3 +376,261 @@ fn unique() -> Int
 
 @external(erlang, "os", "system_time")
 fn system_time() -> Int
+
+// ---------------------------------------------------------------- the judge
+
+/// A daemon whose judge is a fake: `script` run by `/bin/sh -c` (as
+/// GLEAMDRILL_JUDGE_CMD would be), in a temporary folder, with the turn on
+/// stdin. `$ROOT` in the script is the test's folder, absolute.
+fn judged(name: String, script: String, timeout_ms: Int) -> Judged {
+  let root = temp_root(name)
+  let assert Ok(cwd) = simplifile.current_directory()
+  let abs = cwd <> "/" <> root
+  let assert Ok(Nil) = simplifile.create_directory_all(abs)
+  let config =
+    daemon.Config(
+      ..daemon.config_in(root),
+      judge: judge.Shell("ROOT='" <> abs <> "'\n" <> script),
+      judge_timeout_ms: timeout_ms,
+      tmp_dir: abs,
+    )
+  let #(d, out, inbox) = start_with(config)
+  Judged(d:, out:, inbox:, root: abs)
+}
+
+type Judged {
+  Judged(d: Daemon, out: Subject(String), inbox: Subject(String), root: String)
+}
+
+/// A judge that keeps its turn in $ROOT/turn-seen.txt and prints `reply`.
+fn fake_reply(name: String, reply: String) -> Judged {
+  let j =
+    judged(name, "cat > \"$ROOT/turn-seen.txt\"\ncat \"$ROOT/reply.txt\"", 5000)
+  let assert Ok(Nil) = simplifile.write(j.root <> "/reply.txt", reply)
+  j
+}
+
+const offer =
+  "{\"op\":\"offer_followup\",\"req\":\"r13\",\"concept\":\"binary-search\",\"stem\":\"cbs05_finish_min_rotated\",\"eligible\":[{\"id\":\"log-n\",\"kind\":\"faster\",\"ask\":\"Can you do it in O(log n)?\"},\"rec\"],\"code\":\"function min(a) {\\n  return Math.min(...a)\\n}\",\"variants\":[{\"label\":\"halves\",\"complexity\":\"O(log n)\"}],\"help\":6,\"score\":0.52}"
+
+/// Send the offer; the `followup` reply, and the lines the judge fed back
+/// (sent before the reply, so already here when it is).
+fn ask_judge(j: Judged) -> #(String, List(String)) {
+  let _ = feed(j.d, [offer])
+  let reply = wait_for(j.out, "\"type\":\"followup\"")
+  #(reply, take(j.inbox, []))
+}
+
+fn envelope(answer: String) -> String {
+  json.to_string(
+    json.object([
+      #("type", json.string("result")),
+      #("is_error", json.bool(False)),
+      #("result", json.string("```json\n" <> answer <> "\n```")),
+    ]),
+  )
+}
+
+pub fn judge_good_pick_test() {
+  let j =
+    fake_reply(
+      "judge-pick",
+      envelope(
+        "{\"pick\": \"log-n\", \"approach\": \"linear scan, O(n)\", \"already_optimal\": false, \"ask\": \"Your scan works. Could you find it without looking at every element?\", \"note\": \"Went for a linear scan; didn't use the sorted halves.\"}",
+      ),
+    )
+  // A memory page for the judge to read.
+  let d = feed(j.d, session())
+  let _ = settle(d, j.out)
+  let #(reply, fed) = ask_judge(j)
+  assert reply
+    == "{\"type\":\"followup\",\"req\":\"r13\",\"pick\":\"log-n\",\"ask\":\"Your scan works. Could you find it without looking at every element?\",\"source\":\"judge\"}"
+
+  // It saw the numbered code, the follow-ups and the memory page.
+  let assert Ok(turn) = simplifile.read(j.root <> "/turn-seen.txt")
+  assert string.contains(turn, "   2 |   return Math.min(...a)")
+  assert string.contains(turn, "kind faster, authored ask: Can you do it")
+  assert string.contains(turn, "Score **77%** · help **4**")
+
+  // Its note goes into the log through the daemon's own append, and onto
+  // the memory page.
+  let assert [said] = fed
+  assert string.contains(said, "\"type\":\"judge_said\"")
+  assert string.contains(said, "\"id\":\"judge-r13-")
+  let d = feed(d, fed)
+  let assert [_] = settle(d, j.out)
+  let assert Ok(page) =
+    simplifile.read(memory.path(j.root <> "/memory", concept))
+  assert string.contains(
+    page,
+    "- **cbs05_finish_min_rotated** (linear scan, O(n)): Went for a linear scan; didn't use the sorted halves.",
+  )
+}
+
+pub fn judge_null_pick_test() {
+  let j =
+    fake_reply(
+      "judge-null",
+      "{\"pick\": null, \"approach\": \"halving, O(log n)\", \"already_optimal\": true, \"ask\": \"\", \"note\": \"Already O(log n).\"}",
+    )
+  let #(reply, fed) = ask_judge(j)
+  assert reply
+    == "{\"type\":\"followup\",\"req\":\"r13\",\"pick\":null,\"ask\":null,\"source\":\"judge\"}"
+  let assert [said] = fed
+  assert string.contains(said, "\"note\":\"Already O(log n).\"")
+}
+
+const default_reply =
+  "{\"type\":\"followup\",\"req\":\"r13\",\"pick\":\"log-n\",\"ask\":null,\"source\":\"default\"}"
+
+pub fn judge_pick_not_eligible_falls_back_test() {
+  let j =
+    fake_reply(
+      "judge-bogus",
+      envelope(
+        "{\"pick\": \"tail-rec\", \"approach\": \"x\", \"already_optimal\": false, \"ask\": \"Now tail-recursive?\", \"note\": \"n\"}",
+      ),
+    )
+  assert ask_judge(j) == #(default_reply, [])
+  // An ask over 200 characters falls back too.
+  let assert Ok(Nil) =
+    simplifile.write(
+      j.root <> "/reply.txt",
+      "{\"pick\": \"rec\", \"ask\": \""
+        <> string.repeat("a", 201)
+        <> "\", \"note\": \"n\"}",
+    )
+  assert ask_judge(j) == #(default_reply, [])
+}
+
+pub fn judge_garbage_falls_back_test() {
+  let j = fake_reply("judge-garbage", "I would pick log-n, honestly.")
+  assert ask_judge(j) == #(default_reply, [])
+  // A judge that fails outright.
+  let j = judged("judge-exit", "echo '{\"pick\": \"log-n\"}'\nexit 3", 5000)
+  assert ask_judge(j) == #(default_reply, [])
+}
+
+pub fn judge_hang_is_killed_test() {
+  // A judge that never answers: killed at the limit, the default answers.
+  let marker = "30." <> int.to_string(unique())
+  let j = judged("judge-hang", "exec sleep " <> marker, 300)
+  let started = now_ms()
+  assert ask_judge(j) == #(default_reply, [])
+  let took = now_ms() - started
+  assert took >= 300 && took < 3000
+  // And it is gone.
+  let assert Ok(#(1, "")) =
+    run_command(
+      "/bin/sh",
+      ["-c", "pgrep -f 'sleep " <> marker <> "'"],
+      ".",
+      2000,
+    )
+}
+
+pub fn judge_off_answers_at_once_test() {
+  let root = temp_root("judge-off")
+  let #(d, out, inbox) = start_with(daemon.config_in(root))
+  let _ = feed(d, [offer])
+  // No process, no wait: the reply is written before handle_line returns.
+  assert take(out, []) == [default_reply]
+  assert take(inbox, []) == []
+}
+
+pub fn judge_not_asked_without_eligible_test() {
+  // A judge that would answer, but there is nothing to pick from.
+  let j = fake_reply("judge-empty", "{\"pick\": null, \"note\": \"n\"}")
+  let _ =
+    feed(j.d, ["{\"op\":\"offer_followup\",\"req\":\"r1\",\"eligible\":[]}"])
+  assert take(j.out, [])
+    == [
+      "{\"type\":\"followup\",\"req\":\"r1\",\"pick\":null,\"ask\":null,\"source\":\"default\"}",
+    ]
+  assert simplifile.is_file(j.root <> "/turn-seen.txt") == Ok(False)
+}
+
+@external(erlang, "coachd_ffi", "run_command")
+fn run_command(
+  program: String,
+  args: List(String),
+  cwd: String,
+  timeout_ms: Int,
+) -> Result(#(Int, String), String)
+
+pub fn quit_kills_a_running_judge_test() {
+  // A judge that hangs in a child process of its own shell.
+  let marker = "31." <> int.to_string(unique())
+  let j = judged("judge-quit", "sleep " <> marker <> " &\nwait", 60_000)
+  let pgrep = fn() {
+    run_command(
+      "/bin/sh",
+      ["-c", "pgrep -f 'sleep " <> marker <> "'"],
+      ".",
+      2000,
+    )
+  }
+  let d = feed(j.d, [offer])
+  // Wait (up to 5 s) until its sleep is running.
+  let running =
+    until(now_ms() + 5000, fn() {
+      case pgrep() {
+        Ok(#(0, _)) -> True
+        _ -> False
+      }
+    })
+  assert running
+  assert list.any(folders(j.root), string.starts_with(_, "coachd-judge-"))
+
+  let #(_, go_on) = daemon.handle_line(d, "{\"op\":\"quit\"}")
+  assert !go_on
+  // Gone: the sleep, the judge's folder; and no reply for the dropped offer.
+  let assert Ok(#(1, "")) = pgrep()
+  assert !list.any(folders(j.root), string.starts_with(_, "coachd-judge-"))
+  assert !list.any(take(j.out, []), string.contains(_, "\"type\":\"followup\""))
+}
+
+pub fn judge_gets_the_prompt_rules_test() {
+  // A fake judge that keeps the system prompt it was given.
+  let j =
+    judged(
+      "judge-prompt",
+      "cp system.txt \"$ROOT/system-seen.txt\"\necho '{\"pick\": null, \"note\": \"n\"}'",
+      5000,
+    )
+  let _ = ask_judge(j)
+  let assert Ok(prompt) = simplifile.read(j.root <> "/system-seen.txt")
+  // It may state the target, never the technique.
+  assert string.contains(prompt, "You may state the target")
+  assert string.contains(prompt, "\"in O(log n) time\"")
+  assert string.contains(prompt, "Never name or hint at the technique")
+  assert string.contains(prompt, "\"binary search\"")
+  assert string.contains(prompt, "\"use the array's structure\"")
+  assert string.contains(
+    prompt,
+    "Good: \"That works. Can you find the minimum in O(log n) time?\"",
+  )
+  assert string.contains(prompt, "(it hints at the method)")
+}
+
+fn folders(dir: String) -> List(String) {
+  case simplifile.read_directory(dir) {
+    Ok(names) -> names
+    Error(_) -> []
+  }
+}
+
+/// Poll `check` every 20 ms until it holds or the deadline passes.
+fn until(deadline: Int, check: fn() -> Bool) -> Bool {
+  case check() {
+    True -> True
+    False ->
+      case now_ms() > deadline {
+        True -> False
+        False -> {
+          process.sleep(20)
+          until(deadline, check)
+        }
+      }
+  }
+}

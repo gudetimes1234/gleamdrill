@@ -11,14 +11,19 @@
 ////   idles for a minute stops and is woken by the next op. Either way it comes
 ////   back as a new process without subscribers, so every op checks the run's
 ////   pid and subscribes the scribe again when it changed.
+//// - `offer_followup` asks the judge in a process of its own, so stdin keeps
+////   being read; the judge's note comes back as an `append` line through
+////   `feed_back`, the same path as the TUI's events.
 
 import coachd/followup
+import coachd/judge.{type Judge}
 import coachd/memory
 import coachd/protocol
 import coachd/state.{type State}
 import envoy
 import gleam/dict.{type Dict}
 import gleam/erlang/process.{type Pid, type Subject}
+import gleam/int
 import gleam/json
 import gleam/list
 import gleam/option.{None}
@@ -31,26 +36,51 @@ import waggle.{type Run, type Step, Step}
 import waggle/disk
 import waggle/hive.{type Hive}
 
-/// Where the daemon keeps its files.
+/// Where the daemon keeps its files, and its judge.
 pub type Config {
-  Config(runs_dir: String, pending_file: String, memory_dir: String)
+  Config(
+    runs_dir: String,
+    pending_file: String,
+    memory_dir: String,
+    judge: Judge,
+    judge_timeout_ms: Int,
+    /// Where the judge's temporary working folders go.
+    tmp_dir: String,
+  )
 }
 
-/// Files under `$XDG_DATA_HOME/gleamdrill` (default `~/.local/share`).
+/// Files under `$XDG_DATA_HOME/gleamdrill` (default `~/.local/share`); the
+/// judge from `GLEAMDRILL_JUDGE`, `GLEAMDRILL_JUDGE_CMD` and
+/// `GLEAMDRILL_JUDGE_TIMEOUT_MS`.
 pub fn config_from_env() -> Config {
   let data_home = case envoy.get("XDG_DATA_HOME") {
     Ok(dir) if dir != "" -> dir
     _ -> result.unwrap(envoy.get("HOME"), ".") <> "/.local/share"
   }
-  config_in(data_home <> "/gleamdrill")
+  Config(
+    ..config_in(data_home <> "/gleamdrill"),
+    judge: judge.from_env(
+      envoy.get("GLEAMDRILL_JUDGE"),
+      envoy.get("GLEAMDRILL_JUDGE_CMD"),
+    ),
+    judge_timeout_ms: judge.timeout_from_env(envoy.get(
+      "GLEAMDRILL_JUDGE_TIMEOUT_MS",
+    )),
+  )
 }
 
-/// The layout under one root folder (`<data home>/gleamdrill`).
+/// The layout under one root folder (`<data home>/gleamdrill`), judge off.
 pub fn config_in(root: String) -> Config {
   Config(
     runs_dir: root <> "/coachd/runs",
     pending_file: root <> "/coachd/pending.jsonl",
     memory_dir: root <> "/memory",
+    judge: judge.Off,
+    judge_timeout_ms: followup.judge_limit_ms,
+    tmp_dir: case envoy.get("TMPDIR") {
+      Ok(dir) if dir != "" -> dir
+      _ -> "/tmp"
+    },
   )
 }
 
@@ -65,20 +95,34 @@ pub opaque type Daemon {
     /// The run each concept's scribe subscription is for.
     watched: Dict(String, Pid),
     emit: fn(String) -> Nil,
+    feed_back: fn(String) -> Nil,
+    /// Judges asked and maybe still running, with their folders.
+    judges: List(#(Pid, String)),
   )
 }
 
-/// Start the hive and the scribe. `emit` writes one protocol line.
+/// Start the hive and the scribe. `emit` writes one protocol line;
+/// `feed_back` hands the daemon a line of its own to handle, after the ones
+/// already waiting (the judge's `judge_said` append).
 pub fn start(
   config: Config,
   emit: fn(String) -> Nil,
+  feed_back: fn(String) -> Nil,
 ) -> Result(Daemon, actor.StartError) {
   use coach <- result.map(
     hive.new(disk.logs(config.runs_dir), state.init, state.apply_json)
     |> hive.start,
   )
   let scribe = start_scribe(config.memory_dir, emit)
-  Daemon(config:, hive: coach, scribe:, watched: dict.new(), emit:)
+  Daemon(
+    config:,
+    hive: coach,
+    scribe:,
+    watched: dict.new(),
+    emit:,
+    feed_back:,
+    judges: [],
+  )
 }
 
 /// The hive, for tests that kill a run.
@@ -113,16 +157,41 @@ pub fn handle_line(daemon: Daemon, line: String) -> #(Daemon, Bool) {
       #(daemon, True)
     }
     protocol.OfferFollowup(request) -> {
-      // v1: the default pick, straight away. M3 runs the judge in the
-      // background here and answers when it lands or after 15 s.
-      daemon.emit(protocol.followup_line(followup.default(request)))
-      #(daemon, True)
+      case daemon.config.judge, request.eligible {
+        judge.Off, _ | _, [] -> {
+          daemon.emit(protocol.followup_line(followup.default(request)))
+          #(daemon, True)
+        }
+        _, _ -> {
+          let dir = judge.folder(daemon.config.tmp_dir)
+          let pid =
+            process.spawn_unlinked(fn() { judge_offer(daemon, request, dir) })
+          let judges = [
+            #(pid, dir),
+            ..list.filter(daemon.judges, fn(j) { process.is_alive(j.0) })
+          ]
+          #(Daemon(..daemon, judges:), True)
+        }
+      }
     }
     protocol.Quit -> {
-      flush(daemon)
+      shutdown(daemon)
       #(daemon, False)
     }
   }
+}
+
+/// Before exiting (`quit` or EOF): stop every judge still running (its
+/// child and their children are killed, its folder removed; the offer gets
+/// no reply), then `flush`.
+pub fn shutdown(daemon: Daemon) -> Nil {
+  list.each(daemon.judges, fn(j) {
+    let #(pid, dir) = j
+    stop_judge(pid, 2000)
+    let _ = simplifile.delete(dir)
+    Nil
+  })
+  flush(daemon)
 }
 
 /// Every applied event has had its state line written and its memory page
@@ -302,6 +371,89 @@ fn run_for(
     Error(why) -> Error(#(daemon, "couldn't wake " <> concept <> ": " <> why))
   }
 }
+
+// ---------------------------------------------------------------- judge
+
+/// Ask the judge and answer the offer: with its pick if it is accepted in
+/// time, else the default. An accepted answer's note goes into the log as a
+/// `judge_said` event first (fed back as an `append` line), then the reply
+/// is written. A failed judge writes nothing to the log.
+fn judge_offer(daemon: Daemon, request: followup.Request, dir: String) -> Nil {
+  let config = daemon.config
+  let page = case
+    simplifile.read(memory.path(config.memory_dir, request.concept))
+  {
+    Ok(page) -> page
+    Error(_) -> ""
+  }
+  let started = now_ms()
+  case judge.ask(config.judge, request, page, dir, config.judge_timeout_ms) {
+    Ok(verdict) -> {
+      log(
+        "judge answered "
+        <> option.unwrap(request.req, "-")
+        <> " in "
+        <> int.to_string(now_ms() - started)
+        <> " ms: pick "
+        <> option.unwrap(verdict.pick, "null"),
+      )
+      case request.concept, verdict.note, verdict.approach {
+        "", _, _ | _, "", "" -> Nil
+        _, _, _ -> daemon.feed_back(judge_said_line(request, verdict))
+      }
+      daemon.emit(protocol.followup_line(judge.reply(request, verdict)))
+    }
+    Error(why) if why == judge.stopped ->
+      log(
+        "judge for " <> option.unwrap(request.req, "-") <> " stopped: quitting",
+      )
+    Error(why) -> {
+      log(
+        "judge failed for "
+        <> option.unwrap(request.req, "-")
+        <> " after "
+        <> int.to_string(now_ms() - started)
+        <> " ms ("
+        <> why
+        <> "); the default answers",
+      )
+      daemon.emit(protocol.followup_line(followup.default(request)))
+    }
+  }
+}
+
+fn judge_said_line(
+  request: followup.Request,
+  verdict: judge.Verdict,
+) -> String {
+  let at = now_ms()
+  // The time keeps the id unique when a later TUI session reuses a req id.
+  let id =
+    "judge-" <> option.unwrap(request.req, "") <> "-" <> int.to_string(at)
+  json.object([
+    #("op", json.string("append")),
+    #(
+      "event",
+      json.object([
+        #("id", json.string(id)),
+        #("concept", json.string(request.concept)),
+        #("session", json.string("coachd")),
+        #("at", json.int(at)),
+        #("type", json.string("judge_said")),
+        #("stem", json.string(request.stem)),
+        #("approach", json.string(judge.clip(verdict.approach, 200))),
+        #("note", json.string(judge.clip(verdict.note, 200))),
+      ]),
+    ),
+  ])
+  |> json.to_string
+}
+
+@external(erlang, "coachd_ffi", "now_ms")
+fn now_ms() -> Int
+
+@external(erlang, "coachd_ffi", "stop_judge")
+fn stop_judge(pid: Pid, timeout_ms: Int) -> Nil
 
 // ---------------------------------------------------------------- scribe
 
