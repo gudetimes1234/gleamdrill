@@ -1886,8 +1886,16 @@ fn coach_strip(buf: Buffer, area: Rect, m: Model, s: Sitting) -> Buffer {
     [_, ..], _, _ -> offer
     [], shown, process -> coach_body(m, c, s, shown, process)
   }
-  // What doesn't fit ends in an ellipsis rather than mid-word.
   let rows = int.max(0, area.size.height - 1)
+  // A reply or an offer: the page up, in its colour ("… h more" ends a
+  // page with more after it).
+  let body = case app.strip_text(m, s), body {
+    Some(_), [Line(_, style), ..] ->
+      list.map(app.strip_page(m, s, area), Line(_, style))
+    _, _ -> body
+  }
+  // Anything else that doesn't fit ends in an ellipsis rather than
+  // mid-word.
   let body = case wrapped(body, w) {
     wrapped if rows > 0 ->
       case list.length(wrapped) > rows {

@@ -456,12 +456,14 @@ pub fn the_coach_s_keys_test() -> Nil {
   let code = keymap.DrillCode(has_check: True, revealed: False)
   assert keymap.resolve(code, prefix, "c") == Ok(keymap.CoachAsk)
   assert keymap.resolve(code, prefix, "m") == Ok(keymap.CoachMute)
-  assert keymap.resolve(code, prefix, "h") == Ok(keymap.CoachBack)
+  assert keymap.resolve(code, prefix, "h") == Ok(keymap.CoachMore)
+  assert keymap.resolve(code, prefix, "H") == Ok(keymap.CoachBack)
   // With an editor in the pane, the prefix has them.
   assert keymap.resolve(keymap.DrillTerminal, prefix, "c") == Error(Nil)
   assert keymap.resolve(keymap.Prefixed, prefix, "c") == Ok(keymap.CoachAsk)
   assert keymap.resolve(keymap.Prefixed, prefix, "m") == Ok(keymap.CoachMute)
-  assert keymap.resolve(keymap.Prefixed, prefix, "h") == Ok(keymap.CoachBack)
+  assert keymap.resolve(keymap.Prefixed, prefix, "h") == Ok(keymap.CoachMore)
+  assert keymap.resolve(keymap.Prefixed, prefix, "H") == Ok(keymap.CoachBack)
   // The border says so.
   assert list.any(keymap.hints(code, prefix, keymap.Border), fn(row) {
     row.label == "c" && row.hint == "coach"

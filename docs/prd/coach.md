@@ -429,6 +429,21 @@ reference passed all 9; the rating screen said "✓ follow-up, faster:
 passed". The next session with the reference first showed `✓ already:
 faster` and offered nothing.
 
+## The strip fits the reply (T413)
+
+The strip was 3 rows, and a reply longer than 2 wrapped rows was cut with
+"…". Now `app.strip_height` sizes it to the wrapped text (the reply with
+its `line N · `, or the follow-up on offer): at least 3 rows, at most the
+larger of 6 and a third of the code pane, taken from the code pane only
+(`drill_layout_with` asks for the rows by the pane's size; the output pane
+keeps its size; the code keeps at least 6 rows). A text still longer is
+paged (`coach.pages`): each page but the last ends "… h more", and `h`
+(`C-a h` with an editor in the pane) shows the next page, round to the
+first; the earlier hints moved from `h` to `H` (`C-a H`). A new reply, or
+`H`, starts at the first page. The coach's system prompt and the judge's
+ask rule both say: at most 2 sentences and about 200 characters, a hard
+limit; the strip doesn't rely on it.
+
 ## Not in scope
 
 - Server sync of concept cards and the coach record.

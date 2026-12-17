@@ -55,7 +55,8 @@ In a drill:
 | `n` | Skips the drill |
 | `c` | Asks the coach now (`C-a c` while an editor has the keys) |
 | `m` | Mutes the coach's own hints, or lets them back; `c` still asks (`C-a m`) |
-| `h` | Shows the coach's earlier hints, one at a time, round to the newest (`C-a h`) |
+| `h` | Shows the next page of a reply too long for the strip, which then ends "… h more" (`C-a h`) |
+| `H` | Shows the coach's earlier hints, one at a time, round to the newest (`C-a H`) |
 | `esc` | Goes back to study; the sitting waits on window 6 |
 
 On the study window, `↵` starts today's sitting and `m` adds 10 more new
@@ -92,7 +93,10 @@ line (the plain code view marks it with a yellow `▶`). It speaks after you
 pause for 3 seconds with the code changed (at most every 20 seconds), after
 every run, and when you press `c`. nvim and vim write the buffer to a side
 file on every change, so the coach sees unsaved code; other editors are seen
-on `:w`. A turn takes 1–3 seconds and never holds up the app.
+on `:w`. A turn takes 1–3 seconds and never holds up the app. The strip
+grows to show the whole reply, taking rows from the code pane (the output
+keeps its size), up to 6 rows or a third of the code pane, whichever is
+more; a longer reply ends "… h more", and `h` shows the rest.
 
 Each drill's record is kept in `$XDG_DATA_HOME/gleamdrill/coach/<drill>.jsonl`
 (the turns, by a hash of the code, the replies and the runs); the coach is

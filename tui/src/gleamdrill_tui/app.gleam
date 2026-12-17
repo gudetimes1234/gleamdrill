@@ -8,6 +8,7 @@
 //// grades, and `wire` speaks to the server, with nothing re-derived here.
 
 import etui/geometry.{type Rect, Fill, Horizontal, Length, Percentage, Vertical}
+import etui/text as etext
 import etui/widgets/input
 import fsrs
 import gleam/dict
@@ -1533,6 +1534,7 @@ fn perform(m: Model, ctx: Context, action: Action) -> Step {
         [],
       )
     }
+    keymap.CoachMore -> #(more_of_reply(m), [])
     keymap.CoachBack ->
       case m.coach.said {
         [] -> #(say(m, "the coach hasn't said anything on this drill yet"), [])
@@ -2458,10 +2460,103 @@ pub const coach_rows = 3
 /// its help level.
 pub fn layout(m: Model, s: Sitting, area: Rect) -> DrillLayout {
   let step = option.is_some(s.concept) && option.is_some(s.problem.check)
-  drill_layout_with(s, area, case coached(m, s) || step {
-    True -> coach_rows
-    False -> 0
+  drill_layout_with(s, area, fn(width, height) {
+    case coached(m, s) || step {
+      True -> strip_height(m, s, width, height)
+      False -> 0
+    }
   })
+}
+
+/// The strip's long text, when it shows one: the follow-up on offer, or
+/// the coach's reply on screen.
+pub fn strip_text(m: Model, s: Sitting) -> Option(String) {
+  case s.concept, coach.shown(m.coach) {
+    Some(Session(offer: Offered(ask:, ..), ..)), _ ->
+      Some("follow-up · " <> ask)
+    Some(Session(offer: Choosing(..), ..)), _ -> None
+    _, Some(said) ->
+      Some(
+        case said.reply.line {
+          Some(n) -> "line " <> int.to_string(n) <> " · "
+          None -> ""
+        }
+        <> said.reply.text
+        <> case said.stale {
+          True -> " (about older code)"
+          False -> ""
+        },
+      )
+    _, None -> None
+  }
+}
+
+/// The strip's rows in a code pane `width` by `height`: its title and the
+/// text wrapped, at least `coach_rows` and at most the larger of 6 and a
+/// third of the pane (a longer text is paged with `h`).
+pub fn strip_height(m: Model, s: Sitting, width: Int, height: Int) -> Int {
+  let cap = int.max(6, height / 3)
+  case strip_text(m, s) {
+    None -> coach_rows
+    Some(text) ->
+      int.clamp(
+        1 + list.length(etext.wrap(text, int.max(1, width - 2))),
+        min: coach_rows,
+        max: cap,
+      )
+  }
+}
+
+/// The strip's text in pages for a strip `area`: every page but the last
+/// ends with "… h more".
+pub fn strip_pages(m: Model, s: Sitting, area: Rect) -> List(List(String)) {
+  case strip_text(m, s) {
+    None -> []
+    Some(text) ->
+      coach.pages(
+        text,
+        area.size.width - 2,
+        area.size.height - 1,
+        "… " <> coach_key(m, keymap.CoachMore) <> " more",
+      )
+  }
+}
+
+/// The page of the strip's text up now.
+pub fn strip_page(m: Model, s: Sitting, area: Rect) -> List(String) {
+  case strip_pages(m, s, area) {
+    [] -> []
+    pages ->
+      list.drop(pages, m.coach.page % list.length(pages))
+      |> list.first
+      |> result.unwrap([])
+  }
+}
+
+/// `h`: the next page of a reply too long for the strip, round to the
+/// first.
+fn more_of_reply(m: Model) -> Model {
+  case m.sitting {
+    Some(s) -> {
+      let #(cols, rows) = sys.window_size()
+      let body = geometry.rect_new(0, 0, cols, int.max(0, rows - 1))
+      case layout(m, s, body).coach {
+        Some(area) ->
+          case list.length(strip_pages(m, s, area)) > 1 {
+            True -> Model(..m, coach: coach.next_page(m.coach))
+            False ->
+              say(
+                m,
+                "the whole reply is shown ("
+                  <> coach_key(m, keymap.CoachBack)
+                  <> ": earlier hints)",
+              )
+          }
+        None -> m
+      }
+    }
+    None -> m
+  }
 }
 
 /// Whether the coach watches this drill: it is on, and the drill has a
@@ -2473,17 +2568,28 @@ pub fn coached(m: Model, s: Sitting) -> Bool {
 }
 
 pub fn drill_layout(s: Sitting, area: Rect) -> DrillLayout {
-  drill_layout_with(s, area, 0)
+  drill_layout_with(s, area, fn(_, _) { 0 })
 }
 
-/// The code pane gives up its bottom `strip` rows to the coach, when it is
-/// tall enough to spare them.
-pub fn drill_layout_with(s: Sitting, area: Rect, strip: Int) -> DrillLayout {
+/// The code pane gives up its bottom rows to the coach's strip: as many as
+/// `want` asks for a pane its width and height, keeping 6 for the code
+/// (and none when it can't spare `coach_rows`). The output pane keeps its
+/// size.
+pub fn drill_layout_with(
+  s: Sitting,
+  area: Rect,
+  want: fn(Int, Int) -> Int,
+) -> DrillLayout {
   let DrillLayout(strip: top, tabs:, panes:, coach: _) = base_layout(s, area)
   let #(coach, panes) =
     list.map_fold(panes, None, fn(found, pair) {
+      let strip = case pair {
+        #(CodePane, rect) ->
+          int.min(want(rect.size.width, rect.size.height), rect.size.height - 6)
+        _ -> 0
+      }
       case pair {
-        #(CodePane, rect) if strip > 0 && rect.size.height >= strip + 6 -> {
+        #(CodePane, rect) if strip >= coach_rows -> {
           let code =
             geometry.rect_new(
               rect.position.x,

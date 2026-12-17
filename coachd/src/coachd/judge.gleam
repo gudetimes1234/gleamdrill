@@ -71,7 +71,7 @@ Do this:
 2. Compare it with the reference variants. If the code is already optimal, do not pick a follow-up of kind \"faster\". If it is already recursive, do not pick \"recursion\"; if it is already tail-recursive, do not pick \"tail-recursion\". If it already uses no extra space, do not pick \"no-extra-space\".
 3. Read the memory page. If it shows recent struggles with this concept (low ratings, many runs, failed follow-ups, asked hints), prefer basic review: pick null.
 4. Pick at most one of the eligible follow-up ids, or null. Never invent an id.
-5. If you pick one, reword its ask in an interviewer's voice, at most 200 characters. You may state the target the follow-up asks for, such as \"in O(log n) time\", \"without extra space\" or \"recursively\": that is the requirement. Never name or hint at the technique that gets there: no \"binary search\", \"two pointers\", \"halve\", \"use the sorted structure\" or \"use the array's structure\".
+5. If you pick one, reword its ask in an interviewer's voice: at most 2 sentences and 200 characters, a hard limit. You may state the target the follow-up asks for, such as \"in O(log n) time\", \"without extra space\" or \"recursively\": that is the requirement. Never name or hint at the technique that gets there: no \"binary search\", \"two pointers\", \"halve\", \"use the sorted structure\" or \"use the array's structure\".
    Good: \"That works. Can you find the minimum in O(log n) time?\"
    Bad: \"Your scan visits every element. Can you use the array's structure to find the minimum in logarithmic time?\" (it hints at the method)
 6. Write one line for the learner's memory page: what you noticed about their approach.

@@ -11,6 +11,7 @@
 //// another command in place of `claude` (the tests use a fake that answers
 //// with canned JSON); it is run through `sh -c`.
 
+import etui/text as etext
 import gleam/dynamic/decode
 import gleam/int
 import gleam/json
@@ -113,6 +114,8 @@ pub type Coach {
     said: List(Said),
     /// How far back the strip shows: 0 the newest.
     back: Int,
+    /// Which page of a reply too long for the strip is up (`h`).
+    page: Int,
     /// The record's summary for this drill, from earlier sittings.
     record: String,
     /// Where the live code is read from, and its last stamp.
@@ -177,6 +180,7 @@ pub fn blank(process: Process) -> Coach {
     muted: False,
     said: [],
     back: 0,
+    page: 0,
     record: "",
     watch: None,
     stamp: "",
@@ -254,7 +258,7 @@ pub fn for_drill(
 pub fn saw(c: Coach, code: String, now: Int) -> Coach {
   case code == c.code {
     True -> c
-    False -> Coach(..c, code:, changed_at: now, back: 0)
+    False -> Coach(..c, code:, changed_at: now, back: 0, page: 0)
   }
 }
 
@@ -387,7 +391,7 @@ pub fn answered(c: Coach, reply: Reply, now: Int) -> Coach {
   let c = Coach(..c, in_flight: None, failures: 0)
   case reply.kind {
     Silent -> c
-    _ -> Coach(..c, said: [Said(reply, stale, now), ..c.said], back: 0)
+    _ -> Coach(..c, said: [Said(reply, stale, now), ..c.said], back: 0, page: 0)
   }
 }
 
@@ -439,7 +443,41 @@ pub fn timed_out(c: Coach, now: Int) -> Bool {
 pub fn step_back(c: Coach) -> Coach {
   case c.said {
     [] -> c
-    said -> Coach(..c, back: { c.back + 1 } % list.length(said))
+    said -> Coach(..c, back: { c.back + 1 } % list.length(said), page: 0)
+  }
+}
+
+/// The next page of a reply too long for the strip.
+pub fn next_page(c: Coach) -> Coach {
+  Coach(..c, page: c.page + 1)
+}
+
+/// `text` wrapped at `width` in pages of `rows` rows. Every page but the
+/// last ends its last row with `marker` ("… h more"), the words that don't
+/// fit beside it going on to the next page.
+pub fn pages(
+  text: String,
+  width: Int,
+  rows: Int,
+  marker: String,
+) -> List(List(String)) {
+  let rows = int.max(1, rows)
+  let wrapped = etext.wrap(text, int.max(1, width))
+  case list.length(wrapped) > rows {
+    False -> [wrapped]
+    True -> {
+      let head = list.take(wrapped, rows - 1)
+      let rest = list.drop(wrapped, rows - 1) |> string.join(" ")
+      let room = int.max(1, width - string.length(marker) - 1)
+      case etext.wrap(rest, room) {
+        [last] -> [list.append(head, [last])]
+        [last, ..more] -> [
+          list.append(head, [last <> " " <> marker]),
+          ..pages(string.join(more, " "), width, rows, marker)
+        ]
+        [] -> [head]
+      }
+    }
   }
 }
 
@@ -599,7 +637,8 @@ pub fn system_prompt() -> String {
   <> "- Point at the ONE most important problem (a forgotten step, an "
   <> "off-by-one, a lost pointer, a wrong base case, a wrong return value), "
   <> "naming its line.\n"
-  <> "- At most two short sentences, 25 words in all. No preamble, no praise.\n"
+  <> "- At most two short sentences, 25 words and about 200 characters in "
+  <> "all: a hard limit. No preamble, no praise.\n"
   <> "- Say what is wrong and why; let the learner find the fix.\n"
   <> "- Prefer silent when the learner is mid-line, still sketching, or on "
   <> "track. Don't repeat a hint you gave unless a run shows it still matters.\n"

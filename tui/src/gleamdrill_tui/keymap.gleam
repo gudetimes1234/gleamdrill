@@ -104,6 +104,8 @@ pub type Action {
   CoachMute
   /// The coach's strip shows an earlier hint.
   CoachBack
+  /// The next page of a reply too long for the strip.
+  CoachMore
 
   /// The concepts list: open, start the one under the cursor, close.
   OpenConcepts
@@ -697,7 +699,9 @@ fn layer(ctx: Context, prefix_key: String) -> List(Row) {
             <> name
             <> " m mutes it, "
             <> name
-            <> " h shows an earlier hint",
+            <> " h pages a long reply, "
+            <> name
+            <> " H shows an earlier hint",
           Footer,
           [],
         ),
@@ -948,8 +952,11 @@ fn coach_rows(place: Place) -> List(Row) {
     Row("m", "", "mute / unmute the coach's own hints", Unlisted, [
       #("m", CoachMute),
     ]),
-    Row("h", "", "the coach's earlier hints, one at a time", Unlisted, [
-      #("h", CoachBack),
+    Row("h", "", "the rest of a long reply, a page at a time", Unlisted, [
+      #("h", CoachMore),
+    ]),
+    Row("H", "", "the coach's earlier hints, one at a time", Unlisted, [
+      #("H", CoachBack),
     ]),
   ]
 }
@@ -1120,7 +1127,10 @@ fn prefix_groups(prefix_key: String) -> List(Group) {
       Row("m", "", "Mute / unmute the coach's own hints", Unlisted, [
         #("m", CoachMute),
       ]),
-      Row("h", "", "The coach's earlier hints", Unlisted, [#("h", CoachBack)]),
+      Row("h", "", "The rest of the coach's long reply", Unlisted, [
+        #("h", CoachMore),
+      ]),
+      Row("H", "", "The coach's earlier hints", Unlisted, [#("H", CoachBack)]),
       Row("+/-", "", "Help level up / down for this question", Unlisted, [
         #("+", NudgeHelp(1)),
         #("-", NudgeHelp(-1)),
