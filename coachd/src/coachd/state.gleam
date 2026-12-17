@@ -166,6 +166,9 @@ fn step(state: State, body: Body) -> State {
       )
     }
 
+    // A judge's answer with nothing to say about the approach adds no note.
+    event.JudgeSaid(approach: "", note: "", ..) -> state
+
     event.JudgeSaid(stem:, approach:, note:) ->
       State(
         ..state,

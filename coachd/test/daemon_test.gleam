@@ -14,6 +14,7 @@ import gleam/list
 import gleam/string
 import simplifile
 import waggle
+import waggle/disk
 import waggle/hive
 
 const concept = "binary-search"
@@ -33,21 +34,14 @@ fn temp_root(name: String) -> String {
 }
 
 fn start(root: String) -> #(Daemon, Subject(String)) {
-  let #(d, out, _inbox) = start_with(daemon.config_in(root))
-  #(d, out)
+  start_with(daemon.config_in(root))
 }
 
-/// The daemon, the lines it writes, and the lines it feeds back to itself.
-pub fn start_with(
-  config: daemon.Config,
-) -> #(Daemon, Subject(String), Subject(String)) {
+/// The daemon and the lines it writes.
+pub fn start_with(config: daemon.Config) -> #(Daemon, Subject(String)) {
   let out = process.new_subject()
-  let inbox = process.new_subject()
-  let assert Ok(d) =
-    daemon.start(config, fn(line) { process.send(out, line) }, fn(line) {
-      process.send(inbox, line)
-    })
-  #(d, out, inbox)
+  let assert Ok(d) = daemon.start(config, fn(line) { process.send(out, line) })
+  #(d, out)
 }
 
 fn feed(d: Daemon, lines: List(String)) -> Daemon {
@@ -394,12 +388,12 @@ fn judged(name: String, script: String, timeout_ms: Int) -> Judged {
       judge_timeout_ms: timeout_ms,
       tmp_dir: abs,
     )
-  let #(d, out, inbox) = start_with(config)
-  Judged(d:, out:, inbox:, root: abs)
+  let #(d, out) = start_with(config)
+  Judged(d:, out:, root: abs)
 }
 
 type Judged {
-  Judged(d: Daemon, out: Subject(String), inbox: Subject(String), root: String)
+  Judged(d: Daemon, out: Subject(String), root: String)
 }
 
 /// A judge that keeps its turn in $ROOT/turn-seen.txt and prints `reply`.
@@ -413,12 +407,17 @@ fn fake_reply(name: String, reply: String) -> Judged {
 const offer =
   "{\"op\":\"offer_followup\",\"req\":\"r13\",\"concept\":\"binary-search\",\"stem\":\"cbs05_finish_min_rotated\",\"eligible\":[{\"id\":\"log-n\",\"kind\":\"faster\",\"ask\":\"Can you do it in O(log n)?\"},\"rec\"],\"code\":\"function min(a) {\\n  return Math.min(...a)\\n}\",\"variants\":[{\"label\":\"halves\",\"complexity\":\"O(log n)\"}],\"help\":6,\"score\":0.52}"
 
-/// Send the offer; the `followup` reply, and the lines the judge fed back
-/// (sent before the reply, so already here when it is).
-fn ask_judge(j: Judged) -> #(String, List(String)) {
+/// Send the offer and wait for its `followup` reply. The judge's event is in
+/// the log by then: the reply is written from it.
+fn ask_judge(j: Judged) -> String {
   let _ = feed(j.d, [offer])
-  let reply = wait_for(j.out, "\"type\":\"followup\"")
-  #(reply, take(j.inbox, []))
+  wait_for(j.out, "\"type\":\"followup\"")
+}
+
+/// The judge events in the concept's log, in order.
+fn judge_events(j: Judged) -> List(String) {
+  disk.logs(j.root <> "/coachd/runs")(concept).read()
+  |> list.filter(string.contains(_, "\"session\":\"coachd\""))
 }
 
 fn envelope(answer: String) -> String {
@@ -442,8 +441,7 @@ pub fn judge_good_pick_test() {
   // A memory page for the judge to read.
   let d = feed(j.d, session())
   let _ = settle(d, j.out)
-  let #(reply, fed) = ask_judge(j)
-  assert reply
+  assert ask_judge(j)
     == "{\"type\":\"followup\",\"req\":\"r13\",\"pick\":\"log-n\",\"ask\":\"Your scan works. Could you find it without looking at every element?\",\"source\":\"judge\"}"
 
   // It saw the numbered code, the follow-ups and the memory page.
@@ -452,13 +450,13 @@ pub fn judge_good_pick_test() {
   assert string.contains(turn, "kind faster, authored ask: Can you do it")
   assert string.contains(turn, "Score **77%** · help **4**")
 
-  // Its note goes into the log through the daemon's own append, and onto
-  // the memory page.
-  let assert [said] = fed
+  // The answer is in the log as a judge_said event, and its note is on the
+  // memory page.
+  let assert [said] = judge_events(j)
   assert string.contains(said, "\"type\":\"judge_said\"")
   assert string.contains(said, "\"id\":\"judge-r13-")
-  let d = feed(d, fed)
-  let assert [_] = settle(d, j.out)
+  assert string.contains(said, "\"pick\":\"log-n\"")
+  let _ = settle(d, j.out)
   let assert Ok(page) =
     simplifile.read(memory.path(j.root <> "/memory", concept))
   assert string.contains(
@@ -473,15 +471,25 @@ pub fn judge_null_pick_test() {
       "judge-null",
       "{\"pick\": null, \"approach\": \"halving, O(log n)\", \"already_optimal\": true, \"ask\": \"\", \"note\": \"Already O(log n).\"}",
     )
-  let #(reply, fed) = ask_judge(j)
-  assert reply
+  assert ask_judge(j)
     == "{\"type\":\"followup\",\"req\":\"r13\",\"pick\":null,\"ask\":null,\"source\":\"judge\"}"
-  let assert [said] = fed
+  let assert [said] = judge_events(j)
   assert string.contains(said, "\"note\":\"Already O(log n).\"")
 }
 
 const default_reply =
   "{\"type\":\"followup\",\"req\":\"r13\",\"pick\":\"log-n\",\"ask\":null,\"source\":\"default\"}"
+
+/// The judge failed: the default answered, from a judge_failed event (no
+/// judge_said).
+fn failed(j: Judged, why: String) -> Bool {
+  case list.last(judge_events(j)) {
+    Ok(event) ->
+      string.contains(event, "\"type\":\"judge_failed\"")
+      && string.contains(event, why)
+    Error(Nil) -> False
+  }
+}
 
 pub fn judge_pick_not_eligible_falls_back_test() {
   let j =
@@ -491,7 +499,8 @@ pub fn judge_pick_not_eligible_falls_back_test() {
         "{\"pick\": \"tail-rec\", \"approach\": \"x\", \"already_optimal\": false, \"ask\": \"Now tail-recursive?\", \"note\": \"n\"}",
       ),
     )
-  assert ask_judge(j) == #(default_reply, [])
+  assert ask_judge(j) == default_reply
+  assert failed(j, "rejected: pick tail-rec")
   // An ask over 200 characters falls back too.
   let assert Ok(Nil) =
     simplifile.write(
@@ -500,42 +509,61 @@ pub fn judge_pick_not_eligible_falls_back_test() {
         <> string.repeat("a", 201)
         <> "\", \"note\": \"n\"}",
     )
-  assert ask_judge(j) == #(default_reply, [])
+  assert ask_judge(j) == default_reply
+  assert failed(j, "ask of 201 characters")
+  assert !list.any(judge_events(j), string.contains(_, "judge_said"))
 }
 
 pub fn judge_garbage_falls_back_test() {
   let j = fake_reply("judge-garbage", "I would pick log-n, honestly.")
-  assert ask_judge(j) == #(default_reply, [])
+  assert ask_judge(j) == default_reply
+  assert failed(j, "no JSON object")
   // A judge that fails outright.
   let j = judged("judge-exit", "echo '{\"pick\": \"log-n\"}'\nexit 3", 5000)
-  assert ask_judge(j) == #(default_reply, [])
+  assert ask_judge(j) == default_reply
+  assert failed(j, "exited with status 3")
+}
+
+/// Processes whose command line holds `marker`.
+fn running(marker: String) -> Bool {
+  case
+    run_command("/bin/sh", ["-c", "pgrep -f '" <> marker <> "'"], ".", 2000)
+  {
+    Ok(#(0, _)) -> True
+    _ -> False
+  }
+}
+
+fn judge_folders(root: String) -> List(String) {
+  list.filter(folders(root), string.starts_with(_, "coachd-judge-"))
 }
 
 pub fn judge_hang_is_killed_test() {
-  // A judge that never answers: killed at the limit, the default answers.
-  let marker = "30." <> int.to_string(unique())
-  let j = judged("judge-hang", "exec sleep " <> marker, 300)
+  // A judge that never answers, with a child and a grandchild of its own:
+  // killed at the limit, the default answers.
+  let marker = "30." <> int.to_string(system_time() % 1_000_000_000)
+  let j =
+    judged(
+      "judge-hang",
+      "sh -c 'sleep " <> marker <> "1 & wait' &\nsleep " <> marker <> "2",
+      300,
+    )
   let started = now_ms()
-  assert ask_judge(j) == #(default_reply, [])
+  assert ask_judge(j) == default_reply
   let took = now_ms() - started
   assert took >= 300 && took < 3000
-  // And it is gone.
-  let assert Ok(#(1, "")) =
-    run_command(
-      "/bin/sh",
-      ["-c", "pgrep -f 'sleep " <> marker <> "'"],
-      ".",
-      2000,
-    )
+  assert failed(j, "timed out")
+  // Nothing is left: no process under the judge, no folder.
+  assert until(now_ms() + 2000, fn() { !running(marker) })
+  assert judge_folders(j.root) == []
 }
 
 pub fn judge_off_answers_at_once_test() {
   let root = temp_root("judge-off")
-  let #(d, out, inbox) = start_with(daemon.config_in(root))
+  let #(d, out) = start_with(daemon.config_in(root))
   let _ = feed(d, [offer])
   // No process, no wait: the reply is written before handle_line returns.
   assert take(out, []) == [default_reply]
-  assert take(inbox, []) == []
 }
 
 pub fn judge_not_asked_without_eligible_test() {
@@ -559,35 +587,46 @@ fn run_command(
 ) -> Result(#(Int, String), String)
 
 pub fn quit_kills_a_running_judge_test() {
-  // A judge that hangs in a child process of its own shell.
-  let marker = "31." <> int.to_string(unique())
-  let j = judged("judge-quit", "sleep " <> marker <> " &\nwait", 60_000)
-  let pgrep = fn() {
-    run_command(
-      "/bin/sh",
-      ["-c", "pgrep -f 'sleep " <> marker <> "'"],
-      ".",
-      2000,
+  // A judge that hangs in a child process of its own shell, which has a
+  // child of its own.
+  let marker = "31." <> int.to_string(system_time() % 1_000_000_000)
+  let j =
+    judged(
+      "judge-quit",
+      "sh -c 'sleep " <> marker <> "1 & wait' &\nwait",
+      60_000,
     )
-  }
   let d = feed(j.d, [offer])
   // Wait (up to 5 s) until its sleep is running.
-  let running =
-    until(now_ms() + 5000, fn() {
-      case pgrep() {
-        Ok(#(0, _)) -> True
-        _ -> False
-      }
-    })
-  assert running
-  assert list.any(folders(j.root), string.starts_with(_, "coachd-judge-"))
+  assert until(now_ms() + 5000, fn() { running(marker) })
+  assert judge_folders(j.root) != []
 
   let #(_, go_on) = daemon.handle_line(d, "{\"op\":\"quit\"}")
   assert !go_on
-  // Gone: the sleep, the judge's folder; and no reply for the dropped offer.
-  let assert Ok(#(1, "")) = pgrep()
-  assert !list.any(folders(j.root), string.starts_with(_, "coachd-judge-"))
+  // Gone: the sleep, the judge's folder; and no reply for the dropped offer,
+  // nor anything in the log.
+  assert until(now_ms() + 2000, fn() { !running(marker) })
+  assert judge_folders(j.root) == []
   assert !list.any(take(j.out, []), string.contains(_, "\"type\":\"followup\""))
+  assert judge_events(j) == []
+}
+
+pub fn judge_reply_survives_a_killed_run_test() {
+  // The run is killed while the judge thinks: its answer goes to the run
+  // that replaced it, and the reply is still written, once.
+  let j =
+    judged(
+      "judge-kill",
+      "sleep 0.3\necho '{\"pick\": \"rec\", \"ask\": \"Recursively?\", \"note\": \"n\"}'",
+      5000,
+    )
+  let _ = feed(j.d, [offer])
+  process.sleep(100)
+  let _ = kill_run(j.d)
+  assert wait_for(j.out, "\"type\":\"followup\"")
+    == "{\"type\":\"followup\",\"req\":\"r13\",\"pick\":\"rec\",\"ask\":\"Recursively?\",\"source\":\"judge\"}"
+  assert !list.any(settle(j.d, j.out), string.contains(_, "\"followup\""))
+  let assert [_] = judge_events(j)
 }
 
 pub fn judge_gets_the_prompt_rules_test() {

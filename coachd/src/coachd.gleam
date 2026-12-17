@@ -22,10 +22,7 @@ pub fn main() -> Nil {
   waggle.log_to_stderr()
   let config = daemon.config_from_env()
   let inputs = process.new_subject()
-  // The judge's notes come back as lines of the daemon's own, queued after
-  // whatever stdin has sent so far.
-  let feed_back = fn(line) { process.send(inputs, Line(line)) }
-  case daemon.start(config, put_line, feed_back) {
+  case daemon.start(config, put_line) {
     Error(why) -> {
       daemon.log("couldn't start the hive: " <> string.inspect(why))
       halt(1)

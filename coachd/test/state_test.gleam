@@ -277,6 +277,28 @@ pub fn judge_said_test() {
       ),
     ]
   assert s.score == 0.0
+  // An answer with no approach and no note adds no note; a failed judge
+  // changes nothing at all.
+  let s2 =
+    list.fold(
+      [
+        ev(2, "judge_said", [
+          #("stem", json.string("cbs06")),
+          #("approach", json.string("")),
+          #("note", json.string("")),
+          #("pick", json.null()),
+        ]),
+        ev(3, "judge_failed", [
+          #("stem", json.string("cbs07")),
+          #("pick", json.string("log-n")),
+          #("why", json.string("timed out")),
+        ]),
+      ],
+      s,
+      state.apply_json,
+    )
+  assert s2.judge_notes == s.judge_notes
+  assert s2.applied == s.applied + 1
 }
 
 pub fn floats_written_as_integers_test() {
