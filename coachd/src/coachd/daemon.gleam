@@ -10,9 +10,10 @@
 //// - A run that crashes is restarted by the hive and replays its log; one that
 ////   idles for a minute stops and is woken by the next op. The hive keeps the
 ////   scribe's subscription across both.
-//// - `offer_followup` asks the judge in a process of its own, so stdin keeps
-////   being read; the judge's note comes back as an `append` line through
-////   `feed_back`, the same path as the TUI's events.
+//// - `offer_followup` asks the judge as waggle background work on the
+////   concept's run, so stdin keeps being read; its answer lands in the log
+////   as an event, and the scribe writes the `followup` reply from it.
+//// - `history` reads a concept's log, and starts no run.
 
 import coachd/followup
 import coachd/history
