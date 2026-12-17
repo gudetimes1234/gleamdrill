@@ -5,12 +5,14 @@ import gleam/list
 
 /// A named idea studied as a short session of small steps. `steps` are
 /// TypeScript drill stems (`embedded_ts.by_stem`), easiest first; `track`
-/// is the catalogue track that lists every step.
+/// is the catalogue track that lists every step; `groups` are the
+/// headings the concepts list shows it under (one or more).
 pub type Concept {
   Concept(
     id: String,
     title: String,
     track: String,
+    groups: List(String),
     summary: String,
     steps: List(String),
   )
@@ -23,6 +25,9 @@ pub fn all() -> List(Concept) {
       id: "binary-search",
       title: "Binary search",
       track: "Concepts",
+      groups: [
+        "Concepts",
+      ],
       summary: "Find a boundary in a sorted range without off-by-one errors.",
       steps: [
         "cbs01_fix_never_ends",
@@ -35,9 +40,64 @@ pub fn all() -> List(Concept) {
       ],
     ),
     Concept(
+      id: "counting-events",
+      title: "Counting events",
+      track: "Concepts",
+      groups: [
+        "Amplitude Tech Screen",
+      ],
+      summary: "Filter a list of events, count them by key in a Map, and sort the counts with a tie-break.",
+      steps: [
+        "amp44_filter_type",
+        "amp45_count_map",
+        "amp46_map_pairs",
+        "amp47_sort_tie_break",
+        "amp15_events_per_user",
+      ],
+    ),
+    Concept(
+      id: "dedupe-sort-group",
+      title: "Dedupe, sort and group",
+      track: "Concepts",
+      groups: [
+        "Amplitude Tech Screen",
+      ],
+      summary: "Sort events without changing the input, drop repeats, group them by user and split them into sessions by time gaps.",
+      steps: [
+        "amp48_to_sorted",
+        "amp49_seen_set",
+        "amp16_dedupe_events",
+        "amp50_group_by_user",
+        "amp51_time_gaps",
+        "amp52_split_runs",
+        "amp17_sessions",
+      ],
+    ),
+    Concept(
+      id: "dictionary-encoding",
+      title: "Dictionary encoding",
+      track: "Concepts",
+      groups: [
+        "Amplitude Tech Screen",
+      ],
+      summary: "Split a line into values, give each new value the next number, and write it back out.",
+      steps: [
+        "amp36_split_empty",
+        "amp37_first_seen_map",
+        "amp38_split_first_colon",
+        "amp39_map_number",
+        "amp40_join_commas",
+        "amp13_dictionary_encoding",
+      ],
+    ),
+    Concept(
       id: "linked-list-pointers",
       title: "Linked list pointers",
       track: "Concepts",
+      groups: [
+        "Amplitude Tech Screen",
+        "Concepts",
+      ],
       summary: "Walk, build and relink a singly linked list without losing nodes.",
       steps: [
         "amp42_list_to_array",
@@ -51,9 +111,29 @@ pub fn all() -> List(Concept) {
       ],
     ),
     Concept(
+      id: "recursion-over-values",
+      title: "Recursion over values",
+      track: "Concepts",
+      groups: [
+        "Amplitude Tech Screen",
+      ],
+      summary: "Tell nulls, arrays and objects apart, and recurse into every nested value with the right case for each.",
+      steps: [
+        "crv01_finish_type_of",
+        "crv02_fix_count_leaves",
+        "crv03_finish_stringify_arrays",
+        "amp2_schema_validator",
+        "amp5_stringify",
+      ],
+    ),
+    Concept(
       id: "snake",
       title: "Snake",
       track: "Concepts",
+      groups: [
+        "Amplitude Tech Screen",
+        "Concepts",
+      ],
       summary: "Move, turn, grow and collide a snake on a grid without changing the game you were given.",
       steps: [
         "amp7_snake_next_head",
@@ -70,6 +150,9 @@ pub fn all() -> List(Concept) {
       id: "tree-traversal",
       title: "Tree traversal",
       track: "Concepts",
+      groups: [
+        "Concepts",
+      ],
       summary: "Walk a binary tree by recursion or level by level, with the right base case.",
       steps: [
         "ctr01_fix_invert_tree",
@@ -81,10 +164,38 @@ pub fn all() -> List(Concept) {
         "ctr07_finish_lca_bst",
       ],
     ),
+    Concept(
+      id: "trees-and-cycles",
+      title: "Trees and cycles",
+      track: "Concepts",
+      groups: [
+        "Amplitude Tech Screen",
+      ],
+      summary: "Walk an org chart from the top down, and follow managers up until you reach the top or come round in a loop.",
+      steps: [
+        "cty01_finish_reports_map",
+        "cty02_fix_self_manager",
+        "cty03_finish_headcount",
+        "amp3_employee_tree",
+        "amp4_employee_cycle",
+      ],
+    ),
   ]
 }
 
 /// The concept with this id (its file name in drills/concepts).
 pub fn by_id(id: String) -> Result(Concept, Nil) {
   list.find(all(), fn(concept) { concept.id == id })
+}
+
+/// Every group, in the order it first appears (concepts in id order).
+pub fn groups() -> List(String) {
+  all()
+  |> list.flat_map(fn(concept) { concept.groups })
+  |> list.unique
+}
+
+/// The concepts in this group, in id order.
+pub fn in_group(name: String) -> List(Concept) {
+  list.filter(all(), fn(concept) { list.contains(concept.groups, name) })
 }

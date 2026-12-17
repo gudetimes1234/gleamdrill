@@ -1,0 +1,10 @@
+title: Counting events
+track: Concepts
+group: Amplitude Tech Screen
+summary: Filter a list of events, count them by key in a Map, and sort the counts with a tie-break.
+steps:
+  amp44_filter_type
+  amp45_count_map
+  amp46_map_pairs
+  amp47_sort_tie_break
+  amp15_events_per_user

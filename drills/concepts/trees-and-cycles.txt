@@ -1,0 +1,10 @@
+title: Trees and cycles
+track: Concepts
+group: Amplitude Tech Screen
+summary: Walk an org chart from the top down, and follow managers up until you reach the top or come round in a loop.
+steps:
+  cty01_finish_reports_map
+  cty02_fix_self_manager
+  cty03_finish_headcount
+  amp3_employee_tree
+  amp4_employee_cycle

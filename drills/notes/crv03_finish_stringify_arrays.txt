@@ -1,0 +1,4 @@
+@kind Recursion over Values
+@big-o O(n) time · O(d) space
+@order 2
+The missing line was return "[" + value.map((item) => stringify(item) ?? "null").join(",") + "]". Each item is written by the same function, so arrays inside arrays need no extra code. stringify returns undefined for undefined and functions, and ?? "null" turns that into null, as JSON.stringify does inside an array.

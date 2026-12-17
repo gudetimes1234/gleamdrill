@@ -1,0 +1,4 @@
+@kind Set of Seen Ids
+@big-o O(n²) time · O(n) space
+@order 2
+The bug was the extra stop condition manager.get(id) !== id. It took someone who manages themselves for the top, but that is a cycle of one, the shortest there is. The top is only a null managerId or one that names nobody, and manager.has(id) already stops there. Without the extra check the walk visits the self-manager twice and the seen set catches it.

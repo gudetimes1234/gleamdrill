@@ -1,0 +1,4 @@
+@kind Reverse Level Order
+@big-o O(n) time · O(n) space
+@order 1
+List everyone top first, then walk the list backwards. Every report sits after their manager in the list, so going backwards every report's size is ready before their manager needs it. No recursion, so a very deep org chart cannot overflow the stack.

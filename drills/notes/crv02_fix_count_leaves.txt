@@ -1,0 +1,4 @@
+@kind Recursion over Values
+@big-o O(n) time · O(d) space
+@order 2
+The bug was the test typeOf(value) === "object": typeOf gives arrays their own name, so an array was counted as one plain value instead of being opened. Recurse into both objects and arrays; Object.values works on either. Every other kind, null included, counts as one.

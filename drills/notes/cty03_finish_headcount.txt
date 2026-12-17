@@ -1,0 +1,4 @@
+@kind Depth-First Search
+@big-o O(n) time · O(h) space
+@order 2
+The missing lines were size += count(report) and below.set(employee.id, size - 1). The recursion answers for the whole subtree, so a manager's size is one plus the sizes of their reports. Each employee is counted after all of their reports, which is post-order. Subtract one to leave the employee out of their own headcount.

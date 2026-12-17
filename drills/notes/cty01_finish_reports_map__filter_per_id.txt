@@ -1,0 +1,4 @@
+@kind Filter per Employee
+@big-o O(n²) time · O(n) space
+@order 1
+For each employee, filter the whole list for the rows that name them as manager. Short and easy to check, but it reads every row once per employee. The two-pass Map does the same work in one walk over the rows.

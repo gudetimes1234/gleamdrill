@@ -2,61 +2,61 @@ import * as solution from "./solution";
 
 const show = (v: unknown) => JSON.stringify(v) ?? "undefined";
 
-// Every case is graded against the real JSON.stringify. A throw is shown as
-// the error's class, so a TypeError matches a TypeError whatever its message.
-function outcome(f: () => unknown): string {
+// A case that throws shows the error as its actual value instead of stopping
+// the whole run. Only the error's class is kept, so a TypeError matches a
+// TypeError whatever its message.
+function attempt(f: () => unknown): string {
   try {
     return show(f());
   } catch (error) {
-    return `throws ${error instanceof Error ? error.constructor.name : typeof error}`;
+    return show({ throws: error instanceof Error ? error.constructor.name : typeof error });
   }
 }
 
-const same = (label: string, value: () => unknown): [string, string, string] => [
-  label,
-  outcome(() => JSON.stringify(value())),
-  outcome(() => solution.stringify(value())),
-];
+// Every expected value is what the real JSON.stringify returns for the case.
+const sharedTwice = () => {
+  const shared = { x: 1 };
+  return [shared, shared, { again: shared }];
+};
+const selfReference = () => {
+  const a: Record<string, unknown> = { name: "a" };
+  a.self = a;
+  return a;
+};
+const cycleThroughArray = () => {
+  const list: unknown[] = [1];
+  list.push({ back: list });
+  return list;
+};
 
 export function run(): [string, string, string][] {
   if (typeof solution.stringify !== "function") throw new Error("__signature_mismatch__");
   return [
-    same("null", () => null),
-    same("true and false", () => [true, false]),
-    same("integers, decimals, negatives, -0", () => [0, 42, -7, 3.25, -0, 1e21, 1e-7]),
-    same("NaN and the infinities become null", () => [NaN, Infinity, -Infinity]),
-    same("a plain string", () => "hello"),
-    same("quotes and backslashes are escaped", () => 'say "hi" \\ bye'),
-    same("newline, tab, CR, backspace, form feed", () => "a\nb\tc\rd\be\ff"),
-    same("other control characters as \\u00XX", () => "\u0000\u0001\u001f"),
-    same("unicode passes through", () => "café ünïcödé 日本 🎉"),
-    same("a lone surrogate is escaped", () => "bad \ud800 pair \udc00"),
-    same("an empty object and array", () => [{}, []]),
-    same("nested arrays and objects", () => ({ a: [1, [2, [3]]], b: { c: { d: "e" } } })),
-    same("keys are escaped too", () => ({ 'qu"ote': 1, "new\nline": 2 })),
-    same("undefined, functions, symbols dropped from objects", () => ({ a: undefined, b: () => 1, c: Symbol("s"), d: 1 })),
-    same("undefined, functions, symbols are null in arrays", () => [undefined, () => 1, Symbol("s"), 1]),
-    same("undefined at the top gives undefined", () => undefined),
-    same("a function at the top gives undefined", () => () => 1),
-    same("toJSON is used, Date has one", () => ({ when: new Date(Date.UTC(2026, 0, 2, 3, 4, 5)) })),
-    same("toJSON gets the key", () => ({ k: { toJSON: (key: string) => "key:" + key }, list: [{ toJSON: (key: string) => "key:" + key }] })),
-    same("toJSON returning undefined drops the field", () => ({ gone: { toJSON: () => undefined }, kept: 1 })),
-    same("toJSON at the top gets the empty key", () => ({ toJSON: (key: string) => `top[${key}]` })),
-    same("the same object twice is not a cycle", () => {
-      const shared = { x: 1 };
-      return [shared, shared, { again: shared }];
-    }),
-    same("a circular reference throws TypeError", () => {
-      const a: Record<string, unknown> = { name: "a" };
-      a.self = a;
-      return a;
-    }),
-    same("a cycle through an array throws TypeError", () => {
-      const list: unknown[] = [1];
-      list.push({ back: list });
-      return list;
-    }),
-    same("a BigInt throws TypeError", () => ({ big: 10n })),
-    same("Map and Set have no own fields", () => [new Map([["a", 1]]), new Set([1])]),
+    ["null", show('null'), attempt(() => solution.stringify(null))],
+    ["true and false", show('[true,false]'), attempt(() => solution.stringify([true, false]))],
+    ["integers, decimals, negatives, -0", show('[0,42,-7,3.25,0,1e+21,1e-7]'), attempt(() => solution.stringify([0, 42, -7, 3.25, -0, 1e21, 1e-7]))],
+    ["NaN and the infinities become null", show('[null,null,null]'), attempt(() => solution.stringify([NaN, Infinity, -Infinity]))],
+    ["a plain string", show('"hello"'), attempt(() => solution.stringify("hello"))],
+    ["quotes and backslashes are escaped", show('"say \\"hi\\" \\\\ bye"'), attempt(() => solution.stringify('say "hi" \\ bye'))],
+    ["newline, tab, CR, backspace, form feed", show('"a\\nb\\tc\\rd\\be\\ff"'), attempt(() => solution.stringify("a\nb\tc\rd\be\ff"))],
+    ["other control characters as \\u00XX", show('"\\u0000\\u0001\\u001f"'), attempt(() => solution.stringify("\u0000\u0001\u001f"))],
+    ["unicode passes through", show('"café ünïcödé 日本 🎉"'), attempt(() => solution.stringify("café ünïcödé 日本 🎉"))],
+    ["a lone surrogate is escaped", show('"bad \\ud800 pair \\udc00"'), attempt(() => solution.stringify("bad \ud800 pair \udc00"))],
+    ["an empty object and array", show('[{},[]]'), attempt(() => solution.stringify([{}, []]))],
+    ["nested arrays and objects", show('{"a":[1,[2,[3]]],"b":{"c":{"d":"e"}}}'), attempt(() => solution.stringify({ a: [1, [2, [3]]], b: { c: { d: "e" } } }))],
+    ["keys are escaped too", show('{"qu\\"ote":1,"new\\nline":2}'), attempt(() => solution.stringify({ 'qu"ote': 1, "new\nline": 2 }))],
+    ["undefined, functions, symbols dropped from objects", show('{"d":1}'), attempt(() => solution.stringify({ a: undefined, b: () => 1, c: Symbol("s"), d: 1 }))],
+    ["undefined, functions, symbols are null in arrays", show('[null,null,null,1]'), attempt(() => solution.stringify([undefined, () => 1, Symbol("s"), 1]))],
+    ["undefined at the top gives undefined", show(undefined), attempt(() => solution.stringify(undefined))],
+    ["a function at the top gives undefined", show(undefined), attempt(() => solution.stringify(() => 1))],
+    ["toJSON is used, Date has one", show('{"when":"2026-01-02T03:04:05.000Z"}'), attempt(() => solution.stringify({ when: new Date(Date.UTC(2026, 0, 2, 3, 4, 5)) }))],
+    ["toJSON gets the key", show('{"k":"key:k","list":["key:0"]}'), attempt(() => solution.stringify({ k: { toJSON: (key: string) => "key:" + key }, list: [{ toJSON: (key: string) => "key:" + key }] }))],
+    ["toJSON returning undefined drops the field", show('{"kept":1}'), attempt(() => solution.stringify({ gone: { toJSON: () => undefined }, kept: 1 }))],
+    ["toJSON at the top gets the empty key", show('"top[]"'), attempt(() => solution.stringify({ toJSON: (key: string) => `top[${key}]` }))],
+    ["the same object twice is not a cycle", show('[{"x":1},{"x":1},{"again":{"x":1}}]'), attempt(() => solution.stringify(sharedTwice()))],
+    ["a circular reference throws TypeError", show({ throws: "TypeError" }), attempt(() => solution.stringify(selfReference()))],
+    ["a cycle through an array throws TypeError", show({ throws: "TypeError" }), attempt(() => solution.stringify(cycleThroughArray()))],
+    ["a BigInt throws TypeError", show({ throws: "TypeError" }), attempt(() => solution.stringify({ big: 10n }))],
+    ["Map and Set have no own fields", show('[{},{}]'), attempt(() => solution.stringify([new Map([["a", 1]]), new Set([1])]))],
   ];
 }

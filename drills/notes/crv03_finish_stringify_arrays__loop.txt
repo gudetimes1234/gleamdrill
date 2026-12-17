@@ -1,0 +1,4 @@
+@kind Recursion with a Loop
+@big-o O(n) time · O(d) space
+@order 1
+Build the array's text by hand: an opening bracket, a comma before every item but the first, each item written by a recursive call, and a closing bracket. Longer than map and join, and it is the shape you need once objects arrive and some members are left out.

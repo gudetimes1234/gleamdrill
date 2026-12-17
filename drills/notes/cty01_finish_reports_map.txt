@@ -1,0 +1,4 @@
+@kind Hash Map of Lists
+@big-o O(n) time · O(n) space
+@order 2
+The missing lines looked up the manager's list and pushed id onto it when there was one. Giving everyone an empty list first means a missing list can only mean the top: a null managerId or one that names nobody. This map turns the flat rows into the tree you can walk down.

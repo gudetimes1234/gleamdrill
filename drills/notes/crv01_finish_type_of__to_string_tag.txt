@@ -1,0 +1,4 @@
+@kind Built-in Type Tag
+@big-o O(1) time · O(1) space
+@order 1
+Object.prototype.toString gives every value a tag such as [object Null] or [object Array], so one line names all six kinds. It is less plain to read, and it names more than JSON needs: a Date comes back as "date" and a Map as "map".

@@ -1,0 +1,4 @@
+@kind Explicit Stack
+@big-o O(n) time · O(n) space
+@order 1
+Keep the values still to look at on a stack. Pop one: an object or array pushes its children, anything else adds one to the count. The test item !== null && typeof item === "object" covers objects and arrays together, and keeps null out. No recursion, so very deep nesting cannot overflow the stack.

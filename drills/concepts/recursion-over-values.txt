@@ -1,0 +1,10 @@
+title: Recursion over values
+track: Concepts
+group: Amplitude Tech Screen
+summary: Tell nulls, arrays and objects apart, and recurse into every nested value with the right case for each.
+steps:
+  crv01_finish_type_of
+  crv02_fix_count_leaves
+  crv03_finish_stringify_arrays
+  amp2_schema_validator
+  amp5_stringify

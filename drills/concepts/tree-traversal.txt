@@ -1,5 +1,6 @@
 title: Tree traversal
 track: Concepts
+group: Concepts
 summary: Walk a binary tree by recursion or level by level, with the right base case.
 steps:
   ctr01_fix_invert_tree
