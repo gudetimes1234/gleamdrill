@@ -472,6 +472,11 @@ pub fn a_coach_that_dies_is_marked_failed_test() -> Promise(Nil) {
   assert !coach.thinking(m.coach)
   let assert coach.Failed(_, reason) = m.coach.process
   assert reason == "nope"
+  // Its folder goes on quitting.
+  let cwd = m.coach.cwd
+  assert sys.exists(cwd)
+  assert press(m, ["ctrl+c"]).quit
+  assert !sys.exists(cwd)
 }
 
 pub fn off_there_is_no_strip_test() -> Nil {

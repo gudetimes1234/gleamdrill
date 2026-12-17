@@ -1,6 +1,6 @@
 # The coach: Claude watches you drill, and concepts replace cards
 
-Status: planned (2026-12-17). Threads: tsk `--thread coach`.
+Status: milestone 1 built (2026-12-17); the rest planned. Threads: tsk `--thread coach`.
 
 ## Why
 
@@ -102,12 +102,88 @@ it is logged.
 ## Milestones
 
 1. **Coach in the editor**: the coach process, the live side file, the
-   triggers, the strip and keys, the record. Works on any drill.
+   triggers, the strip and keys, the record. Works on any drill. Built
+   (T406), see below.
 2. **Concepts and sessions**: `drills/concepts`, the session flow, the
    understanding rating, one card per concept, the new scheduler steps.
 3. **Check for understanding**: the chat before the code.
 4. **Fix/finish content**: concepts for linked-list pointers, binary search,
    tree traversal and Snake, made of small fix/finish steps in plain JS.
+
+## Milestone 1 as built
+
+`tui/src/gleamdrill_tui/coach.gleam` (state, triggers, turn builder, reply
+parser, record) and `coach_ffi.mjs` (the process, the side file's stamp, the
+JSONL append); wired into `app.gleam`, drawn by `view.gleam`, keys in
+`keymap.gleam`.
+
+**The process.** One long-lived child per drill (restarted when the drill
+changes, so the conversation holds one drill), started when a coached drill
+opens:
+
+```
+claude -p --model haiku --effort low \
+  --input-format stream-json --output-format stream-json --verbose \
+  --tools "" --strict-mcp-config --setting-sources "" \
+  --no-session-persistence --disable-slash-commands \
+  --system-prompt "<the coach's prompt>"
+```
+
+run in a temp folder, with pipes for stdin, stdout and stderr (never the
+app's terminal), unref'd so it can't keep the app alive. Each turn is one
+`{"type":"user","message":{"role":"user","content":"..."}}` line; the reply
+is the `result` message's text. The first turn of a drill carries the prompt
+(tags stripped), the cases (TypeScript `[label, show(expected), attempt(...)]`
+and Python `__case__` rows read as `label: call → expected`, other harnesses
+from their `run` on, cut short), the walk's steps with hints and whys, a
+pattern's per-line notes, and the record's summary; every turn carries the
+event, the last run (failed cases with expected and actual, or the error and
+its line), a diff since the last turn (eight lines at most) and the numbered
+code. It dies: restarted after 5 s, up to 3 times in a row (`c` tries again
+after that). No reply in 45 s: killed and restarted. Quitting stops it.
+
+**Latency** (measured 2026-12-17, Claude Code 2.1.341, Haiku): process
+start ~0.35 s; first turn of a drill (with the drill's context) 2.9–3.1 s;
+later turns 1.0–2.9 s; a turn after a run 1.4–2.9 s. The persistent session
+works, so there is no per-turn `--resume` fallback.
+
+**Live code.** nvim and vim are started with
+`-c "autocmd TextChanged,TextChangedI <buffer> silent! call writefile(getline(1,'$'), '<dir>/.live')"`
+(the user's config still loads); the app looks at that file's stamp every
+250 ms and reads it when it changed. Other editors: the saved file, on `:w`.
+The built-in editor: its text. `:w`, `:wq` and `r` work as before; the side
+file never becomes the draft.
+
+**Triggers.** After 3 s of stillness with the code changed since the last
+turn, at most every 20 s (`coach.idle_ms`, `coach.auto_gap_ms`); after every
+run; on the ask key. One turn at a time: a run or an ask while one is out
+goes when it is answered. A reply about code that has since changed by more
+than three lines is shown dim, marked "about older code". Silences aren't
+shown. Muted, only the ask key speaks.
+
+**Reply.** `{"kind":"silent"|"hint"|"error"|"ok","line":n|null,"text":"..."}`;
+the parser takes the first balanced `{…}` in the text that reads as one
+(fences and chatter ignored, a line number written as a string accepted);
+anything else is dropped and logged as `unreadable`.
+
+**UI.** Three rows under the code pane (the code shrinks, the output keeps
+its rows): `◆ coach`, its state (thinking with a spinner, muted, which
+earlier hint), then the message in two rows, red for an error, yellow for a
+hint, green for ok, with `line n ·` first. The plain code view marks the
+line with a yellow `▶`. Keys: `c` ask, `m` mute/unmute, `h` earlier hints;
+`C-a c`, `C-a m`, `C-a h` anywhere (the prefix table's "coach" group), so
+they work while nvim has the keys.
+
+**Record.** `$XDG_DATA_HOME/gleamdrill/coach/<title-slug>.<language>.jsonl`:
+`turn` (reason, FNV hash of the code, line count), `reply` (kind, line,
+text, latency, stale), `run` (passed/total and failed labels, or the error),
+`failed`/`unreadable`, each with a timestamp. `coach.summarize` turns it into
+one line (hints and errors given, runs and passes, cases failed before, the
+last two things said) for the drill's first turn.
+
+**Not yet.** The record is per drill, not per concept (milestone 2). The
+nvim pane gets no gutter marker, only the line in the strip. The coach keys
+are listed in the `?` help even with the coach off (the hints hide them).
 
 ## Not in scope
 

@@ -203,7 +203,8 @@ fn ruby(solution: String, harness: String) -> Promise(RunState) {
 /// The harness appends `[label, repr(expected), repr(actual)]` to
 /// `__results__`; this is the epilogue that reports them, and the error
 /// mapping the web's Brython worker does.
-const python_runner = "import contextlib, io, json, sys, traceback
+const python_runner =
+  "import contextlib, io, json, sys, traceback
 
 out = io.StringIO()
 ns = {}
@@ -262,7 +263,8 @@ fn python(solution: String, harness: String) -> Promise(RunState) {
 
 /// Node strips the types itself (no type checking, as in the web's sucrase).
 /// The harness imports `./solution`; Node wants the extension spelled out.
-const typescript_runner = "const printed = [];
+const typescript_runner =
+  "const printed = [];
 for (const name of [\"log\", \"info\", \"warn\", \"error\", \"debug\"]) {
   console[name] = (...args) => printed.push(args.map(String).join(\" \"));
 }
@@ -316,7 +318,8 @@ fn gleam_project() -> String {
   sys.cache_dir() <> "/gleam-run"
 }
 
-const gleam_toml = "name = \"drill\"
+const gleam_toml =
+  "name = \"drill\"
 version = \"1.0.0\"
 target = \"javascript\"
 
@@ -324,7 +327,8 @@ target = \"javascript\"
 gleam_stdlib = \">= 0.44.0 and < 2.0.0\"
 "
 
-const gleam_main = "import check
+const gleam_main =
+  "import check
 
 @external(javascript, \"./drill_ffi.mjs\", \"report\")
 fn report(run: fn() -> List(#(String, String, String))) -> Nil
@@ -334,7 +338,8 @@ pub fn main() -> Nil {
 }
 "
 
-const gleam_ffi = "const printed = [];
+const gleam_ffi =
+  "const printed = [];
 for (const name of [\"log\", \"info\", \"warn\", \"error\", \"debug\"]) {
   console[name] = (...args) => printed.push(args.map(String).join(\" \"));
 }

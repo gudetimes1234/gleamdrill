@@ -50,6 +50,9 @@ In a drill:
 | `[` `]` | Previous and next solution, when there are several |
 | `1` to `4` | Grades the drill: again, hard, good, easy |
 | `n` | Skips the drill |
+| `c` | Asks the coach now (`C-a c` while an editor has the keys) |
+| `m` | Mutes the coach's own hints, or lets them back; `c` still asks (`C-a m`) |
+| `h` | Shows the coach's earlier hints, one at a time, round to the newest (`C-a h`) |
 | `esc` | Goes back to study; the sitting waits on window 6 |
 
 On the study window, `↵` starts today's sitting and `m` adds 10 more new
@@ -76,6 +79,24 @@ builds (it needs a C++ compiler, make and python3). Where it isn't built (on
 Termux, say), or with `GLEAMDRILL_NO_PTY=1`, `e` hands the whole terminal to
 the editor and the app comes back when it exits. Code in the pane is coloured
 with the web editor's tokenizers.
+
+## The coach
+
+In a drill with code to run, Claude (Haiku, through the `claude` CLI on your
+own Claude Code login, no API key) watches your code and says, in a strip of
+three rows under the code pane, the one thing most worth fixing, naming the
+line (the plain code view marks it with a yellow `▶`). It speaks after you
+pause for 3 seconds with the code changed (at most every 20 seconds), after
+every run, and when you press `c`. nvim and vim write the buffer to a side
+file on every change, so the coach sees unsaved code; other editors are seen
+on `:w`. A turn takes 1–3 seconds and never holds up the app.
+
+Each drill's record is kept in `$XDG_DATA_HOME/gleamdrill/coach/<drill>.jsonl`
+(the turns, by a hash of the code, the replies and the runs); the coach is
+given a summary of it on the drill's first turn.
+
+`GLEAMDRILL_COACH=0` turns the coach off. `GLEAMDRILL_COACH_CMD` runs another
+command in its place (through `sh -c`), speaking Claude Code's stream-json.
 
 `GLEAMDRILL_PREFIX` sets another prefix, e.g. `GLEAMDRILL_PREFIX=ctrl+g`.
 

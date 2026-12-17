@@ -551,8 +551,17 @@ fn hint(row: keymap.Row) -> String {
 /// The keys of `ctx` that belong on its panel's bottom border.
 fn border(m: Model, ctx: keymap.Context) -> String {
   keymap.hints(ctx, m.prefix_key, keymap.Border)
+  |> coach_hints(m)
   |> list.map(hint)
   |> string.join(" · ")
+}
+
+/// With the coach off, its keys aren't hinted at: they would only say so.
+fn coach_hints(rows: List(keymap.Row), m: Model) -> List(keymap.Row) {
+  case coach.is_off(m.coach) {
+    False -> rows
+    True -> list.filter(rows, fn(row) { row.hint != "coach" })
+  }
 }
 
 /// The page's own keys, for the border of its panel.
@@ -1832,7 +1841,9 @@ fn noted(m: Model, note: String, room: Int) -> String {
 fn footer_rows(m: Model, room: Int) -> String {
   case m.screen, m.sitting {
     _, _ -> {
-      let rows = keymap.hints(app.hint_context(m), m.prefix_key, keymap.Footer)
+      let rows =
+        keymap.hints(app.hint_context(m), m.prefix_key, keymap.Footer)
+        |> coach_hints(m)
       let full =
         list.map(rows, fn(row) {
           case grade_of(row), m.sitting {
