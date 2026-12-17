@@ -1,0 +1,4 @@
+@kind Map With a Closure
+@big-o O(n) time · O(n) space
+@order 2
+map already builds a new array of the same length, so all that is left is the sum. The arrow function can see total because it was declared in the enclosing function, and total += n evaluates to the new total. The parentheses are for the reader: they say "yes, this assignment is the return value".

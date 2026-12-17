@@ -1,0 +1,43 @@
+== nudge
+Two separate questions: which rule applies to this user (the first whose conditions all hold), and is this user inside that rule's rollout (a hash of salt + userId, bucketed into 0 to 9999)? Keep them apart and the edge cases fall out.
+== walk
+# Brute force first: no rules at all gives off, with ruleId "default".
+hint: What does a gate with an empty rule list return?
+why: The default: false, "default". Writing the fall-through return first means every other step is a way of returning earlier.
+code:
+return { value: false, ruleId: "default" };
+# Write one condition check for eq, in and gte, failing on a missing attribute.
+hint: If the user has no country attribute, should country in [NZ, CA] be true, false or an error?
+why: False: a missing attribute never matches, so a rule targeting it skips that user. Object.hasOwn is the honest test for "missing". eq is strict, so 1 does not equal "1", and gte holds only on numbers.
+code:
+function holds(condition: Condition, user: User): boolean {
+  if (!Object.hasOwn(user.attributes, condition.field)) return false;
+  const actual = user.attributes[condition.field];
+  switch (condition.op) {
+    case "eq": return actual === condition.value;
+    case "in": return condition.values.includes(actual);
+    case "gte": return typeof actual === "number" && actual >= condition.value;
+  }
+}
+# Walk the rules in order; the first whose conditions all hold decides.
+hint: What does a rule with an empty conditions list match?
+why: Everyone: every() of an empty list is true, which is how an "everyone" rollout rule is written. Order matters: an employee rule listed before a country rule wins for an employee in that country.
+code:
+for (const rule of gate.rules) {
+  if (!rule.conditions.every((c) => holds(c, user))) continue;
+# Bucket the user with the given hash and compare against the percentage.
+hint: If the user matches a rule but falls outside its 20%, do they try the next rule?
+why: No. The matched rule decides, and its answer is false. Falling through would let a user escape a rollout by matching a later rule, and it is what Statsig-style gates do. Use the hash you are given, never Math.random: the same user must get the same answer on every call and every server.
+code:
+  const bucket = hash(gate.salt + user.userId) % 10000;
+  return { value: bucket < rule.passPercentage * 100, ruleId: rule.id };
+}
+# Edge cases and clean up: 0%, 100%, the boundary of gte, stability across calls.
+hint: With passPercentage 0, what is the comparison, and can any bucket pass it?
+why: bucket < 0, which nothing passes; with 100 it is bucket < 10000, which everything passes. Strictly less than is what makes both ends exact. Then mention the follow-up: an operator table makes adding operators a one-line change.
+== pseudocode
+for each rule in order:
+    if every condition holds for the user (a missing attribute fails):
+        bucket = hash(salt + userId) % 10000
+        return { value: bucket < passPercentage * 100, ruleId: rule.id }
+return { value: false, ruleId: "default" }

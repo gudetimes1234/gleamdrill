@@ -1,0 +1,26 @@
+== nudge
+Write the four moves down as data, [dx, dy] pairs, the way Snake's DELTA does. Then it is two passes: map each move to a cell, filter out the cells that fall off the board.
+== walk
+# Brute force: write out the four cells by hand.
+hint: With row 0 at the top, is "up" y - 1 or y + 1?
+why: y - 1: rows count down the screen, so going up makes y smaller. Writing all four out first gets the order right (up, down, left, right) before you make it clever.
+code:
+const candidates: Point[] = [[x, y - 1], [x, y + 1], [x - 1, y], [x + 1, y]];
+# Keep only the cells on the board.
+hint: On a board 3 wide, which x values exist?
+why: 0, 1 and 2. On the board means x >= 0 and x < width; x === width is already off the edge. The same check runs for y with height.
+code:
+return candidates.filter(([nx, ny]) => nx >= 0 && nx < width && ny >= 0 && ny < height);
+# Clean up: a direction table and map.
+hint: Why does map([dx, dy] => ...) fail to parse?
+why: An arrow that destructures its argument needs parentheses around the pattern: ([dx, dy]) =>. Without them JavaScript sees an array literal followed by =>, which is a syntax error.
+code:
+const DIRECTIONS: Point[] = [[0, -1], [0, 1], [-1, 0], [1, 0]];
+return DIRECTIONS.map(([dx, dy]): Point => [x + dx, y + dy]).filter(
+  ([nx, ny]) => nx >= 0 && nx < width && ny >= 0 && ny < height,
+);
+== pseudocode
+for each (dx, dy) in [up, down, left, right]:
+    cell = (x + dx, y + dy)
+    if 0 <= cell.x < width and 0 <= cell.y < height: keep it
+return the kept cells in order

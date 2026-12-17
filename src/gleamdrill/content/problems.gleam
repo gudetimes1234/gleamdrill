@@ -2,6 +2,7 @@ import gleam/list
 import gleam/option.{type Option, None}
 import gleam/string
 import gleamdrill/content/problem.{type Category, type Problem, type ProblemRef}
+import gleamdrill/content/problems/amplitude
 import gleamdrill/content/problems/go_refactoring
 import gleamdrill/content/problems/neetcode_elixir
 import gleamdrill/content/problems/neetcode_gleam
@@ -14,6 +15,7 @@ import gleamdrill/content/problems/python_refactoring
 import gleamdrill/content/problems/ruby_refactoring
 import gleamdrill/content/problems/system_design
 import gleamdrill/content/problems/system_design_board
+import gleamdrill/content/problems/typescript_fluency
 import wire.{ProblemRef}
 
 /// Memoised: see problems_ffi.mjs. Deterministic, so the first call builds and
@@ -42,6 +44,10 @@ fn build() -> List(Category) {
     go_refactoring.category(),
     system_design.category(),
     system_design_board.category(),
+    // Interview prep for one screen (tsk T252).
+    amplitude.category(),
+    // Syntax warm-ups for the same screen (tsk T382).
+    typescript_fluency.category(),
   ]
 }
 

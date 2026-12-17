@@ -1,0 +1,4 @@
+@kind Set
+@big-o O(n) time · O(n) space
+@order 2
+new Set(ids) drops the repeats and keeps the first copy of each in order, and [...set] turns it back into an array. For the first repeat, a seen set answers "have I met this before?" in O(1); the first id that says yes is the answer, which in a, b, b, a is b, not a.

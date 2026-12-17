@@ -1,0 +1,38 @@
+== nudge
+Five checks in a fixed order, each returning an error the moment it fails: does it parse, is it an object, is the host good, is the port good, is debug good. Only the first one can throw.
+== walk
+# Parse inside try/catch.
+hint: Which line in this function can actually throw?
+why: Only JSON.parse. Keep the try around just that call, so a bug in your own checks still shows up as a bug instead of being reported as "invalid JSON".
+code:
+let data: unknown;
+try {
+  data = JSON.parse(json);
+} catch {
+  return { ok: false, error: "invalid JSON" };
+}
+# Narrow unknown down to an object.
+hint: What is typeof null? typeof []?
+why: Both are "object". So "is it a plain object" takes three checks: typeof is "object", it is not null, and it is not an array.
+code:
+if (typeof data !== "object" || data === null || Array.isArray(data)) {
+  return { ok: false, error: "not an object" };
+}
+# Defaults, then one guard per field.
+hint: Is the string "80" a valid port?
+why: No: the prompt wants a number. typeof port === "number" rules out strings, Number.isInteger rules out 80.5, and the range check rules out 0 and 65536. Destructuring defaults supply host and debug when they are missing.
+code:
+const { host = "localhost", port, debug = false } = data as Record<string, unknown>;
+if (typeof host !== "string" || host === "") return { ok: false, error: "bad host" };
+if (typeof port !== "number" || !Number.isInteger(port) || port < 1 || port > 65535) {
+  return { ok: false, error: "bad port" };
+}
+if (typeof debug !== "boolean") return { ok: false, error: "bad debug" };
+return { ok: true, config: { host, port, debug } };
+== pseudocode
+try data = parse(json); on failure return "invalid JSON"
+if data is not a plain object: return "not an object"
+host = data.host, or "localhost" if missing; must be a non-empty string
+port = data.port; must be a whole number from 1 to 65535
+debug = data.debug, or false if missing; must be a boolean
+return ok with { host, port, debug }

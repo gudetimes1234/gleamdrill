@@ -1,0 +1,4 @@
+@kind Loop With continue
+@big-o O(n) time · O(n) space
+@order 1
+for...of can destructure each row straight into name and score. continue skips a blank row, and players.length + 1 is the next rank, so there is no counter to keep in step. { name, score } is shorthand for { name: name, score: score }.

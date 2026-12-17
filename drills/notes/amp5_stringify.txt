@@ -1,0 +1,4 @@
+@kind Recursive
+@big-o O(n) time · O(d) space
+@order 2
+Call toJSON first, with the key, because it can turn a Date into a string or a field into undefined. Then a switch on the type: null, booleans, numbers (non-finite become null), strings (one regex for quotes, backslashes, control characters and lone surrogates). Objects and arrays check the ancestor stack, not a visited set: the same object twice in a list is fine, only an object inside itself is a cycle. An undefined, function or symbol is dropped from an object and becomes null in an array.

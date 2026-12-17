@@ -1,0 +1,4 @@
+@kind Guard Clauses
+@big-o O(n) time · O(n) space
+@order 2
+Only JSON.parse can throw, so only it goes in the try; a catch with no (error) is fine when you do not need the error. After that, data is unknown, and each typeof check narrows it: typeof null is "object" and so is an array, hence the two extra checks. Destructuring defaults fill in host and debug, and each rule returns as soon as it fails, so the first problem is the one reported.

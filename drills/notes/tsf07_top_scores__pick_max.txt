@@ -1,0 +1,4 @@
+@kind Pick the Best, n Times
+@big-o O(n·k) time · O(n) space
+@order 1
+No sort at all: scan for the best player left, move it to the result, repeat. It is the brute force to say out loud first, and for a small n it does less work than sorting everything. The while condition handles n larger than the list and n of 0 or less without special cases.

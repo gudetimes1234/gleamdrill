@@ -1,0 +1,4 @@
+@kind Switch on the First Word
+@big-o O(n) time · O(n) space
+@order 2
+const [word, ...args] = line.trim().split(/\s+/) splits on any run of spaces and peels off the first word in one line. Each case either returns or breaks out to the single throw at the bottom, so there is one place that rejects bad input. The return type is a discriminated union: the kind field tells TypeScript (and the caller) which other fields exist.

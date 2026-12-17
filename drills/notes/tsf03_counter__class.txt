@@ -1,0 +1,4 @@
+@kind Class With Private Fields
+@big-o O(1) per call · O(1) space
+@order 1
+The shape to reach for when there is more state or more methods. #value is truly private: code outside the class cannot read it, unlike a TypeScript private. One trap the closure does not have: pulling a method off the object (const { next } = counter; next()) loses this, so call it as counter.next().

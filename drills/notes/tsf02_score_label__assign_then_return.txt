@@ -1,0 +1,4 @@
+@kind Declare, Then Assign
+@big-o O(1) time · O(1) space
+@order 1
+The shape people write when they want a single return. The one rule: declare result above the if with let and assign it inside each branch with plain =. Writing const result = "fail" inside a branch makes a new variable that disappears at that branch's closing brace, and the return then fails with "result is not defined". TypeScript also checks that every branch assigns it.

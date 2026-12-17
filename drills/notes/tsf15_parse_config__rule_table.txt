@@ -1,0 +1,4 @@
+@kind Rule Table
+@big-o O(n) time · O(n) space
+@order 1
+The checks become data: a field name, an optional fallback, a predicate. The loop applies them in order and stops at the first failure, so adding a field is one row. readJson wraps JSON.parse in a small result of its own, which keeps try/catch out of the main function. The price is a cast at the end (config as Config), because TypeScript cannot follow the loop.

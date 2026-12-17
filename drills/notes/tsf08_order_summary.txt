@@ -1,0 +1,4 @@
+@kind Array Methods
+@big-o O(n) time · O(n) space
+@order 2
+reduce for a total (always give it the starting 0), some for "any", every for "all", find for "the first", map for "each". find returns undefined when nothing matches, so ?.sku reads the sku only if there is one and ?? null turns the leftover undefined into null. On an empty list every returns true: nothing breaks the rule.

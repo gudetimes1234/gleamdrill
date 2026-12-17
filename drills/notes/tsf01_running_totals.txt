@@ -1,0 +1,4 @@
+@kind For...of Loop
+@big-o O(n) time · O(n) space
+@order 1
+The plain version, and the one to write first in an interview. totals is a const because the variable never points at a different array; push changes what is inside it. total is a let because += reassigns it. for...of hands you each value; for...in would hand you the indexes as strings.

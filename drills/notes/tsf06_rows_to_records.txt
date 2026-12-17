@@ -1,0 +1,4 @@
+@kind Filter, Then Map
+@big-o O(n) time · O(n) space
+@order 2
+Two things to get right. First, an arrow returning an object needs parentheses: => ({ name, score }), or JavaScript reads the braces as a function body and returns undefined. Second, the order: map's index i counts the array it is called on, so filtering first gives ranks 1, 2, 3 with no gaps where the blank rows were.

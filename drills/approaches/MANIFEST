@@ -166,3 +166,24 @@ string-prefix-patterns-and-graphemes	String prefix patterns and graphemes
 pipelines	Pipelines
 records-labelled-args-and-update-syntax	Records: labelled args and update syntax
 gleam-set-for-membership-and-dedupe	gleam/set for membership and dedupe
+snake	Snake
+schema-validator	Schema Validator
+employee-tree-rules	Employee Tree Rules
+employee-manager-cycle	Employee Manager Cycle
+json-stringify	JSON.stringify
+feature-gate-evaluator	Feature Gate Evaluator
+running-totals	Running Totals
+score-label	Score Label
+counter-with-reset	Counter With Reset
+grid-neighbors	Grid Neighbors
+describe-user	Describe User
+rows-to-records	Rows to Records
+top-scores	Top Scores
+order-summary	Order Summary
+group-by	Group By
+word-counts	Word Counts
+dedupe-and-first-repeat	Dedupe and First Repeat
+merge-settings	Merge Settings
+next-light	Next Light
+parse-command	Parse Command
+parse-config-safely	Parse Config Safely

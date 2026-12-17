@@ -1,0 +1,4 @@
+@kind Occupancy Set
+@big-o O(n) per step · O(n) space
+@order 1
+Collision as a set lookup: every body cell keyed "x,y", minus the tail when the snake is not eating, then one has() for the new head. A switch computes the head, and a reversal is caught as "same axis as now", which covers straight on and straight back in one test. The set is rebuilt each tick, so it is no faster than scanning the array here; it is the version to reach for once the game keeps the set across ticks and updates it as the head and tail move.

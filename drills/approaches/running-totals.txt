@@ -1,0 +1,28 @@
+== nudge
+You need one number that changes as you walk the list (so a let) and one list you add to (a const: the variable never changes, only what is inside it).
+== walk
+# Set up the result list and the running total.
+hint: Which of the two ever gets reassigned with = or +=?
+why: Only the total. push changes the array's contents, not the variable, so the array can be a const. Reach for const first and switch to let only when you reassign: that habit is what makes block-scope mistakes rare.
+code:
+const totals: number[] = [];
+let total = 0;
+# Walk the numbers, add each one, record the total.
+hint: What does for...of give you on each pass: the index or the value?
+why: The value. for...in gives the keys (as strings) and is meant for objects; for...of is the one for arrays.
+code:
+for (const n of nums) {
+  total += n;
+  totals.push(total);
+}
+return totals;
+# Edge cases, then the one-liner.
+hint: Does an empty list need its own if?
+why: No: the loop runs zero times and returns []. Then rewrite it as nums.map((n) => (total += n)). An assignment evaluates to the new value, so map collects the totals for you.
+== pseudocode
+totals = []
+total = 0
+for each n in nums:
+    total = total + n
+    append total to totals
+return totals

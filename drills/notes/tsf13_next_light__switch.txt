@@ -1,0 +1,4 @@
+@kind Switch With a never Check
+@big-o O(1) time · O(1) space
+@order 1
+A switch over a union type, one case per colour, each returning. The default branch assigns light to a variable of type never: if someone adds "flashing" to Light and forgets a case, that line becomes a compile error. after still uses % 3, so the loop runs at most twice.

@@ -1,0 +1,29 @@
+== nudge
+Both questions are "have I seen this before?", asked once per id. A Set answers that instantly, and it also remembers the order things went in.
+== walk
+# Brute force: indexOf.
+hint: ids.indexOf(id) returns the first position of id. How does that tell you an id at position i is a repeat?
+why: If the first position is earlier than i, this copy is not the first one. That gives dedupe as one filter. It works, but every indexOf scans from the start: O(n²).
+code:
+return ids.filter((id, i) => ids.indexOf(id) === i);
+# dedupe with a Set.
+hint: Does a Set keep the order things were added in?
+why: Yes: a Set iterates in insertion order and ignores repeats, so the first copy of each id stays where it was. Spreading it ([...set]) turns it back into an array.
+code:
+return [...new Set(ids)];
+# firstRepeat with a seen set.
+hint: In a, b, b, a, which id is the first repeat?
+why: b: it is the first id that is seen a second time while walking left to right. Check has before add, and return as soon as it says yes.
+code:
+const seen = new Set<string>();
+for (const id of ids) {
+  if (seen.has(id)) return id;
+  seen.add(id);
+}
+return null;
+== pseudocode
+dedupe: return the ids of a set built from ids, in insertion order
+firstRepeat:
+    seen = empty set
+    for each id: if seen has id, return id; else add id
+    return null

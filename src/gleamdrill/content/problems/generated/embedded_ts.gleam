@@ -4,6 +4,1295 @@
 import gleamdrill/content/problem.{Check}
 import gleamdrill/content/problems/generated/embedded.{type Embedded, Embedded}
 
+pub fn amp1_snake() -> Embedded {
+  Embedded(
+    solutions: [
+      #(
+        "Occupancy Set",
+        "O(n) per step · O(n) space",
+        "Collision as a set lookup: every body cell keyed \"x,y\", minus the tail when the snake is not eating, then one has() for the new head. A switch computes the head, and a reversal is caught as \"same axis as now\", which covers straight on and straight back in one test. The set is rebuilt each tick, so it is no faster than scanning the array here; it is the version to reach for once the game keeps the set across ticks and updates it as the head and tail move.",
+        "export type Point = [number, number];
+export type Dir = \"up\" | \"down\" | \"left\" | \"right\";
+export type Status = \"playing\" | \"dead\";
+export type Game = {
+  width: number;
+  height: number;
+  snake: Point[];
+  dir: Dir;
+  food: Point[];
+  status: Status;
+};
+
+const key = ([x, y]: Point) => `${x},${y}`;
+
+function heading(snake: Point[]): Dir {
+  if (snake.length < 2) return \"right\";
+  const [[hx, hy], [nx, ny]] = snake;
+  if (hx !== nx) return hx > nx ? \"right\" : \"left\";
+  return hy > ny ? \"down\" : \"up\";
+}
+
+export function createGame(width: number, height: number, snake: Point[], food: Point[]): Game {
+  return {
+    width,
+    height,
+    snake: snake.map(([x, y]) => [x, y]),
+    dir: heading(snake),
+    food: food.map(([x, y]) => [x, y]),
+    status: \"playing\",
+  };
+}
+
+export function step(game: Game, dir: Dir): Game {
+  if (game.status === \"dead\") return game;
+  const dead = (d: Dir): Game => ({ ...game, dir: d, status: \"dead\" });
+
+  const vertical = (d: Dir) => d === \"up\" || d === \"down\";
+  // A turn on the same axis is either straight on or straight back; only a
+  // change of axis is a real turn.
+  const next = vertical(dir) === vertical(game.dir) ? game.dir : dir;
+
+  let [x, y] = game.snake[0];
+  switch (next) {
+    case \"up\": y -= 1; break;
+    case \"down\": y += 1; break;
+    case \"left\": x -= 1; break;
+    case \"right\": x += 1; break;
+  }
+  if (x < 0 || y < 0 || x >= game.width || y >= game.height) return dead(next);
+  const head: Point = [x, y];
+
+  const eats = game.food.length > 0 && key(game.food[0]) === key(head);
+  const occupied = new Set(game.snake.map(key));
+  if (!eats) occupied.delete(key(game.snake[game.snake.length - 1]));
+  if (occupied.has(key(head))) return dead(next);
+
+  const snake = [head, ...game.snake];
+  if (!eats) snake.pop();
+  return { ...game, dir: next, snake, food: eats ? game.food.slice(1) : game.food };
+}",
+      ),
+      #(
+        "Delta Table",
+        "O(n) per step · O(n) space",
+        "Two lookup tables carry the rules that the buggy starter scattered through if-statements: DELTA turns a direction into a step, OPPOSITE turns a reversal back into the current heading. The order of checks is the whole design: ignore a reversal, move the head, die on a wall, decide whether this tick eats, then check the body as it will be after the move (the tail leaves unless you eat), and only then build the new state. Every return is a fresh object, so the caller's game never changes and a dead game is returned as it was.",
+        "export type Point = [number, number];
+export type Dir = \"up\" | \"down\" | \"left\" | \"right\";
+export type Status = \"playing\" | \"dead\";
+export type Game = {
+  width: number;
+  height: number;
+  snake: Point[];
+  dir: Dir;
+  food: Point[];
+  status: Status;
+};
+
+const DELTA: Record<Dir, Point> = {
+  up: [0, -1],
+  down: [0, 1],
+  left: [-1, 0],
+  right: [1, 0],
+};
+
+const OPPOSITE: Record<Dir, Dir> = {
+  up: \"down\",
+  down: \"up\",
+  left: \"right\",
+  right: \"left\",
+};
+
+const same = (a: Point, b: Point) => a[0] === b[0] && a[1] === b[1];
+
+function heading(snake: Point[]): Dir {
+  if (snake.length < 2) return \"right\";
+  const [[hx, hy], [nx, ny]] = snake;
+  if (hx > nx) return \"right\";
+  if (hx < nx) return \"left\";
+  return hy > ny ? \"down\" : \"up\";
+}
+
+export function createGame(width: number, height: number, snake: Point[], food: Point[]): Game {
+  return {
+    width,
+    height,
+    snake: snake.map(([x, y]) => [x, y]),
+    dir: heading(snake),
+    food: food.map(([x, y]) => [x, y]),
+    status: \"playing\",
+  };
+}
+
+export function step(game: Game, dir: Dir): Game {
+  if (game.status === \"dead\") return game;
+  const next = dir === OPPOSITE[game.dir] ? game.dir : dir;
+  const [dx, dy] = DELTA[next];
+  const [hx, hy] = game.snake[0];
+  const head: Point = [hx + dx, hy + dy];
+
+  const offBoard = head[0] < 0 || head[1] < 0 || head[0] >= game.width || head[1] >= game.height;
+  if (offBoard) return { ...game, dir: next, status: \"dead\" };
+
+  const eats = game.food.length > 0 && same(head, game.food[0]);
+  // The tail moves out of the way this tick unless the snake is growing.
+  const body = eats ? game.snake : game.snake.slice(0, -1);
+  if (body.some((part) => same(part, head))) return { ...game, dir: next, status: \"dead\" };
+
+  return {
+    ...game,
+    dir: next,
+    snake: [head, ...body],
+    food: eats ? game.food.slice(1) : game.food,
+  };
+}",
+      ),
+    ],
+    check: Check(
+      signature: "export function createGame(width: number, height: number, snake: Point[], food: Point[]): Game
+
+export function step(game: Game, dir: Dir): Game",
+      starter: "// Fix and finish. This snake is close: it was written in a hurry and the
+// harness says some of it is wrong. Run it first and read what fails before
+// you change anything.
+export type Point = [number, number]; // [x, y]; row 0 is the top
+export type Dir = \"up\" | \"down\" | \"left\" | \"right\";
+export type Status = \"playing\" | \"dead\";
+export type Game = {
+  width: number;
+  height: number;
+  snake: Point[]; // head first
+  dir: Dir;
+  food: Point[]; // food[0] is on the board, the rest come after it
+  status: Status;
+};
+
+const DELTA: Record<Dir, Point> = {
+  up: [0, -1],
+  down: [0, 1],
+  left: [-1, 0],
+  right: [1, 0],
+};
+
+function heading(snake: Point[]): Dir {
+  if (snake.length < 2) return \"right\";
+  const [[hx, hy], [nx, ny]] = snake;
+  if (hx > nx) return \"right\";
+  if (hx < nx) return \"left\";
+  return hy > ny ? \"down\" : \"up\";
+}
+
+export function createGame(width: number, height: number, snake: Point[], food: Point[]): Game {
+  return { width, height, snake, dir: heading(snake), food, status: \"playing\" };
+}
+
+export function step(game: Game, dir: Dir): Game {
+  if (game.status === \"dead\") return game;
+  const [dx, dy] = DELTA[dir];
+  const [hx, hy] = game.snake[0];
+  const head: Point = [hx + dx, hy + dy];
+
+  if (head[0] < 0 || head[1] < 0 || head[0] > game.width || head[1] > game.height) {
+    return { ...game, dir, status: \"dead\" };
+  }
+
+  // TODO: running into your own body should kill the snake.
+
+  const snake = [head, ...game.snake.slice(0, -1)];
+  let food = game.food;
+  if (food.length > 0 && head[0] === food[0][0] && head[1] === food[0][1]) {
+    food = food.slice(1);
+  }
+  return { ...game, dir, snake, food };
+}",
+      harness: "import * as solution from \"./solution\";
+
+const show = (v: unknown) => JSON.stringify(v) ?? \"undefined\";
+
+// A case that throws shows the error as its actual value instead of
+// stopping the whole run: in a fix-and-finish drill the crash is the clue.
+function attempt(f: () => unknown): string {
+  try {
+    return show(f());
+  } catch (error) {
+    return `threw ${error}`;
+  }
+}
+
+type Game = solution.Game;
+const view = (g: Game) => ({ status: g.status, dir: g.dir, snake: g.snake, food: g.food });
+
+function play(game: Game, moves: string): Game {
+  const dirs: Record<string, solution.Dir> = { U: \"up\", D: \"down\", L: \"left\", R: \"right\" };
+  for (const m of moves) game = solution.step(game, dirs[m]);
+  return game;
+}
+
+export function run(): [string, string, string][] {
+  if (typeof solution.createGame !== \"function\" || typeof solution.step !== \"function\") {
+    throw new Error(\"__signature_mismatch__\");
+  }
+  const { createGame, step } = solution;
+  const fresh = () => createGame(5, 5, [[2, 2], [1, 2], [0, 2]], [[4, 4]]);
+  return [
+    [
+      \"createGame reads the heading from head and neck\",
+      show({ status: \"playing\", dir: \"right\", snake: [[2, 2], [1, 2], [0, 2]], food: [[4, 4]] }),
+      attempt(() => view(fresh())),
+    ],
+    [
+      \"a one-cell snake starts heading right\",
+      show(\"right\"),
+      attempt(() => createGame(3, 3, [[1, 1]], []).dir),
+    ],
+    [
+      \"plain move: head forward, tail follows\",
+      show({ status: \"playing\", dir: \"right\", snake: [[3, 2], [2, 2], [1, 2]], food: [[4, 4]] }),
+      attempt(() => view(step(fresh(), \"right\"))),
+    ],
+    [
+      \"turning up moves toward row 0\",
+      show([[2, 1], [2, 2], [1, 2]]),
+      attempt(() => step(fresh(), \"up\").snake),
+    ],
+    [
+      \"eating grows by exactly one and serves the next food\",
+      show({ status: \"playing\", dir: \"right\", snake: [[3, 2], [2, 2], [1, 2], [0, 2]], food: [[0, 0]] }),
+      attempt(() => view(step(createGame(5, 5, [[2, 2], [1, 2], [0, 2]], [[3, 2], [0, 0]]), \"right\"))),
+    ],
+    [
+      \"after the last food the queue is empty and the game goes on\",
+      show({ status: \"playing\", dir: \"right\", snake: [[4, 2], [3, 2], [2, 2], [1, 2]], food: [] }),
+      attempt(() => view(play(createGame(5, 5, [[2, 2], [1, 2], [0, 2]], [[3, 2]]), \"RR\"))),
+    ],
+    [
+      \"hitting the right wall kills, the snake stays put\",
+      show({ status: \"dead\", dir: \"right\", snake: [[4, 2], [3, 2]], food: [] }),
+      attempt(() => view(step(createGame(5, 5, [[4, 2], [3, 2]], []), \"right\"))),
+    ],
+    [
+      \"hitting the top wall kills\",
+      show(\"dead\"),
+      attempt(() => step(createGame(5, 5, [[2, 0], [2, 1]], []), \"up\").status),
+    ],
+    [
+      \"hitting your own body kills\",
+      show(\"dead\"),
+      attempt(
+        () => play(createGame(6, 6, [[2, 2], [1, 2], [0, 2], [0, 3], [1, 3], [2, 3], [3, 3]], []), \"D\").status,
+      ),
+    ],
+    [
+      \"chasing your own tail is legal: it moves away this tick\",
+      show({ status: \"playing\", dir: \"down\", snake: [[1, 2], [1, 1], [2, 1], [2, 2]], food: [] }),
+      attempt(() => view(step(createGame(4, 4, [[1, 1], [2, 1], [2, 2], [1, 2]], []), \"down\"))),
+    ],
+    [
+      \"reversing is ignored: it keeps going the way it was\",
+      show([[3, 2], [2, 2], [1, 2]]),
+      attempt(() => step(fresh(), \"left\").snake),
+    ],
+    [
+      \"a dead game stays dead\",
+      show({ status: \"dead\", dir: \"right\", snake: [[4, 2], [3, 2]], food: [] }),
+      attempt(() => view(play(createGame(5, 5, [[4, 2], [3, 2]], []), \"RUU\"))),
+    ],
+    [
+      \"step does not change the game it was given\",
+      show({ status: \"playing\", dir: \"right\", snake: [[2, 2], [1, 2], [0, 2]], food: [[3, 2]] }),
+      attempt(() => {
+        const game = createGame(5, 5, [[2, 2], [1, 2], [0, 2]], [[3, 2]]);
+        step(game, \"right\");
+        step(game, \"up\");
+        return view(game);
+      }),
+    ],
+  ];
+}",
+      graded: True,
+    ),
+  )
+}
+
+pub fn amp2_schema_validator() -> Embedded {
+  Embedded(
+    solutions: [
+      #(
+        "Explicit Stack",
+        "O(n) time · O(d) space",
+        "The recursion turned into a loop over a stack of (value, schema, path) triples. Nothing about the checks changes, but the depth of the input no longer depends on the call stack, which is the follow-up an interviewer asks after the recursive version (\"what if the document is 100,000 levels deep?\"). Errors come out in a different order, which is why the prompt allows any order. A type table replaces typeOf, and Object.hasOwn keeps a field named \"constructor\" from finding Object.prototype.",
+        "export type Schema =
+  | { type: \"string\"; optional?: boolean }
+  | { type: \"number\"; optional?: boolean }
+  | { type: \"boolean\"; optional?: boolean }
+  | { type: \"array\"; items: Schema; optional?: boolean }
+  | { type: \"object\"; properties: Record<string, Schema>; optional?: boolean };
+
+export type Reason = \"missing\" | \"wrong type\" | \"unexpected field\";
+export type ValidationError = { path: string; reason: Reason };
+
+const matches: Record<Schema[\"type\"], (v: unknown) => boolean> = {
+  string: (v) => typeof v === \"string\",
+  number: (v) => typeof v === \"number\",
+  boolean: (v) => typeof v === \"boolean\",
+  array: (v) => Array.isArray(v),
+  object: (v) => typeof v === \"object\" && v !== null && !Array.isArray(v),
+};
+
+export function validate(value: unknown, schema: Schema): ValidationError[] {
+  const errors: ValidationError[] = [];
+  const stack: [unknown, Schema, string][] = [[value, schema, \"$\"]];
+  while (stack.length > 0) {
+    const [v, s, path] = stack.pop()!;
+    if (!matches[s.type](v)) {
+      errors.push({ path, reason: \"wrong type\" });
+      continue;
+    }
+    if (s.type === \"array\") {
+      (v as unknown[]).forEach((item, i) => stack.push([item, s.items, `${path}[${i}]`]));
+    } else if (s.type === \"object\") {
+      const record = v as Record<string, unknown>;
+      const keys = new Set([...Object.keys(s.properties), ...Object.keys(record)]);
+      for (const key of keys) {
+        const child = Object.hasOwn(s.properties, key) ? s.properties[key] : undefined;
+        const at = `${path}.${key}`;
+        if (child === undefined) errors.push({ path: at, reason: \"unexpected field\" });
+        else if (record[key] !== undefined) stack.push([record[key], child, at]);
+        else if (!child.optional) errors.push({ path: at, reason: \"missing\" });
+      }
+    }
+  }
+  return errors;
+}",
+      ),
+      #(
+        "Recursive",
+        "O(n) time · O(d) space",
+        "One function per node: check the type, stop there if it is wrong (a string where an object belongs has no fields worth complaining about), then recurse into array items with [i] and object fields with .key, collecting into one shared list. typeOf separates the three things typeof calls \"object\": null, arrays and records. Unexpected fields are a second pass over the value's own keys, using Object.hasOwn rather than `in`, which would find \"toString\" on every object.",
+        "export type Schema =
+  | { type: \"string\"; optional?: boolean }
+  | { type: \"number\"; optional?: boolean }
+  | { type: \"boolean\"; optional?: boolean }
+  | { type: \"array\"; items: Schema; optional?: boolean }
+  | { type: \"object\"; properties: Record<string, Schema>; optional?: boolean };
+
+export type Reason = \"missing\" | \"wrong type\" | \"unexpected field\";
+export type ValidationError = { path: string; reason: Reason };
+
+function typeOf(value: unknown): string {
+  if (value === null) return \"null\";
+  if (Array.isArray(value)) return \"array\";
+  return typeof value;
+}
+
+export function validate(value: unknown, schema: Schema): ValidationError[] {
+  const errors: ValidationError[] = [];
+  check(value, schema, \"$\", errors);
+  return errors;
+}
+
+function check(value: unknown, schema: Schema, path: string, errors: ValidationError[]): void {
+  if (typeOf(value) !== schema.type) {
+    errors.push({ path, reason: \"wrong type\" });
+    return;
+  }
+  if (schema.type === \"array\") {
+    (value as unknown[]).forEach((item, i) => check(item, schema.items, `${path}[${i}]`, errors));
+  } else if (schema.type === \"object\") {
+    const record = value as Record<string, unknown>;
+    for (const [key, child] of Object.entries(schema.properties)) {
+      if (record[key] === undefined) {
+        if (!child.optional) errors.push({ path: `${path}.${key}`, reason: \"missing\" });
+      } else {
+        check(record[key], child, `${path}.${key}`, errors);
+      }
+    }
+    for (const key of Object.keys(record)) {
+      if (!Object.hasOwn(schema.properties, key)) errors.push({ path: `${path}.${key}`, reason: \"unexpected field\" });
+    }
+  }
+}",
+      ),
+    ],
+    check: Check(
+      signature: "export function validate(value: unknown, schema: Schema): ValidationError[]",
+      starter: "// A schema is a type, plus `items` for an array and `properties` for an
+// object. Every property is required unless its schema says optional: true.
+export type Schema =
+  | { type: \"string\"; optional?: boolean }
+  | { type: \"number\"; optional?: boolean }
+  | { type: \"boolean\"; optional?: boolean }
+  | { type: \"array\"; items: Schema; optional?: boolean }
+  | { type: \"object\"; properties: Record<string, Schema>; optional?: boolean };
+
+export type Reason = \"missing\" | \"wrong type\" | \"unexpected field\";
+export type ValidationError = { path: string; reason: Reason }; // path like \"$.user.tags[2]\"
+
+export function validate(value: unknown, schema: Schema): ValidationError[] {
+  // todo
+  return [];
+}",
+      harness: "import * as solution from \"./solution\";
+
+const show = (v: unknown) => JSON.stringify(v) ?? \"undefined\";
+
+function attempt(f: () => unknown): string {
+  try {
+    return show(f());
+  } catch (error) {
+    return `threw ${error}`;
+  }
+}
+
+type E = solution.ValidationError;
+// Errors may come back in any order; compare them sorted by path, then reason.
+const sorted = (errors: E[]) =>
+  [...errors].sort((a, b) => (a.path + \" \" + a.reason < b.path + \" \" + b.reason ? -1 : 1));
+const errs = (...pairs: [string, solution.Reason][]) => sorted(pairs.map(([path, reason]) => ({ path, reason })));
+
+const user: solution.Schema = {
+  type: \"object\",
+  properties: {
+    name: { type: \"string\" },
+    age: { type: \"number\" },
+    admin: { type: \"boolean\", optional: true },
+    tags: { type: \"array\", items: { type: \"string\" } },
+    address: {
+      type: \"object\",
+      properties: { city: { type: \"string\" }, zip: { type: \"string\" } },
+    },
+  },
+};
+const good = () => ({ name: \"Ada\", age: 36, tags: [\"x\"], address: { city: \"London\", zip: \"N1\" } });
+
+export function run(): [string, string, string][] {
+  if (typeof solution.validate !== \"function\") throw new Error(\"__signature_mismatch__\");
+  const check = (value: unknown, schema: solution.Schema) => () => sorted(solution.validate(value, schema));
+  return [
+    [\"a valid object has no errors\", show([]), attempt(check(good(), user))],
+    [\"an optional field may be present\", show([]), attempt(check({ ...good(), admin: true }, user))],
+    [
+      \"a missing field\",
+      show(errs([\"$.age\", \"missing\"])),
+      attempt(check({ name: \"Ada\", tags: [], address: { city: \"L\", zip: \"Z\" } }, user)),
+    ],
+    [\"a field of the wrong type\", show(errs([\"$.age\", \"wrong type\"])), attempt(check({ ...good(), age: \"36\" }, user))],
+    [\"an unexpected field\", show(errs([\"$.email\", \"unexpected field\"])), attempt(check({ ...good(), email: \"a@b\" }, user))],
+    [
+      \"a nested object reports its full path\",
+      show(errs([\"$.address.zip\", \"missing\"])),
+      attempt(check({ ...good(), address: { city: \"London\" } }, user)),
+    ],
+    [\"a bad array element names its index\", show(errs([\"$.tags[1]\", \"wrong type\"])), attempt(check({ ...good(), tags: [\"a\", 2, \"c\"] }, user))],
+    [\"an empty array is valid\", show([]), attempt(check({ ...good(), tags: [] }, user))],
+    [
+      \"objects inside an array\",
+      show(errs([\"$[1].id\", \"wrong type\"], [\"$[2].id\", \"missing\"])),
+      attempt(check([{ id: 1 }, { id: \"2\" }, {}], { type: \"array\", items: { type: \"object\", properties: { id: { type: \"number\" } } } })),
+    ],
+    [\"null is not an object\", show(errs([\"$.address\", \"wrong type\"])), attempt(check({ ...good(), address: null }, user))],
+    [\"an array is not an object\", show(errs([\"$.address\", \"wrong type\"])), attempt(check({ ...good(), address: [] }, user))],
+    [\"a wrong root type is one error at $\", show(errs([\"$\", \"wrong type\"])), attempt(check(\"Ada\", user))],
+    [\"a wrong type does not look inside\", show(errs([\"$.tags\", \"wrong type\"])), attempt(check({ ...good(), tags: \"a,b\" }, user))],
+    [
+      \"every error is reported, not just the first\",
+      show(errs([\"$.address.city\", \"wrong type\"], [\"$.age\", \"missing\"], [\"$.extra\", \"unexpected field\"], [\"$.name\", \"wrong type\"])),
+      attempt(check({ name: 1, tags: [], address: { city: 2, zip: \"Z\" }, extra: true }, user)),
+    ],
+    [\"a scalar schema\", show(errs([\"$\", \"wrong type\"])), attempt(check(true, { type: \"number\" }))],
+    [
+      \"a field named like an Object method is still unexpected\",
+      show(errs([\"$.constructor\", \"unexpected field\"], [\"$.toString\", \"unexpected field\"])),
+      attempt(check({ ...good(), constructor: 1, toString: \"x\" }, user)),
+    ],
+  ];
+}",
+      graded: True,
+    ),
+  )
+}
+
+pub fn amp3_employee_tree() -> Embedded {
+  Embedded(
+    solutions: [
+      #(
+        "Flatten, then Rule Table",
+        "O(n) time · O(n) space",
+        "Walk the tree once, breadth first, into a flat list of (employee, path, manager), then run the rules over the list. The queue is the array itself with an index walking it, so there is no shift() cost. The rules are data, a list of [name, predicate] pairs, which is the shape to show when the interviewer's next line is \"now add a rule\".",
+        "export type Employee = {
+  id: string;
+  name: string;
+  salary: number;
+  reports: Employee[];
+};
+
+export type Rule = \"missing name\" | \"not paid less than manager\" | \"too many reports\" | \"duplicate id\";
+export type Violation = { path: string; rule: Rule };
+
+export const MAX_REPORTS = 3;
+
+type Visit = { employee: Employee; path: string; manager: Employee | null };
+
+export function validateTree(root: Employee): Violation[] {
+  // One breadth-first walk lists every node with its path and manager; the
+  // rules then run over a flat list, which is easier to read and to extend.
+  const visits: Visit[] = [{ employee: root, path: root.id, manager: null }];
+  for (let i = 0; i < visits.length; i++) {
+    const { employee, path } = visits[i];
+    for (const report of employee.reports) {
+      visits.push({ employee: report, path: `${path}/${report.id}`, manager: employee });
+    }
+  }
+
+  const ids = new Map<string, number>();
+  for (const { employee } of visits) ids.set(employee.id, (ids.get(employee.id) ?? 0) + 1);
+
+  const rules: [Rule, (v: Visit) => boolean][] = [
+    [\"missing name\", (v) => v.employee.name.trim() === \"\"],
+    [\"not paid less than manager\", (v) => v.manager !== null && v.employee.salary >= v.manager.salary],
+    [\"too many reports\", (v) => v.employee.reports.length > MAX_REPORTS],
+    [\"duplicate id\", (v) => ids.get(v.employee.id)! > 1],
+  ];
+  return visits.flatMap((v) => rules.filter(([, broken]) => broken(v)).map(([rule]) => ({ path: v.path, rule })));
+}",
+      ),
+      #(
+        "Recursive DFS",
+        "O(n) time · O(h) stack",
+        "Two passes. The first counts ids over the whole tree, because \"duplicate\" is a fact about the whole tree, not about what has been seen so far; flagging every copy makes the answer independent of traversal order. The second visits each employee with its path and its manager's salary, the two things a node cannot know about itself. Each rule is one line, and a node can break several.",
+        "export type Employee = {
+  id: string;
+  name: string;
+  salary: number;
+  reports: Employee[];
+};
+
+export type Rule = \"missing name\" | \"not paid less than manager\" | \"too many reports\" | \"duplicate id\";
+export type Violation = { path: string; rule: Rule };
+
+export const MAX_REPORTS = 3;
+
+export function validateTree(root: Employee): Violation[] {
+  const seen = new Map<string, number>();
+  const count = (e: Employee): void => {
+    seen.set(e.id, (seen.get(e.id) ?? 0) + 1);
+    e.reports.forEach(count);
+  };
+  count(root);
+
+  const violations: Violation[] = [];
+  const visit = (e: Employee, path: string, managerSalary: number | null): void => {
+    const flag = (rule: Rule) => violations.push({ path, rule });
+    if (e.name.trim() === \"\") flag(\"missing name\");
+    if (managerSalary !== null && e.salary >= managerSalary) flag(\"not paid less than manager\");
+    if (e.reports.length > MAX_REPORTS) flag(\"too many reports\");
+    if (seen.get(e.id)! > 1) flag(\"duplicate id\");
+    for (const report of e.reports) visit(report, `${path}/${report.id}`, e.salary);
+  };
+  visit(root, root.id, null);
+  return violations;
+}",
+      ),
+    ],
+    check: Check(
+      signature: "export function validateTree(root: Employee): Violation[]",
+      starter: "export type Employee = {
+  id: string;
+  name: string;
+  salary: number;
+  reports: Employee[];
+};
+
+// The rules, checked on every employee in the tree:
+//   \"missing name\"                the name is empty or only spaces
+//   \"not paid less than manager\"  salary >= their direct manager's salary
+//   \"too many reports\"            more than MAX_REPORTS direct reports
+//   \"duplicate id\"                the id appears more than once anywhere (flag every copy)
+export type Rule = \"missing name\" | \"not paid less than manager\" | \"too many reports\" | \"duplicate id\";
+export type Violation = { path: string; rule: Rule }; // path: ids from the root, \"ceo/cto/ann\"
+
+export const MAX_REPORTS = 3;
+
+export function validateTree(root: Employee): Violation[] {
+  // todo
+  return [];
+}",
+      harness: "import * as solution from \"./solution\";
+
+const show = (v: unknown) => JSON.stringify(v) ?? \"undefined\";
+
+function attempt(f: () => unknown): string {
+  try {
+    return show(f());
+  } catch (error) {
+    return `threw ${error}`;
+  }
+}
+
+type Employee = solution.Employee;
+type V = solution.Violation;
+const sorted = (vs: V[]) => [...vs].sort((a, b) => (a.path + \" \" + a.rule < b.path + \" \" + b.rule ? -1 : 1));
+const vs = (...pairs: [string, solution.Rule][]) => sorted(pairs.map(([path, rule]) => ({ path, rule })));
+
+const e = (id: string, salary: number, reports: Employee[] = [], name = id.toUpperCase()): Employee => ({
+  id,
+  name,
+  salary,
+  reports,
+});
+
+const company = () =>
+  e(\"ceo\", 500, [
+    e(\"cto\", 300, [e(\"ann\", 150), e(\"bob\", 140, [e(\"cat\", 90)])]),
+    e(\"cfo\", 280, [e(\"dan\", 120)]),
+  ]);
+
+export function run(): [string, string, string][] {
+  if (typeof solution.validateTree !== \"function\") throw new Error(\"__signature_mismatch__\");
+  const check = (root: Employee) => () => sorted(solution.validateTree(root));
+  return [
+    [\"a valid tree has no violations\", show([]), attempt(check(company()))],
+    [\"one employee, no reports\", show([]), attempt(check(e(\"solo\", 100)))],
+    [\"an empty name\", show(vs([\"ceo/cfo/dan\", \"missing name\"])), attempt(check(
+      e(\"ceo\", 500, [e(\"cto\", 300, [e(\"ann\", 150), e(\"bob\", 140, [e(\"cat\", 90)])]), e(\"cfo\", 280, [e(\"dan\", 120, [], \"  \")])]),
+    ))],
+    [\"paid the same as the manager is a violation\", show(vs([\"ceo/cto\", \"not paid less than manager\"])), attempt(check(
+      e(\"ceo\", 300, [e(\"cto\", 300)]),
+    ))],
+    [\"the salary rule compares with the direct manager only\", show(vs([\"ceo/a/b\", \"not paid less than manager\"])), attempt(check(
+      e(\"ceo\", 500, [e(\"a\", 100, [e(\"b\", 200)])]),
+    ))],
+    [\"more than three reports\", show(vs([\"ceo\", \"too many reports\"])), attempt(check(
+      e(\"ceo\", 500, [e(\"a\", 1), e(\"b\", 1), e(\"c\", 1), e(\"d\", 1)]),
+    ))],
+    [\"exactly three reports is fine\", show([]), attempt(check(e(\"ceo\", 500, [e(\"a\", 1), e(\"b\", 1), e(\"c\", 1)])))],
+    [\"a duplicate id flags every copy, in different branches\", show(vs([\"ceo/a/x\", \"duplicate id\"], [\"ceo/b/x\", \"duplicate id\"])), attempt(check(
+      e(\"ceo\", 500, [e(\"a\", 100, [e(\"x\", 50)]), e(\"b\", 100, [e(\"x\", 50)])]),
+    ))],
+    [\"a deep path\", show(vs([\"l0/l1/l2/l3/l4/l5\", \"not paid less than manager\"])), attempt(check(
+      e(\"l0\", 60, [e(\"l1\", 50, [e(\"l2\", 40, [e(\"l3\", 30, [e(\"l4\", 20, [e(\"l5\", 25)])])])])]),
+    ))],
+    [\"several rules broken by one employee\", show(vs([\"ceo/m\", \"missing name\"], [\"ceo/m\", \"not paid less than manager\"], [\"ceo/m\", \"too many reports\"])), attempt(check(
+      e(\"ceo\", 100, [e(\"m\", 100, [e(\"a\", 1), e(\"b\", 1), e(\"c\", 1), e(\"d\", 1)], \"\")]),
+    ))],
+  ];
+}",
+      graded: True,
+    ),
+  )
+}
+
+pub fn amp4_employee_cycle() -> Embedded {
+  Embedded(
+    solutions: [
+      #(
+        "Brute Force",
+        "O(n²) time · O(n) space",
+        "The honest baseline the clever version has to beat. It is the problem statement written out, so it is the one you can always reach for when the optimisation will not come — and having it next to the fast version makes clear exactly what the fast version buys.
+
+From each employee, climb the managers with a set of the ids on this climb only. Seeing one again is a cycle; reaching the top is not. Correct and short, but the climbs repeat each other: a chain of n employees is climbed n times.",
+        "export type Row = { id: string; managerId: string | null };
+
+export function findCycle(rows: Row[]): string[] | null {
+  const manager = new Map(rows.map((r) => [r.id, r.managerId]));
+
+  // From every employee, climb with a fresh memory of this climb only.
+  for (const { id: start } of rows) {
+    const path: string[] = [];
+    const onPath = new Set<string>();
+    let id: string | null = start;
+    while (id !== null && manager.has(id)) {
+      if (onPath.has(id)) return [...path.slice(path.indexOf(id)), id];
+      onPath.add(id);
+      path.push(id);
+      id = manager.get(id)!;
+    }
+  }
+  return null;
+}",
+      ),
+      #(
+        "Tortoise and Hare",
+        "O(n) time · O(1) per climb",
+        "Floyd's cycle finding, because every employee has at most one manager: the chain is a linked list. The hare climbs two for the tortoise's one; meeting proves a loop. Restarting one pointer at the start and moving both one step at a time, they meet where the loop begins, and one lap lists it. A set of cleared ids keeps the total linear. Worth knowing as the answer to \"can you do it without a visited set per walk?\".",
+        "export type Row = { id: string; managerId: string | null };
+
+export function findCycle(rows: Row[]): string[] | null {
+  const manager = new Map(rows.map((r) => [r.id, r.managerId]));
+  const up = (id: string | null): string | null =>
+    id !== null && manager.has(id) ? manager.get(id)! : null;
+  const cleared = new Set<string>();
+
+  for (const { id: start } of rows) {
+    if (cleared.has(start)) continue;
+    // Floyd: the hare climbs two for the tortoise's one. If the chain reaches
+    // the top they never meet; if it loops, the hare laps the tortoise.
+    let slow: string | null = start;
+    let fast: string | null = start;
+    do {
+      slow = up(slow);
+      fast = up(up(fast));
+    } while (fast !== null && slow !== fast);
+
+    if (fast === null) {
+      for (let id: string | null = start; id !== null && manager.has(id); id = up(id)) cleared.add(id);
+      continue;
+    }
+    // Restart one pointer at the start: stepping both by one, they meet where
+    // the loop begins. Then walk the loop once to list it.
+    let entry: string = start;
+    let meet: string = slow!;
+    while (entry !== meet) {
+      entry = up(entry)!;
+      meet = up(meet)!;
+    }
+    const cycle = [entry];
+    for (let id = up(entry)!; id !== entry; id = up(id)!) cycle.push(id);
+    return [...cycle, entry];
+  }
+  return null;
+}",
+      ),
+      #(
+        "Three Colours",
+        "O(n) time · O(n) space",
+        "White, grey, black. Grey marks the ids on the climb in progress; black marks ids already proven to reach the top. A climb stops at the top, at a black id (nothing new to learn), or at a grey id, which means it came back to itself: the cycle is the walk from that id's first appearance. Each id turns grey and then black once, so the whole list costs O(n). The tail that led into the loop is cut off by indexOf.",
+        "export type Row = { id: string; managerId: string | null };
+
+const WHITE = 0; // not seen yet
+const GREY = 1; // on the walk in progress
+const BLACK = 2; // seen before, and known to reach the top
+
+export function findCycle(rows: Row[]): string[] | null {
+  const manager = new Map(rows.map((r) => [r.id, r.managerId]));
+  const colour = new Map<string, number>();
+
+  for (const { id: start } of rows) {
+    if ((colour.get(start) ?? WHITE) !== WHITE) continue;
+    const walk: string[] = [];
+    let id: string | null = start;
+    while (id !== null && manager.has(id) && (colour.get(id) ?? WHITE) === WHITE) {
+      colour.set(id, GREY);
+      walk.push(id);
+      id = manager.get(id)!;
+    }
+    // Stopped on a grey id: this walk came back to itself.
+    if (id !== null && colour.get(id) === GREY) {
+      const cycle = walk.slice(walk.indexOf(id));
+      return [...cycle, id];
+    }
+    for (const done of walk) colour.set(done, BLACK);
+  }
+  return null;
+}",
+      ),
+    ],
+    check: Check(
+      signature: "export function findCycle(rows: Row[]): string[] | null",
+      starter: "// managerId is null at the top, and a managerId that names no employee also
+// counts as the top. Return the first cycle found when walking up from each
+// employee in list order, closed: [\"b\", \"c\", \"b\"] means b -> c -> b.
+export type Row = { id: string; managerId: string | null };
+
+export function findCycle(rows: Row[]): string[] | null {
+  // todo
+  return null;
+}",
+      harness: "import * as solution from \"./solution\";
+
+const show = (v: unknown) => JSON.stringify(v) ?? \"undefined\";
+
+function attempt(f: () => unknown): string {
+  try {
+    return show(f());
+  } catch (error) {
+    return `threw ${error}`;
+  }
+}
+
+// \"a>b c>d e\" is a reports to b, c to d, e at the top.
+const rows = (spec: string): solution.Row[] =>
+  spec.split(\" \").filter(Boolean).map((part) => {
+    const [id, managerId] = part.split(\">\");
+    return { id, managerId: managerId ?? null };
+  });
+
+export function run(): [string, string, string][] {
+  if (typeof solution.findCycle !== \"function\") throw new Error(\"__signature_mismatch__\");
+  const find = (spec: string) => () => solution.findCycle(rows(spec));
+  return [
+    [\"no employees\", show(null), attempt(find(\"\"))],
+    [\"a tree has no cycle\", show(null), attempt(find(\"ceo a>ceo b>ceo c>a d>a\"))],
+    [\"one employee at the top\", show(null), attempt(find(\"solo\"))],
+    [\"managing yourself\", show([\"a\", \"a\"]), attempt(find(\"ceo a>a\"))],
+    [\"two managing each other\", show([\"a\", \"b\", \"a\"]), attempt(find(\"a>b b>a\"))],
+    [\"a long cycle\", show([\"a\", \"b\", \"c\", \"d\", \"e\", \"a\"]), attempt(find(\"a>b b>c c>d d>e e>a\"))],
+    [\"the tail leading in is not part of it\", show([\"c\", \"d\", \"c\"]), attempt(find(\"a>b b>c c>d d>c\"))],
+    [\"two components, the cycle in the second\", show([\"x\", \"y\", \"z\", \"x\"]), attempt(find(\"ceo a>ceo b>a x>y y>z z>x\"))],
+    [\"two cycles: the first in list order wins\", show([\"p\", \"q\", \"p\"]), attempt(find(\"p>q q>p m>n n>m\"))],
+    [\"a manager id that names nobody is the top\", show(null), attempt(find(\"a>b b>ghost c>a\"))],
+    [\"found from a later start, listed in walking order\", show([\"c\", \"a\", \"b\", \"c\"]), attempt(find(\"top c>a a>b b>c\"))],
+  ];
+}",
+      graded: True,
+    ),
+  )
+}
+
+pub fn amp5_stringify() -> Embedded {
+  Embedded(
+    solutions: [
+      #(
+        "Explicit Stack",
+        "O(n) time · O(n) space",
+        "The same rules with the recursion turned into a stack of tasks: write a value, write literal text, or leave an object. \"Leave\" is what keeps the cycle check honest, since an object is only an ancestor until its closing bracket is written. Tasks pop last-in first-out, so each object's tasks are built in reading order and pushed reversed. The string escaping is a character loop rather than a regex, pairing surrogates by hand.",
+        "function quote(text: string): string {
+  let out = '\"';
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    const code = text.charCodeAt(i);
+    if (ch === '\"' || ch === \"\\\\\") out += \"\\\\\" + ch;
+    else if (ch === \"\\n\") out += \"\\\\n\";
+    else if (ch === \"\\r\") out += \"\\\\r\";
+    else if (ch === \"\\t\") out += \"\\\\t\";
+    else if (ch === \"\\b\") out += \"\\\\b\";
+    else if (ch === \"\\f\") out += \"\\\\f\";
+    else if (code < 0x20) out += \"\\\\u\" + code.toString(16).padStart(4, \"0\");
+    else if (code >= 0xd800 && code <= 0xdbff) {
+      const next = text.charCodeAt(i + 1);
+      if (next >= 0xdc00 && next <= 0xdfff) {
+        out += ch + text[i + 1];
+        i++;
+      } else out += \"\\\\u\" + code.toString(16);
+    } else if (code >= 0xdc00 && code <= 0xdfff) out += \"\\\\u\" + code.toString(16);
+    else out += ch;
+  }
+  return out + '\"';
+}
+
+// One unit of work: write a value, write literal text, or leave an object
+// (so the circular check knows it is no longer an ancestor).
+type Task =
+  | { kind: \"value\"; value: unknown }
+  | { kind: \"text\"; text: string }
+  | { kind: \"leave\"; object: object };
+
+function resolve(value: unknown, key: string): unknown {
+  if ((typeof value === \"object\" && value !== null) || typeof value === \"bigint\") {
+    const toJSON = (value as { toJSON?: unknown }).toJSON;
+    if (typeof toJSON === \"function\") return toJSON.call(value, key);
+  }
+  return value;
+}
+
+const skipped = (v: unknown) => v === undefined || typeof v === \"function\" || typeof v === \"symbol\";
+
+export function stringify(input: unknown): string | undefined {
+  const top = resolve(input, \"\");
+  if (skipped(top)) return undefined;
+
+  let out = \"\";
+  const ancestors = new Set<object>();
+  const stack: Task[] = [{ kind: \"value\", value: top }];
+  while (stack.length > 0) {
+    const task = stack.pop()!;
+    if (task.kind === \"text\") {
+      out += task.text;
+      continue;
+    }
+    if (task.kind === \"leave\") {
+      ancestors.delete(task.object);
+      continue;
+    }
+    const value = task.value;
+    if (value === null) out += \"null\";
+    else if (typeof value === \"boolean\") out += String(value);
+    else if (typeof value === \"number\") out += Number.isFinite(value) ? String(value) : \"null\";
+    else if (typeof value === \"string\") out += quote(value);
+    else if (typeof value === \"bigint\") throw new TypeError(\"Do not know how to serialize a BigInt\");
+    else {
+      const object = value as object;
+      if (ancestors.has(object)) throw new TypeError(\"Converting circular structure to JSON\");
+      ancestors.add(object);
+      // Tasks run last-in first-out, so build them in reading order and push
+      // them reversed.
+      const tasks: Task[] = [];
+      if (Array.isArray(object)) {
+        tasks.push({ kind: \"text\", text: \"[\" });
+        object.forEach((item, i) => {
+          if (i > 0) tasks.push({ kind: \"text\", text: \",\" });
+          const v = resolve(item, String(i));
+          tasks.push(skipped(v) ? { kind: \"text\", text: \"null\" } : { kind: \"value\", value: v });
+        });
+        tasks.push({ kind: \"text\", text: \"]\" });
+      } else {
+        tasks.push({ kind: \"text\", text: \"{\" });
+        let first = true;
+        for (const [k, item] of Object.entries(object)) {
+          const v = resolve(item, k);
+          if (skipped(v)) continue;
+          tasks.push({ kind: \"text\", text: (first ? \"\" : \",\") + quote(k) + \":\" });
+          tasks.push({ kind: \"value\", value: v });
+          first = false;
+        }
+        tasks.push({ kind: \"text\", text: \"}\" });
+      }
+      tasks.push({ kind: \"leave\", object });
+      for (let i = tasks.length - 1; i >= 0; i--) stack.push(tasks[i]);
+    }
+  }
+  return out;
+}",
+      ),
+      #(
+        "Recursive",
+        "O(n) time · O(d) space",
+        "Call toJSON first, with the key, because it can turn a Date into a string or a field into undefined. Then a switch on the type: null, booleans, numbers (non-finite become null), strings (one regex for quotes, backslashes, control characters and lone surrogates). Objects and arrays check the ancestor stack, not a visited set: the same object twice in a list is fine, only an object inside itself is a cycle. An undefined, function or symbol is dropped from an object and becomes null in an array.",
+        "const ESCAPES: Record<string, string> = {
+  '\"': '\\\\\"',
+  \"\\\\\": \"\\\\\\\\\",
+  \"\\b\": \"\\\\b\",
+  \"\\f\": \"\\\\f\",
+  \"\\n\": \"\\\\n\",
+  \"\\r\": \"\\\\r\",
+  \"\\t\": \"\\\\t\",
+};
+
+const hex4 = (code: number) => \"\\\\u\" + code.toString(16).padStart(4, \"0\");
+
+function quote(text: string): string {
+  // Control characters, the two characters JSON reserves, and a surrogate
+  // without its partner (which is not valid UTF-16 on its own).
+  const special = /[\"\\\\\\u0000-\\u001f]|[\\ud800-\\udbff](?![\\udc00-\\udfff])|(?<![\\ud800-\\udbff])[\\udc00-\\udfff]/g;
+  return '\"' + text.replace(special, (ch) => ESCAPES[ch] ?? hex4(ch.charCodeAt(0))) + '\"';
+}
+
+// Values JSON has no spelling for: left out of an object, null in an array.
+const unrepresentable = (v: unknown) => v === undefined || typeof v === \"function\" || typeof v === \"symbol\";
+
+export function stringify(value: unknown): string | undefined {
+  const ancestors: object[] = [];
+
+  function write(value: unknown, key: string): string | undefined {
+    if ((value !== null && typeof value === \"object\") || typeof value === \"bigint\") {
+      const toJSON = (value as { toJSON?: unknown }).toJSON;
+      if (typeof toJSON === \"function\") value = toJSON.call(value, key);
+    }
+    if (value === null) return \"null\";
+    if (unrepresentable(value)) return undefined;
+    switch (typeof value) {
+      case \"boolean\":
+        return String(value);
+      case \"number\":
+        return Number.isFinite(value) ? String(value) : \"null\";
+      case \"string\":
+        return quote(value);
+      case \"bigint\":
+        throw new TypeError(\"Do not know how to serialize a BigInt\");
+    }
+
+    const object = value as object;
+    if (ancestors.includes(object)) throw new TypeError(\"Converting circular structure to JSON\");
+    ancestors.push(object);
+    let out: string;
+    if (Array.isArray(object)) {
+      out = \"[\" + object.map((item, i) => write(item, String(i)) ?? \"null\").join(\",\") + \"]\";
+    } else {
+      const members: string[] = [];
+      for (const [k, v] of Object.entries(object)) {
+        const written = write(v, k);
+        if (written !== undefined) members.push(quote(k) + \":\" + written);
+      }
+      out = \"{\" + members.join(\",\") + \"}\";
+    }
+    ancestors.pop();
+    return out;
+  }
+
+  return write(value, \"\");
+}",
+      ),
+    ],
+    check: Check(
+      signature: "export function stringify(value: unknown): string | undefined",
+      starter: "// Reimplement JSON.stringify(value) for plain data, without calling it.
+// No replacer, no indentation: just the one-argument form.
+export function stringify(value: unknown): string | undefined {
+  // todo
+  return undefined;
+}",
+      harness: "import * as solution from \"./solution\";
+
+const show = (v: unknown) => JSON.stringify(v) ?? \"undefined\";
+
+// Every case is graded against the real JSON.stringify. A throw is shown as
+// the error's class, so a TypeError matches a TypeError whatever its message.
+function outcome(f: () => unknown): string {
+  try {
+    return show(f());
+  } catch (error) {
+    return `throws ${error instanceof Error ? error.constructor.name : typeof error}`;
+  }
+}
+
+const same = (label: string, value: () => unknown): [string, string, string] => [
+  label,
+  outcome(() => JSON.stringify(value())),
+  outcome(() => solution.stringify(value())),
+];
+
+export function run(): [string, string, string][] {
+  if (typeof solution.stringify !== \"function\") throw new Error(\"__signature_mismatch__\");
+  return [
+    same(\"null\", () => null),
+    same(\"true and false\", () => [true, false]),
+    same(\"integers, decimals, negatives, -0\", () => [0, 42, -7, 3.25, -0, 1e21, 1e-7]),
+    same(\"NaN and the infinities become null\", () => [NaN, Infinity, -Infinity]),
+    same(\"a plain string\", () => \"hello\"),
+    same(\"quotes and backslashes are escaped\", () => 'say \"hi\" \\\\ bye'),
+    same(\"newline, tab, CR, backspace, form feed\", () => \"a\\nb\\tc\\rd\\be\\ff\"),
+    same(\"other control characters as \\\\u00XX\", () => \"\\u0000\\u0001\\u001f\"),
+    same(\"unicode passes through\", () => \"café ünïcödé 日本 🎉\"),
+    same(\"a lone surrogate is escaped\", () => \"bad \\ud800 pair \\udc00\"),
+    same(\"an empty object and array\", () => [{}, []]),
+    same(\"nested arrays and objects\", () => ({ a: [1, [2, [3]]], b: { c: { d: \"e\" } } })),
+    same(\"keys are escaped too\", () => ({ 'qu\"ote': 1, \"new\\nline\": 2 })),
+    same(\"undefined, functions, symbols dropped from objects\", () => ({ a: undefined, b: () => 1, c: Symbol(\"s\"), d: 1 })),
+    same(\"undefined, functions, symbols are null in arrays\", () => [undefined, () => 1, Symbol(\"s\"), 1]),
+    same(\"undefined at the top gives undefined\", () => undefined),
+    same(\"a function at the top gives undefined\", () => () => 1),
+    same(\"toJSON is used, Date has one\", () => ({ when: new Date(Date.UTC(2026, 0, 2, 3, 4, 5)) })),
+    same(\"toJSON gets the key\", () => ({ k: { toJSON: (key: string) => \"key:\" + key }, list: [{ toJSON: (key: string) => \"key:\" + key }] })),
+    same(\"toJSON returning undefined drops the field\", () => ({ gone: { toJSON: () => undefined }, kept: 1 })),
+    same(\"toJSON at the top gets the empty key\", () => ({ toJSON: (key: string) => `top[${key}]` })),
+    same(\"the same object twice is not a cycle\", () => {
+      const shared = { x: 1 };
+      return [shared, shared, { again: shared }];
+    }),
+    same(\"a circular reference throws TypeError\", () => {
+      const a: Record<string, unknown> = { name: \"a\" };
+      a.self = a;
+      return a;
+    }),
+    same(\"a cycle through an array throws TypeError\", () => {
+      const list: unknown[] = [1];
+      list.push({ back: list });
+      return list;
+    }),
+    same(\"a BigInt throws TypeError\", () => ({ big: 10n })),
+    same(\"Map and Set have no own fields\", () => [new Map([[\"a\", 1]]), new Set([1])]),
+  ];
+}",
+      graded: True,
+    ),
+  )
+}
+
+pub fn amp6_feature_gate() -> Embedded {
+  Embedded(
+    solutions: [
+      #(
+        "Operator Table",
+        "O(r·c) time · O(1) space",
+        "The operators as a table typed with a mapped type, so adding an operator without its implementation does not compile. find() picks the first rule whose conditions all hold, and the rollout is one comparison. Shorter than the switch, and the version that answers \"how would you add more operators?\".",
+        "export type Value = string | number | boolean;
+export type Condition =
+  | { field: string; op: \"eq\"; value: Value }
+  | { field: string; op: \"in\"; values: Value[] }
+  | { field: string; op: \"gte\"; value: number };
+export type Rule = { id: string; conditions: Condition[]; passPercentage: number };
+export type Gate = { name: string; salt: string; rules: Rule[] };
+export type User = { userId: string; attributes: Record<string, Value> };
+export type Evaluation = { value: boolean; ruleId: string };
+
+type Op = Condition[\"op\"];
+// One entry per operator: adding \"lt\" or \"contains\" is a line here, and
+// TypeScript refuses to compile until every operator has one.
+const OPERATORS: { [K in Op]: (actual: Value, c: Extract<Condition, { op: K }>) => boolean } = {
+  eq: (actual, c) => actual === c.value,
+  in: (actual, c) => c.values.includes(actual),
+  gte: (actual, c) => typeof actual === \"number\" && actual >= c.value,
+};
+
+const holds = (user: User) => (c: Condition) =>
+  Object.hasOwn(user.attributes, c.field) &&
+  (OPERATORS[c.op] as (a: Value, c: Condition) => boolean)(user.attributes[c.field], c);
+
+export function evaluate(gate: Gate, user: User, hash: (input: string) => number): Evaluation {
+  const rule = gate.rules.find((r) => r.conditions.every(holds(user)));
+  if (rule === undefined) return { value: false, ruleId: \"default\" };
+  const inRollout = hash(gate.salt + user.userId) % 10000 < rule.passPercentage * 100;
+  return { value: inRollout, ruleId: rule.id };
+}",
+      ),
+      #(
+        "First Match Loop",
+        "O(r·c) time · O(1) space",
+        "Walk the rules in order; the first whose conditions all hold decides, and the rollout decides only whether that rule says yes. A user who matches a rule but falls outside its percentage gets false from that rule and does not fall through to the next one. A missing attribute fails every operator, checked with Object.hasOwn. The bucket is hash(salt + userId) % 10000 against percentage × 100, so the same user always lands in the same bucket.",
+        "export type Value = string | number | boolean;
+export type Condition =
+  | { field: string; op: \"eq\"; value: Value }
+  | { field: string; op: \"in\"; values: Value[] }
+  | { field: string; op: \"gte\"; value: number };
+export type Rule = { id: string; conditions: Condition[]; passPercentage: number };
+export type Gate = { name: string; salt: string; rules: Rule[] };
+export type User = { userId: string; attributes: Record<string, Value> };
+export type Evaluation = { value: boolean; ruleId: string };
+
+function holds(condition: Condition, user: User): boolean {
+  if (!Object.hasOwn(user.attributes, condition.field)) return false;
+  const actual = user.attributes[condition.field];
+  switch (condition.op) {
+    case \"eq\":
+      return actual === condition.value;
+    case \"in\":
+      return condition.values.includes(actual);
+    case \"gte\":
+      return typeof actual === \"number\" && actual >= condition.value;
+  }
+}
+
+export function evaluate(gate: Gate, user: User, hash: (input: string) => number): Evaluation {
+  for (const rule of gate.rules) {
+    if (!rule.conditions.every((c) => holds(c, user))) continue;
+    // The first rule whose conditions match decides, pass or fail: a user
+    // outside this rule's rollout does not fall through to the next rule.
+    const bucket = hash(gate.salt + user.userId) % 10000;
+    return { value: bucket < rule.passPercentage * 100, ruleId: rule.id };
+  }
+  return { value: false, ruleId: \"default\" };
+}",
+      ),
+    ],
+    check: Check(
+      signature: "export function evaluate(gate: Gate, user: User, hash: (input: string) => number): Evaluation",
+      starter: "// A gate's rules are checked in order. A rule matches when every one of its
+// conditions holds for the user; a missing attribute never holds. The first
+// matching rule decides: the user is in when
+//   hash(gate.salt + user.userId) % 10000 < passPercentage * 100
+// and out otherwise, with that rule's id either way. No rule matches: off,
+// with ruleId \"default\". `hash` is given to you; do not write your own.
+export type Value = string | number | boolean;
+export type Condition =
+  | { field: string; op: \"eq\"; value: Value }
+  | { field: string; op: \"in\"; values: Value[] }
+  | { field: string; op: \"gte\"; value: number };
+export type Rule = { id: string; conditions: Condition[]; passPercentage: number }; // 0 to 100
+export type Gate = { name: string; salt: string; rules: Rule[] };
+export type User = { userId: string; attributes: Record<string, Value> };
+export type Evaluation = { value: boolean; ruleId: string };
+
+export function evaluate(gate: Gate, user: User, hash: (input: string) => number): Evaluation {
+  // todo
+  return { value: false, ruleId: \"default\" };
+}",
+      harness: "import * as solution from \"./solution\";
+
+const show = (v: unknown) => JSON.stringify(v) ?? \"undefined\";
+
+function attempt(f: () => unknown): string {
+  try {
+    return show(f());
+  } catch (error) {
+    return `threw ${error}`;
+  }
+}
+
+// FNV-1a, 32-bit: deterministic, unsigned, and the same in every browser.
+export function fnv1a(input: string): number {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < input.length; i++) {
+    h ^= input.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return h;
+}
+
+type Gate = solution.Gate;
+type User = solution.User;
+const user = (userId: string, attributes: User[\"attributes\"] = {}): User => ({ userId, attributes });
+const gate = (rules: solution.Rule[], salt = \"s1\"): Gate => ({ name: \"new_checkout\", salt, rules });
+
+const employees: solution.Rule = {
+  id: \"employees\",
+  conditions: [{ field: \"email_domain\", op: \"eq\", value: \"amplitude.com\" }],
+  passPercentage: 100,
+};
+const beta: solution.Rule = {
+  id: \"beta_countries\",
+  conditions: [{ field: \"country\", op: \"in\", values: [\"NZ\", \"CA\"] }],
+  passPercentage: 100,
+};
+const bigSpenders: solution.Rule = {
+  id: \"big_spenders\",
+  conditions: [{ field: \"lifetime_spend\", op: \"gte\", value: 1000 }],
+  passPercentage: 100,
+};
+const everyone = (passPercentage: number): solution.Rule => ({ id: \"everyone\", conditions: [], passPercentage });
+
+export function run(): [string, string, string][] {
+  if (typeof solution.evaluate !== \"function\") throw new Error(\"__signature_mismatch__\");
+  const ev = (g: Gate, u: User) => () => solution.evaluate(g, u, fnv1a);
+  const halfIn = () => {
+    const g = gate([everyone(50)]);
+    let passed = 0;
+    for (let i = 0; i < 1000; i++) if (solution.evaluate(g, user(`user-${i}`), fnv1a).value) passed++;
+    return passed;
+  };
+  return [
+    [\"no rules: off by default\", show({ value: false, ruleId: \"default\" }), attempt(ev(gate([]), user(\"u1\")))],
+    [\"eq matches\", show({ value: true, ruleId: \"employees\" }), attempt(ev(gate([employees]), user(\"u1\", { email_domain: \"amplitude.com\" })))],
+    [\"eq is strict: 1 is not \\\"1\\\"\", show({ value: false, ruleId: \"default\" }), attempt(ev(
+      gate([{ id: \"r\", conditions: [{ field: \"plan\", op: \"eq\", value: 1 }], passPercentage: 100 }]),
+      user(\"u1\", { plan: \"1\" }),
+    ))],
+    [\"in matches one of the list\", show({ value: true, ruleId: \"beta_countries\" }), attempt(ev(gate([beta]), user(\"u1\", { country: \"CA\" })))],
+    [\"gte includes the boundary\", show({ value: true, ruleId: \"big_spenders\" }), attempt(ev(gate([bigSpenders]), user(\"u1\", { lifetime_spend: 1000 })))],
+    [\"gte below the boundary falls through\", show({ value: false, ruleId: \"default\" }), attempt(ev(gate([bigSpenders]), user(\"u1\", { lifetime_spend: 999 })))],
+    [\"gte on a string never holds\", show({ value: false, ruleId: \"default\" }), attempt(ev(gate([bigSpenders]), user(\"u1\", { lifetime_spend: \"5000\" })))],
+    [\"a missing attribute does not match\", show({ value: false, ruleId: \"default\" }), attempt(ev(gate([employees, beta]), user(\"u1\", { plan: \"pro\" })))],
+    [\"all conditions must hold\", show({ value: false, ruleId: \"default\" }), attempt(ev(
+      gate([{ id: \"both\", conditions: [...beta.conditions, ...bigSpenders.conditions], passPercentage: 100 }]),
+      user(\"u1\", { country: \"NZ\", lifetime_spend: 10 }),
+    ))],
+    [\"first matching rule wins\", show({ value: true, ruleId: \"employees\" }), attempt(ev(
+      gate([employees, beta]),
+      user(\"u1\", { email_domain: \"amplitude.com\", country: \"NZ\" }),
+    ))],
+    [\"no match falls through to the next rule\", show({ value: true, ruleId: \"beta_countries\" }), attempt(ev(
+      gate([employees, beta]),
+      user(\"u1\", { email_domain: \"gmail.com\", country: \"NZ\" }),
+    ))],
+    [\"0% rollout: matched, but off\", show({ value: false, ruleId: \"everyone\" }), attempt(ev(gate([everyone(0)]), user(\"u1\")))],
+    [\"100% rollout: on for everyone\", show([true, true, true]), attempt(() =>
+      [\"a\", \"b\", \"c\"].map((id) => solution.evaluate(gate([everyone(100)]), user(id), fnv1a).value),
+    )],
+    [\"a rule that matches but rolls out off does not fall through\", show({ value: false, ruleId: \"everyone\" }), attempt(ev(
+      gate([everyone(0), employees]),
+      user(\"u1\", { email_domain: \"amplitude.com\" }),
+    ))],
+    [\"empty conditions match everyone\", show(\"everyone\"), attempt(() => solution.evaluate(gate([everyone(37)]), user(\"anyone\"), fnv1a).ruleId)],
+    [\"the bucket uses salt + userId\", show([true, false]), attempt(() => [
+      // fnv1a(\"s1u3\") % 10000 is 293 (inside 20%), fnv1a(\"s1u1\") % 10000 is 5055.
+      solution.evaluate(gate([everyone(20)]), user(\"u3\"), fnv1a).value,
+      solution.evaluate(gate([everyone(20)]), user(\"u1\"), fnv1a).value,
+    ])],
+    [\"stable: same user, same answer, every call\", show(true), attempt(() => {
+      const g = gate([everyone(50)]);
+      const first = solution.evaluate(g, user(\"u42\"), fnv1a);
+      for (let i = 0; i < 20; i++) if (show(solution.evaluate(g, user(\"u42\"), fnv1a)) !== show(first)) return false;
+      return true;
+    })],
+    [\"50% of 1000 users is about half, and exactly the same half each run\", show(HALF), attempt(halfIn)],
+  ];
+}
+
+// Worked out once with this fnv1a; any correct evaluate gets the same count.
+const HALF = 501;",
+      graded: True,
+    ),
+  )
+}
+
 pub fn nc01_contains_duplicate() -> Embedded {
   Embedded(
     solutions: [
@@ -13858,8 +15147,1628 @@ export function run(): [string, string, string][] {
   )
 }
 
+pub fn tsf01_running_totals() -> Embedded {
+  Embedded(
+    solutions: [
+      #(
+        "For...of Loop",
+        "O(n) time · O(n) space",
+        "The plain version, and the one to write first in an interview. totals is a const because the variable never points at a different array; push changes what is inside it. total is a let because += reassigns it. for...of hands you each value; for...in would hand you the indexes as strings.",
+        "// A `let` for the number that changes, a `const` for the list you fill.
+export function runningTotals(nums: number[]): number[] {
+  const totals: number[] = [];
+  let total = 0;
+  for (const n of nums) {
+    total += n;
+    totals.push(total);
+  }
+  return totals;
+}",
+      ),
+      #(
+        "Map With a Closure",
+        "O(n) time · O(n) space",
+        "map already builds a new array of the same length, so all that is left is the sum. The arrow function can see total because it was declared in the enclosing function, and total += n evaluates to the new total. The parentheses are for the reader: they say \"yes, this assignment is the return value\".",
+        "// The callback closes over `total`; an assignment returns the value assigned.
+export function runningTotals(nums: number[]): number[] {
+  let total = 0;
+  return nums.map((n) => (total += n));
+}",
+      ),
+    ],
+    check: Check(
+      signature: "export function runningTotals(nums: number[]): number[]",
+      starter: "// Practise: `let` for a value you reassign, `const` for one you don't,
+// `for...of` over an array, and `push`.
+export function runningTotals(nums: number[]): number[] {
+  // todo
+  return [];
+}",
+      harness: "import * as solution from \"./solution\";
+
+const show = (v: unknown) => JSON.stringify(v) ?? \"undefined\";
+
+// A case that throws shows the error as its actual value instead of
+// stopping the whole run.
+function attempt(f: () => unknown): string {
+  try {
+    return show(f());
+  } catch (error) {
+    return `threw ${error}`;
+  }
+}
+
+export function run(): [string, string, string][] {
+  if (typeof solution.runningTotals !== \"function\") throw new Error(\"__signature_mismatch__\");
+  const { runningTotals } = solution;
+  return [
+    [\"an empty list\", show([]), attempt(() => runningTotals([]))],
+    [\"one number\", show([5]), attempt(() => runningTotals([5]))],
+    [\"1, 2, 3\", show([1, 3, 6]), attempt(() => runningTotals([1, 2, 3]))],
+    [\"negatives\", show([3, 2, 0]), attempt(() => runningTotals([3, -1, -2]))],
+    [\"zeros\", show([0, 0]), attempt(() => runningTotals([0, 0]))],
+    [
+      \"does not change its input\",
+      show([1, 2]),
+      attempt(() => {
+        const input = [1, 2];
+        runningTotals(input);
+        return input;
+      }),
+    ],
+  ];
+}",
+      graded: True,
+    ),
+  )
+}
+
+pub fn tsf02_score_label() -> Embedded {
+  Embedded(
+    solutions: [
+      #(
+        "Declare, Then Assign",
+        "O(1) time · O(1) space",
+        "The shape people write when they want a single return. The one rule: declare result above the if with let and assign it inside each branch with plain =. Writing const result = \"fail\" inside a branch makes a new variable that disappears at that branch's closing brace, and the return then fails with \"result is not defined\". TypeScript also checks that every branch assigns it.",
+        "// One `let` declared before the branches, so it still exists after them.
+export function label(score: number): string {
+  let result: string;
+  if (!Number.isInteger(score) || score < 0 || score > 100) {
+    result = \"invalid\";
+  } else if (score < 50) {
+    result = \"fail\";
+  } else if (score < 80) {
+    result = \"pass\";
+  } else {
+    result = \"distinction\";
+  }
+  return result;
+}",
+      ),
+      #(
+        "Early Returns",
+        "O(1) time · O(1) space",
+        "The validity check goes first, because -5 is also \"below 50\". After that each if only runs when the ones above it did not return, so the ranges need no lower bounds and there is no else anywhere. Nothing is declared, so there is no block-scope mistake to make.",
+        "// Early returns: each check ends the function, so no variable is needed.
+export function label(score: number): string {
+  if (!Number.isInteger(score) || score < 0 || score > 100) return \"invalid\";
+  if (score < 50) return \"fail\";
+  if (score < 80) return \"pass\";
+  return \"distinction\";
+}",
+      ),
+    ],
+    check: Check(
+      signature: "export function label(score: number): string",
+      starter: "// Practise: block scope. A `const` or `let` declared inside { } is gone at
+// the closing }. Write it once with `let result` declared before the if,
+// then again with early returns.
+export function label(score: number): string {
+  // todo
+  return \"\";
+}",
+      harness: "import * as solution from \"./solution\";
+
+const show = (v: unknown) => JSON.stringify(v) ?? \"undefined\";
+
+// A case that throws shows the error as its actual value instead of
+// stopping the whole run.
+function attempt(f: () => unknown): string {
+  try {
+    return show(f());
+  } catch (error) {
+    return `threw ${error}`;
+  }
+}
+
+export function run(): [string, string, string][] {
+  if (typeof solution.label !== \"function\") throw new Error(\"__signature_mismatch__\");
+  const { label } = solution;
+  const cases: [number, string][] = [
+    [-1, \"invalid\"],
+    [101, \"invalid\"],
+    [50.5, \"invalid\"],
+    [NaN, \"invalid\"],
+    [0, \"fail\"],
+    [49, \"fail\"],
+    [50, \"pass\"],
+    [79, \"pass\"],
+    [80, \"distinction\"],
+    [100, \"distinction\"],
+  ];
+  return cases.map(([score, want]): [string, string, string] => [
+    `label(${score})`,
+    show(want),
+    attempt(() => label(score)),
+  ]);
+}",
+      graded: True,
+    ),
+  )
+}
+
+pub fn tsf03_counter() -> Embedded {
+  Embedded(
+    solutions: [
+      #(
+        "Class With Private Fields",
+        "O(1) per call · O(1) space",
+        "The shape to reach for when there is more state or more methods. #value is truly private: code outside the class cannot read it, unlike a TypeScript private. One trap the closure does not have: pulling a method off the object (const { next } = counter; next()) loses this, so call it as counter.next().",
+        "export type Counter = { next(): number; peek(): number; reset(): void };
+
+// The same state in private #fields that nothing outside the class can reach.
+class StepCounter implements Counter {
+  readonly #start: number;
+  readonly #step: number;
+  #value: number;
+
+  constructor(start: number, step: number) {
+    this.#start = start;
+    this.#step = step;
+    this.#value = start;
+  }
+
+  next(): number {
+    this.#value += this.#step;
+    return this.#value;
+  }
+
+  peek(): number {
+    return this.#value;
+  }
+
+  reset(): void {
+    this.#value = this.#start;
+  }
+}
+
+export function makeCounter(start = 0, step = 1): Counter {
+  return new StepCounter(start, step);
+}",
+      ),
+      #(
+        "Closure",
+        "O(1) per call · O(1) space",
+        "value is declared inside makeCounter, so every call gets a fresh one, and the returned functions still see it after makeCounter has returned: that is what a closure is. Default parameters (start = 0, step = 1) apply when the argument is missing. Method shorthand (next() { ... }) and an arrow (peek: () => value) both work here.",
+        "export type Counter = { next(): number; peek(): number; reset(): void };
+
+// A closure: `value` belongs to this one call of makeCounter, and the three
+// functions it returns keep it alive.
+export function makeCounter(start = 0, step = 1): Counter {
+  let value = start;
+  return {
+    next() {
+      value += step;
+      return value;
+    },
+    peek: () => value,
+    reset() {
+      value = start;
+    },
+  };
+}",
+      ),
+    ],
+    check: Check(
+      signature: "export function makeCounter(start = 0, step = 1): Counter",
+      starter: "export type Counter = { next(): number; peek(): number; reset(): void };
+
+// Practise: a closure. Variables declared inside makeCounter stay alive for
+// the functions it returns, and each call to makeCounter gets its own.
+// Then try it again as a class with private #fields.
+export function makeCounter(start = 0, step = 1): Counter {
+  // todo
+  return { next: () => 0, peek: () => 0, reset: () => {} };
+}",
+      harness: "import * as solution from \"./solution\";
+
+const show = (v: unknown) => JSON.stringify(v) ?? \"undefined\";
+
+// A case that throws shows the error as its actual value instead of
+// stopping the whole run.
+function attempt(f: () => unknown): string {
+  try {
+    return show(f());
+  } catch (error) {
+    return `threw ${error}`;
+  }
+}
+
+export function run(): [string, string, string][] {
+  if (typeof solution.makeCounter !== \"function\") throw new Error(\"__signature_mismatch__\");
+  const { makeCounter } = solution;
+  return [
+    [
+      \"next() counts up from 0 by 1\",
+      show([1, 2, 2]),
+      attempt(() => {
+        const c = makeCounter();
+        return [c.next(), c.next(), c.peek()];
+      }),
+    ],
+    [
+      \"peek() does not move it\",
+      show([3, 3, 4]),
+      attempt(() => {
+        const c = makeCounter(3);
+        return [c.peek(), c.peek(), c.next()];
+      }),
+    ],
+    [
+      \"a start and a step\",
+      show([15, 20]),
+      attempt(() => {
+        const c = makeCounter(10, 5);
+        return [c.next(), c.next()];
+      }),
+    ],
+    [
+      \"a negative step\",
+      show([-2, -4]),
+      attempt(() => {
+        const c = makeCounter(0, -2);
+        return [c.next(), c.next()];
+      }),
+    ],
+    [
+      \"reset() goes back to the start\",
+      show([0, 8]),
+      attempt(() => {
+        const c = makeCounter();
+        c.next();
+        c.next();
+        c.reset();
+        const d = makeCounter(7);
+        d.next();
+        d.next();
+        d.reset();
+        return [c.peek(), d.next()];
+      }),
+    ],
+    [
+      \"two counters never share a value\",
+      show([2, 1]),
+      attempt(() => {
+        const a = makeCounter();
+        const b = makeCounter();
+        a.next();
+        a.next();
+        b.next();
+        return [a.peek(), b.peek()];
+      }),
+    ],
+  ];
+}",
+      graded: True,
+    ),
+  )
+}
+
+pub fn tsf04_grid_neighbors() -> Embedded {
+  Embedded(
+    solutions: [
+      #(
+        "Loop and Push",
+        "O(1) time · O(1) space",
+        "No destructuring at all: point[0] and point[1] by index, the four candidates written out, and one loop that keeps those on the board. Perfectly good interview code, and the version to write if the arrow syntax is slowing you down. On the board means 0 <= x < width; x === width is already off the edge.",
+        "export type Point = [number, number];
+
+// Every candidate spelled out, then one loop keeps the ones on the board.
+export function neighbors(point: Point, width: number, height: number): Point[] {
+  const x = point[0];
+  const y = point[1];
+  const candidates: Point[] = [
+    [x, y - 1],
+    [x, y + 1],
+    [x - 1, y],
+    [x + 1, y],
+  ];
+  const result: Point[] = [];
+  for (const candidate of candidates) {
+    const onBoard =
+      candidate[0] >= 0 && candidate[0] < width && candidate[1] >= 0 && candidate[1] < height;
+    if (onBoard) result.push(candidate);
+  }
+  return result;
+}",
+      ),
+      #(
+        "Direction Table",
+        "O(1) time · O(1) space",
+        "The same move Snake makes with DELTA: the four directions are data, so adding diagonals later is four more rows, not four more ifs. Both destructures need care. In the parameter list, [x, y]: Point splits the tuple. In an arrow, ([dx, dy]) => needs the parentheses: without them JavaScript cannot tell a destructuring pattern from an array.",
+        "export type Point = [number, number]; // [x, y]; row 0 is the top
+
+const DIRECTIONS: Point[] = [
+  [0, -1], // up
+  [0, 1], // down
+  [-1, 0], // left
+  [1, 0], // right
+];
+
+// Destructure in the parameter list; an arrow taking [dx, dy] needs ( ).
+export function neighbors([x, y]: Point, width: number, height: number): Point[] {
+  return DIRECTIONS.map(([dx, dy]): Point => [x + dx, y + dy]).filter(
+    ([nx, ny]) => nx >= 0 && nx < width && ny >= 0 && ny < height,
+  );
+}",
+      ),
+    ],
+    check: Check(
+      signature: "export function neighbors([x, y]: Point, width: number, height: number): Point[]",
+      starter: "export type Point = [number, number]; // [x, y]; row 0 is the top
+
+// Practise: tuple types, destructuring in parameters, a direction table,
+// then .map followed by .filter.
+export function neighbors([x, y]: Point, width: number, height: number): Point[] {
+  // todo
+  return [];
+}",
+      harness: "import * as solution from \"./solution\";
+
+const show = (v: unknown) => JSON.stringify(v) ?? \"undefined\";
+
+// A case that throws shows the error as its actual value instead of
+// stopping the whole run.
+function attempt(f: () => unknown): string {
+  try {
+    return show(f());
+  } catch (error) {
+    return `threw ${error}`;
+  }
+}
+
+export function run(): [string, string, string][] {
+  if (typeof solution.neighbors !== \"function\") throw new Error(\"__signature_mismatch__\");
+  const { neighbors } = solution;
+  return [
+    [\"the middle of a 3x3 board has four\", show([[1, 0], [1, 2], [0, 1], [2, 1]]), attempt(() => neighbors([1, 1], 3, 3))],
+    [\"the top-left corner has two\", show([[0, 1], [1, 0]]), attempt(() => neighbors([0, 0], 3, 3))],
+    [\"the bottom-right corner has two\", show([[2, 1], [1, 2]]), attempt(() => neighbors([2, 2], 3, 3))],
+    [\"the top edge has three\", show([[1, 1], [0, 0], [2, 0]]), attempt(() => neighbors([1, 0], 3, 3))],
+    [\"a 1x1 board has none\", show([]), attempt(() => neighbors([0, 0], 1, 1))],
+    [\"a board one row high\", show([[1, 0], [3, 0]]), attempt(() => neighbors([2, 0], 5, 1))],
+  ];
+}",
+      graded: True,
+    ),
+  )
+}
+
+pub fn tsf05_describe_user() -> Embedded {
+  Embedded(
+    solutions: [
+      #(
+        "Field Access With ?? and ||",
+        "O(t) time · O(t) space",
+        "The difference between the two fallbacks is the lesson. user.role ?? \"member\" only replaces null or undefined, so \"\" survives. user.name.trim() || \"anonymous\" replaces anything falsy, which is what you want for a blank name, since \"\" is falsy. Use || on a role and the empty-role test fails.",
+        "export type User = { name: string; role?: string; tags?: string[] };
+
+// No destructuring: read each field, fill gaps with ?? and ||.
+export function describe(user: User): string {
+  const name = user.name.trim() || \"anonymous\";
+  const role = user.role ?? \"member\";
+  let text = name + \" (\" + role + \")\";
+  for (const tag of user.tags ?? []) {
+    text += \" #\" + tag;
+  }
+  return text;
+}",
+      ),
+      #(
+        "Destructuring With Defaults",
+        "O(t) time · O(t) space",
+        "{ name, role = \"member\", tags = [] }: User pulls the fields out and fills in the missing ones in one line. A default only applies when the value is undefined, which is exactly what the prompt asks for: an empty role stays empty. Template literals (`${shown} (${role})`) keep the spaces and brackets readable.",
+        "export type User = { name: string; role?: string; tags?: string[] };
+
+// Defaults in the destructure apply only when the field is undefined.
+export function describe({ name, role = \"member\", tags = [] }: User): string {
+  const shown = name.trim() === \"\" ? \"anonymous\" : name.trim();
+  const hashtags = tags.map((tag) => ` #${tag}`).join(\"\");
+  return `${shown} (${role})${hashtags}`;
+}",
+      ),
+    ],
+    check: Check(
+      signature: "export function describe({ name, role = \"member\", tags = [] }: User): string",
+      starter: "export type User = { name: string; role?: string; tags?: string[] };
+
+// Practise: destructuring an object parameter with defaults, template
+// literals, and the difference between ?? and ||.
+export function describe(user: User): string {
+  // todo
+  return \"\";
+}",
+      harness: "import * as solution from \"./solution\";
+
+const show = (v: unknown) => JSON.stringify(v) ?? \"undefined\";
+
+// A case that throws shows the error as its actual value instead of
+// stopping the whole run.
+function attempt(f: () => unknown): string {
+  try {
+    return show(f());
+  } catch (error) {
+    return `threw ${error}`;
+  }
+}
+
+export function run(): [string, string, string][] {
+  if (typeof solution.describe !== \"function\") throw new Error(\"__signature_mismatch__\");
+  const { describe } = solution;
+  return [
+    [\"just a name\", show(\"Ana (member)\"), attempt(() => describe({ name: \"Ana\" }))],
+    [\"a role\", show(\"Ana (admin)\"), attempt(() => describe({ name: \"Ana\", role: \"admin\" }))],
+    [\"tags\", show(\"Ana (member) #new #beta\"), attempt(() => describe({ name: \"Ana\", tags: [\"new\", \"beta\"] }))],
+    [\"no tags in the list\", show(\"Ana (member)\"), attempt(() => describe({ name: \"Ana\", tags: [] }))],
+    [\"the name is trimmed\", show(\"Ben (member)\"), attempt(() => describe({ name: \"  Ben  \" }))],
+    [\"a blank name is anonymous\", show(\"anonymous (member)\"), attempt(() => describe({ name: \"   \" }))],
+    [\"an empty role stays empty\", show(\"Ana ()\"), attempt(() => describe({ name: \"Ana\", role: \"\" }))],
+    [
+      \"everything at once\",
+      show(\"Cat (owner) #vip\"),
+      attempt(() => describe({ name: \" Cat\", role: \"owner\", tags: [\"vip\"] })),
+    ],
+  ];
+}",
+      graded: True,
+    ),
+  )
+}
+
+pub fn tsf06_rows_to_records() -> Embedded {
+  Embedded(
+    solutions: [
+      #(
+        "Loop With continue",
+        "O(n) time · O(n) space",
+        "for...of can destructure each row straight into name and score. continue skips a blank row, and players.length + 1 is the next rank, so there is no counter to keep in step. { name, score } is shorthand for { name: name, score: score }.",
+        "export type Player = { name: string; score: number; rank: number };
+
+// The rank is how many players are already in the list, plus one.
+export function toPlayers(rows: [string, number][]): Player[] {
+  const players: Player[] = [];
+  for (const [name, score] of rows) {
+    if (name === \"\") continue;
+    players.push({ name, score, rank: players.length + 1 });
+  }
+  return players;
+}",
+      ),
+      #(
+        "Filter, Then Map",
+        "O(n) time · O(n) space",
+        "Two things to get right. First, an arrow returning an object needs parentheses: => ({ name, score }), or JavaScript reads the braces as a function body and returns undefined. Second, the order: map's index i counts the array it is called on, so filtering first gives ranks 1, 2, 3 with no gaps where the blank rows were.",
+        "export type Player = { name: string; score: number; rank: number };
+
+// filter first, so map's index counts only the rows that are kept.
+export function toPlayers(rows: [string, number][]): Player[] {
+  return rows
+    .filter(([name]) => name !== \"\")
+    .map(([name, score], i) => ({ name, score, rank: i + 1 }));
+}",
+      ),
+    ],
+    check: Check(
+      signature: "export function toPlayers(rows: [string, number][]): Player[]",
+      starter: "export type Player = { name: string; score: number; rank: number };
+
+// Practise: returning an object from an arrow function, => ({ ... }),
+// shorthand properties, map's index argument, and filter before map.
+export function toPlayers(rows: [string, number][]): Player[] {
+  // todo
+  return [];
+}",
+      harness: "import * as solution from \"./solution\";
+
+const show = (v: unknown) => JSON.stringify(v) ?? \"undefined\";
+
+// A case that throws shows the error as its actual value instead of
+// stopping the whole run.
+function attempt(f: () => unknown): string {
+  try {
+    return show(f());
+  } catch (error) {
+    return `threw ${error}`;
+  }
+}
+
+export function run(): [string, string, string][] {
+  if (typeof solution.toPlayers !== \"function\") throw new Error(\"__signature_mismatch__\");
+  const { toPlayers } = solution;
+  return [
+    [\"no rows\", show([]), attempt(() => toPlayers([]))],
+    [
+      \"ranks count from 1 in row order\",
+      show([{ name: \"Ana\", score: 5, rank: 1 }, { name: \"Ben\", score: 3, rank: 2 }]),
+      attempt(() => toPlayers([[\"Ana\", 5], [\"Ben\", 3]])),
+    ],
+    [
+      \"a blank first row takes no rank\",
+      show([{ name: \"Ana\", score: 5, rank: 1 }, { name: \"Ben\", score: 3, rank: 2 }]),
+      attempt(() => toPlayers([[\"\", 1], [\"Ana\", 5], [\"Ben\", 3]])),
+    ],
+    [
+      \"a blank row in the middle\",
+      show([{ name: \"Ana\", score: 5, rank: 1 }, { name: \"Cat\", score: 9, rank: 2 }]),
+      attempt(() => toPlayers([[\"Ana\", 5], [\"\", 7], [\"Cat\", 9]])),
+    ],
+    [\"only blank rows\", show([]), attempt(() => toPlayers([[\"\", 1], [\"\", 2]]))],
+  ];
+}",
+      graded: True,
+    ),
+  )
+}
+
+pub fn tsf07_top_scores() -> Embedded {
+  Embedded(
+    solutions: [
+      #(
+        "Pick the Best, n Times",
+        "O(n·k) time · O(n) space",
+        "No sort at all: scan for the best player left, move it to the result, repeat. It is the brute force to say out loud first, and for a small n it does less work than sorting everything. The while condition handles n larger than the list and n of 0 or less without special cases.",
+        "export type Player = { name: string; score: number };
+
+function beats(a: Player, b: Player): boolean {
+  return a.score > b.score || (a.score === b.score && a.name < b.name);
+}
+
+// Brute force: find the best of what is left, n times.
+export function top(players: Player[], n: number): Player[] {
+  const left = [...players];
+  const result: Player[] = [];
+  while (result.length < n && left.length > 0) {
+    let best = 0;
+    for (let i = 1; i < left.length; i++) {
+      if (beats(left[i], left[best])) best = i;
+    }
+    result.push(left[best]);
+    left.splice(best, 1);
+  }
+  return result;
+}",
+      ),
+      #(
+        "Sort a Copy",
+        "O(n log n) time · O(n) space",
+        "Three traps in one line. sort without a comparator compares as strings, so [9, 10, 100] sorts as 10, 100, 9. sort changes the array in place, so [...players] copies it first. slice(0, n) with a negative n counts from the end (slice(0, -1) is everything but the last), hence Math.max(0, n). The comparator returns b.score - a.score for highest first, then falls back to the names.",
+        "export type Player = { name: string; score: number };
+
+// Negative when a should come first, positive when b should.
+function byScoreThenName(a: Player, b: Player): number {
+  if (a.score !== b.score) return b.score - a.score; // higher score first
+  return a.name < b.name ? -1 : a.name > b.name ? 1 : 0;
+}
+
+export function top(players: Player[], n: number): Player[] {
+  // sort changes the array it is called on, so sort a copy.
+  return [...players].sort(byScoreThenName).slice(0, Math.max(0, n));
+}",
+      ),
+    ],
+    check: Check(
+      signature: "export function top(players: Player[], n: number): Player[]",
+      starter: "export type Player = { name: string; score: number };
+
+// Practise: sort with a comparator, copying before you sort, and slice.
+export function top(players: Player[], n: number): Player[] {
+  // todo
+  return [];
+}",
+      harness: "import * as solution from \"./solution\";
+
+const show = (v: unknown) => JSON.stringify(v) ?? \"undefined\";
+
+// A case that throws shows the error as its actual value instead of
+// stopping the whole run.
+function attempt(f: () => unknown): string {
+  try {
+    return show(f());
+  } catch (error) {
+    return `threw ${error}`;
+  }
+}
+
+const roster = () => [
+  { name: \"Dan\", score: 10 },
+  { name: \"Ana\", score: 9 },
+  { name: \"Cat\", score: 100 },
+  { name: \"Ben\", score: 10 },
+];
+
+export function run(): [string, string, string][] {
+  if (typeof solution.top !== \"function\") throw new Error(\"__signature_mismatch__\");
+  const { top } = solution;
+  return [
+    [\"the top 1\", show([{ name: \"Cat\", score: 100 }]), attempt(() => top(roster(), 1))],
+    [
+      \"scores compare as numbers, ties go in name order\",
+      show([{ name: \"Cat\", score: 100 }, { name: \"Ben\", score: 10 }, { name: \"Dan\", score: 10 }]),
+      attempt(() => top(roster(), 3)),
+    ],
+    [
+      \"n bigger than the list gives everyone\",
+      show([
+        { name: \"Cat\", score: 100 },
+        { name: \"Ben\", score: 10 },
+        { name: \"Dan\", score: 10 },
+        { name: \"Ana\", score: 9 },
+      ]),
+      attempt(() => top(roster(), 10)),
+    ],
+    [\"n of 0\", show([]), attempt(() => top(roster(), 0))],
+    [\"a negative n\", show([]), attempt(() => top(roster(), -1))],
+    [\"no players\", show([]), attempt(() => top([], 3))],
+    [
+      \"does not reorder the input\",
+      show([\"Dan\", \"Ana\", \"Cat\", \"Ben\"]),
+      attempt(() => {
+        const players = roster();
+        top(players, 2);
+        return players.map((p) => p.name);
+      }),
+    ],
+  ];
+}",
+      graded: True,
+    ),
+  )
+}
+
+pub fn tsf08_order_summary() -> Embedded {
+  Embedded(
+    solutions: [
+      #(
+        "One Loop",
+        "O(n) time · O(n) space",
+        "The starting values carry the edge cases: total 0, \"any\" false, \"all\" true, \"first\" null. Each line in the loop updates one answer. The firstBulkSku === null check is what makes it the first match, not the last. Five passes and one pass are both O(n); pick whichever you can write without stopping.",
+        "export type Item = { sku: string; priceCents: number; qty: number; inStock: boolean };
+export type Summary = {
+  totalCents: number;
+  anyOutOfStock: boolean;
+  allUnderTenDollars: boolean;
+  firstBulkSku: string | null;
+  skus: string[];
+};
+
+// Every answer starts at its \"nothing seen yet\" value; one pass updates all five.
+export function summarize(items: Item[]): Summary {
+  let totalCents = 0;
+  let anyOutOfStock = false;
+  let allUnderTenDollars = true;
+  let firstBulkSku: string | null = null;
+  const skus: string[] = [];
+  for (const item of items) {
+    totalCents += item.priceCents * item.qty;
+    if (!item.inStock) anyOutOfStock = true;
+    if (item.priceCents >= 1000) allUnderTenDollars = false;
+    if (firstBulkSku === null && item.qty >= 10) firstBulkSku = item.sku;
+    skus.push(item.sku);
+  }
+  return { totalCents, anyOutOfStock, allUnderTenDollars, firstBulkSku, skus };
+}",
+      ),
+      #(
+        "Array Methods",
+        "O(n) time · O(n) space",
+        "reduce for a total (always give it the starting 0), some for \"any\", every for \"all\", find for \"the first\", map for \"each\". find returns undefined when nothing matches, so ?.sku reads the sku only if there is one and ?? null turns the leftover undefined into null. On an empty list every returns true: nothing breaks the rule.",
+        "export type Item = { sku: string; priceCents: number; qty: number; inStock: boolean };
+export type Summary = {
+  totalCents: number;
+  anyOutOfStock: boolean;
+  allUnderTenDollars: boolean;
+  firstBulkSku: string | null;
+  skus: string[];
+};
+
+// One array method per question.
+export function summarize(items: Item[]): Summary {
+  return {
+    totalCents: items.reduce((sum, item) => sum + item.priceCents * item.qty, 0),
+    anyOutOfStock: items.some((item) => !item.inStock),
+    allUnderTenDollars: items.every((item) => item.priceCents < 1000),
+    firstBulkSku: items.find((item) => item.qty >= 10)?.sku ?? null,
+    skus: items.map((item) => item.sku),
+  };
+}",
+      ),
+    ],
+    check: Check(
+      signature: "export function summarize(items: Item[]): Summary",
+      starter: "export type Item = { sku: string; priceCents: number; qty: number; inStock: boolean };
+export type Summary = {
+  totalCents: number;
+  anyOutOfStock: boolean;
+  allUnderTenDollars: boolean;
+  firstBulkSku: string | null;
+  skus: string[];
+};
+
+// Practise: reduce, some, every, find (with ?. and ??), and map.
+export function summarize(items: Item[]): Summary {
+  // todo
+  return { totalCents: 0, anyOutOfStock: false, allUnderTenDollars: false, firstBulkSku: null, skus: [] };
+}",
+      harness: "import * as solution from \"./solution\";
+
+const show = (v: unknown) => JSON.stringify(v) ?? \"undefined\";
+
+// A case that throws shows the error as its actual value instead of
+// stopping the whole run.
+function attempt(f: () => unknown): string {
+  try {
+    return show(f());
+  } catch (error) {
+    return `threw ${error}`;
+  }
+}
+
+const pen = { sku: \"pen\", priceCents: 150, qty: 12, inStock: true };
+const mug = { sku: \"mug\", priceCents: 899, qty: 1, inStock: false };
+const lamp = { sku: \"lamp\", priceCents: 2500, qty: 2, inStock: true };
+const tape = { sku: \"tape\", priceCents: 1000, qty: 30, inStock: true };
+
+export function run(): [string, string, string][] {
+  if (typeof solution.summarize !== \"function\") throw new Error(\"__signature_mismatch__\");
+  const { summarize } = solution;
+  return [
+    [
+      \"an empty order\",
+      show({ totalCents: 0, anyOutOfStock: false, allUnderTenDollars: true, firstBulkSku: null, skus: [] }),
+      attempt(() => summarize([])),
+    ],
+    [
+      \"one item\",
+      show({ totalCents: 1800, anyOutOfStock: false, allUnderTenDollars: true, firstBulkSku: \"pen\", skus: [\"pen\"] }),
+      attempt(() => summarize([pen])),
+    ],
+    [
+      \"a mixed order\",
+      show({
+        totalCents: 899 + 5000,
+        anyOutOfStock: true,
+        allUnderTenDollars: false,
+        firstBulkSku: null,
+        skus: [\"mug\", \"lamp\"],
+      }),
+      attempt(() => summarize([mug, lamp])),
+    ],
+    [
+      \"the first bulk item wins, and $10.00 is not under $10\",
+      show({
+        totalCents: 1800 + 30000,
+        anyOutOfStock: false,
+        allUnderTenDollars: false,
+        firstBulkSku: \"tape\",
+        skus: [\"tape\", \"pen\"],
+      }),
+      attempt(() => summarize([tape, pen])),
+    ],
+  ];
+}",
+      graded: True,
+    ),
+  )
+}
+
+pub fn tsf09_group_by() -> Embedded {
+  Embedded(
+    solutions: [
+      #(
+        "Reduce",
+        "O(n) time · O(n) space",
+        "reduce carries one value (here the groups object) through every item and hands back whatever the callback returns, so the callback must end with return groups. The starting {} needs its type spelled out (as Record<string, T[]>), or TypeScript infers {} and refuses groups[key]. Most people find the loop easier to read; know both.",
+        "// The same bucket-filling, threaded through reduce instead of a loop.
+export function groupBy<T>(items: T[], keyOf: (item: T) => string): Record<string, T[]> {
+  return items.reduce(
+    (groups, item) => {
+      const key = keyOf(item);
+      if (!Object.hasOwn(groups, key)) groups[key] = [];
+      groups[key].push(item);
+      return groups;
+    },
+    {} as Record<string, T[]>,
+  );
+}",
+      ),
+      #(
+        "Loop Into Buckets",
+        "O(n) time · O(n) space",
+        "The pattern behind counting, indexing and grouping: for each item, work out its key, make the bucket if it is missing, push. The generic <T> lets one function group numbers, strings or objects; keyOf is the caller's callback. Object.hasOwn matters for keys like \"constructor\": every {} inherits one, so groups[\"constructor\"] is a function, not undefined, and push would throw.",
+        "// <T> means \"any item type\"; keyOf is a function you are handed.
+export function groupBy<T>(items: T[], keyOf: (item: T) => string): Record<string, T[]> {
+  const groups: Record<string, T[]> = {};
+  for (const item of items) {
+    const key = keyOf(item);
+    // hasOwn, not groups[key] === undefined: {} already has a \"constructor\".
+    if (!Object.hasOwn(groups, key)) groups[key] = [];
+    groups[key].push(item);
+  }
+  return groups;
+}",
+      ),
+    ],
+    check: Check(
+      signature: "export function groupBy<T>(items: T[], keyOf: (item: T) => string): Record<string, T[]>",
+      starter: "// Practise: a generic function (<T>), a callback parameter, a Record, and
+// Object.hasOwn. Keys appear in the order they are first seen.
+export function groupBy<T>(items: T[], keyOf: (item: T) => string): Record<string, T[]> {
+  // todo
+  return {};
+}",
+      harness: "import * as solution from \"./solution\";
+
+const show = (v: unknown) => JSON.stringify(v) ?? \"undefined\";
+
+// A case that throws shows the error as its actual value instead of
+// stopping the whole run.
+function attempt(f: () => unknown): string {
+  try {
+    return show(f());
+  } catch (error) {
+    return `threw ${error}`;
+  }
+}
+
+export function run(): [string, string, string][] {
+  if (typeof solution.groupBy !== \"function\") throw new Error(\"__signature_mismatch__\");
+  const { groupBy } = solution;
+  return [
+    [\"no items\", show({}), attempt(() => groupBy([], (x: string) => x))],
+    [
+      \"words by first letter\",
+      show({ a: [\"apple\", \"avocado\"], b: [\"banana\"] }),
+      attempt(() => groupBy([\"apple\", \"banana\", \"avocado\"], (w) => w[0])),
+    ],
+    [
+      \"keys come in the order first seen\",
+      show({ odd: [1, 3], even: [2, 4] }),
+      attempt(() => groupBy([1, 2, 3, 4], (n) => (n % 2 === 0 ? \"even\" : \"odd\"))),
+    ],
+    [
+      \"objects by a field\",
+      show({ ios: [{ id: 1, os: \"ios\" }, { id: 3, os: \"ios\" }], web: [{ id: 2, os: \"web\" }] }),
+      attempt(() =>
+        groupBy(
+          [
+            { id: 1, os: \"ios\" },
+            { id: 2, os: \"web\" },
+            { id: 3, os: \"ios\" },
+          ],
+          (u) => u.os,
+        ),
+      ),
+    ],
+    [
+      \"a key called constructor\",
+      show({ constructor: [\"constructor\"], toString: [\"toString\"] }),
+      attempt(() => groupBy([\"constructor\", \"toString\"], (w) => w)),
+    ],
+  ];
+}",
+      graded: True,
+    ),
+  )
+}
+
+pub fn tsf10_word_counts() -> Embedded {
+  Embedded(
+    solutions: [
+      #(
+        "Object.create(null)",
+        "O(n + k log k) time · O(k) space",
+        "With an ordinary {} the word \"constructor\" breaks it: counts[\"constructor\"] is an inherited function, so ?? 0 keeps the function and + 1 glues \"1\" onto its source text. Object.create(null) makes an object with no prototype, so every key starts undefined. Object.entries then gives the same pairs [...map] did.",
+        "// A plain object works too, if it has no prototype: Object.create(null).
+export function wordCounts(text: string): [string, number][] {
+  const counts: Record<string, number> = Object.create(null);
+  const words = text.toLowerCase().match(/[a-z]+/g) ?? [];
+  for (const word of words) {
+    counts[word] = (counts[word] ?? 0) + 1;
+  }
+  return Object.entries(counts).sort((p, q) => q[1] - p[1] || p[0].localeCompare(q[0]));
+}",
+      ),
+      #(
+        "Map",
+        "O(n + k log k) time · O(k) space",
+        "Map is the counting structure to reach for: get, set, and any string is a safe key. counts.get(word) ?? 0 handles a word seen for the first time. match returns null, not [], when nothing matches, hence ?? []. [...counts] turns the Map into [word, count] pairs, and the comparator sorts by count (y - x, highest first), falling back to the words when that is 0.",
+        "// A Map: any string is a safe key, and it keeps insertion order.
+export function wordCounts(text: string): [string, number][] {
+  const counts = new Map<string, number>();
+  for (const word of text.toLowerCase().match(/[a-z]+/g) ?? []) {
+    counts.set(word, (counts.get(word) ?? 0) + 1);
+  }
+  // Most frequent first; equal counts in alphabetical order.
+  return [...counts].sort(([a, x], [b, y]) => y - x || (a < b ? -1 : 1));
+}",
+      ),
+    ],
+    check: Check(
+      signature: "export function wordCounts(text: string): [string, number][]",
+      starter: "// Practise: Map (get, set), ?? for a missing value, a regex match that can
+// return null, and sorting [word, count] pairs. Words are runs of a-z
+// after lowercasing.
+export function wordCounts(text: string): [string, number][] {
+  // todo
+  return [];
+}",
+      harness: "import * as solution from \"./solution\";
+
+const show = (v: unknown) => JSON.stringify(v) ?? \"undefined\";
+
+// A case that throws shows the error as its actual value instead of
+// stopping the whole run.
+function attempt(f: () => unknown): string {
+  try {
+    return show(f());
+  } catch (error) {
+    return `threw ${error}`;
+  }
+}
+
+export function run(): [string, string, string][] {
+  if (typeof solution.wordCounts !== \"function\") throw new Error(\"__signature_mismatch__\");
+  const { wordCounts } = solution;
+  return [
+    [\"an empty string\", show([]), attempt(() => wordCounts(\"\"))],
+    [\"no words at all\", show([]), attempt(() => wordCounts(\"123 ... !!\"))],
+    [\"most frequent first\", show([[\"the\", 2], [\"cat\", 1]]), attempt(() => wordCounts(\"the cat the\"))],
+    [\"case and punctuation are ignored\", show([[\"hi\", 3]]), attempt(() => wordCounts(\"Hi, hi! HI.\"))],
+    [\"ties in alphabetical order\", show([[\"a\", 1], [\"b\", 1], [\"c\", 1]]), attempt(() => wordCounts(\"c b a\"))],
+    [
+      \"words that are also object properties\",
+      show([[\"constructor\", 2], [\"tostring\", 1]]),
+      attempt(() => wordCounts(\"constructor toString constructor\")),
+    ],
+  ];
+}",
+      graded: True,
+    ),
+  )
+}
+
+pub fn tsf11_dedupe() -> Embedded {
+  Embedded(
+    solutions: [
+      #(
+        "indexOf",
+        "O(n²) time · O(n) space",
+        "indexOf returns the position of the first copy, so an id whose own position is later than that is a repeat. It reads well and is fine for short lists, but each indexOf scans from the start: say \"this is O(n²), a Set makes it O(n)\" before an interviewer has to ask.",
+        "// Brute force: indexOf finds the first copy, so a later copy is a repeat.
+export function dedupe(ids: string[]): string[] {
+  return ids.filter((id, i) => ids.indexOf(id) === i);
+}
+
+export function firstRepeat(ids: string[]): string | null {
+  for (let i = 0; i < ids.length; i++) {
+    if (ids.indexOf(ids[i]) < i) return ids[i];
+  }
+  return null;
+}",
+      ),
+      #(
+        "Set",
+        "O(n) time · O(n) space",
+        "new Set(ids) drops the repeats and keeps the first copy of each in order, and [...set] turns it back into an array. For the first repeat, a seen set answers \"have I met this before?\" in O(1); the first id that says yes is the answer, which in a, b, b, a is b, not a.",
+        "// A Set keeps insertion order and ignores repeats.
+export function dedupe(ids: string[]): string[] {
+  return [...new Set(ids)];
+}
+
+export function firstRepeat(ids: string[]): string | null {
+  const seen = new Set<string>();
+  for (const id of ids) {
+    if (seen.has(id)) return id;
+    seen.add(id);
+  }
+  return null;
+}",
+      ),
+    ],
+    check: Check(
+      signature: "export function dedupe(ids: string[]): string[]
+
+export function firstRepeat(ids: string[]): string | null",
+      starter: "// Practise: Set (add, has), [...new Set(x)], and early return from a loop.
+export function dedupe(ids: string[]): string[] {
+  // todo
+  return [];
+}
+
+// The first id that appears for a second time, or null.
+export function firstRepeat(ids: string[]): string | null {
+  // todo
+  return null;
+}",
+      harness: "import * as solution from \"./solution\";
+
+const show = (v: unknown) => JSON.stringify(v) ?? \"undefined\";
+
+// A case that throws shows the error as its actual value instead of
+// stopping the whole run.
+function attempt(f: () => unknown): string {
+  try {
+    return show(f());
+  } catch (error) {
+    return `threw ${error}`;
+  }
+}
+
+export function run(): [string, string, string][] {
+  if (typeof solution.dedupe !== \"function\" || typeof solution.firstRepeat !== \"function\") {
+    throw new Error(\"__signature_mismatch__\");
+  }
+  const { dedupe, firstRepeat } = solution;
+  return [
+    [\"dedupe: empty\", show([]), attempt(() => dedupe([]))],
+    [\"dedupe keeps the first copy, in order\", show([\"a\", \"b\", \"c\"]), attempt(() => dedupe([\"a\", \"b\", \"a\", \"c\", \"b\"]))],
+    [\"dedupe: case matters\", show([\"A\", \"a\"]), attempt(() => dedupe([\"A\", \"a\"]))],
+    [
+      \"dedupe does not change its input\",
+      show([\"x\", \"x\"]),
+      attempt(() => {
+        const ids = [\"x\", \"x\"];
+        dedupe(ids);
+        return ids;
+      }),
+    ],
+    [\"firstRepeat: empty\", show(null), attempt(() => firstRepeat([]))],
+    [\"firstRepeat: no repeats\", show(null), attempt(() => firstRepeat([\"x\", \"y\"]))],
+    [\"firstRepeat: the first id seen twice\", show(\"b\"), attempt(() => firstRepeat([\"a\", \"b\", \"b\", \"a\"]))],
+    [\"firstRepeat: a, b, a, b\", show(\"a\"), attempt(() => firstRepeat([\"a\", \"b\", \"a\", \"b\"]))],
+  ];
+}",
+      graded: True,
+    ),
+  )
+}
+
+pub fn tsf12_merge_settings() -> Embedded {
+  Embedded(
+    solutions: [
+      #(
+        "Field by Field",
+        "O(f) time · O(f) space",
+        "Boring and impossible to get wrong: every field is overrides ?? base, and every object in the result is a new literal, so nothing is shared with base. ?? treats undefined as \"not set\", which is exactly the rule. The cost is that a new setting means editing this function, which the spread version does not need.",
+        "export type Notifications = { email: boolean; push: boolean };
+export type Settings = { theme: \"light\" | \"dark\"; fontSize: number; notifications: Notifications };
+export type Overrides = {
+  theme?: Settings[\"theme\"];
+  fontSize?: number;
+  notifications?: Partial<Notifications>;
+};
+
+// Every field built by hand: new objects all the way down.
+export function withOverrides(base: Settings, overrides: Overrides): Settings {
+  const n = overrides.notifications ?? {};
+  return {
+    theme: overrides.theme ?? base.theme,
+    fontSize: overrides.fontSize ?? base.fontSize,
+    notifications: {
+      email: n.email ?? base.notifications.email,
+      push: n.push ?? base.notifications.push,
+    },
+  };
+}",
+      ),
+      #(
+        "Nested Spread",
+        "O(f) time · O(f) space",
+        "{ ...base, ...overrides } almost works, with two holes. Spread is shallow: notifications would be the very same object as base's, or be replaced wholesale, so it gets its own spread. And spread copies undefined values, so { fontSize: undefined } would wipe the base font size; defined() strips those using Object.entries, filter and Object.fromEntries. Rest destructuring ({ notifications = {}, ...rest }) splits the nested field from the flat ones.",
+        "export type Notifications = { email: boolean; push: boolean };
+export type Settings = { theme: \"light\" | \"dark\"; fontSize: number; notifications: Notifications };
+export type Overrides = {
+  theme?: Settings[\"theme\"];
+  fontSize?: number;
+  notifications?: Partial<Notifications>;
+};
+
+/** A copy of obj without the keys whose value is undefined. */
+function defined<T extends object>(obj: T): Partial<T> {
+  return Object.fromEntries(
+    Object.entries(obj).filter(([, value]) => value !== undefined),
+  ) as Partial<T>;
+}
+
+// Spread copies one level, so the nested object is spread again.
+export function withOverrides(base: Settings, overrides: Overrides): Settings {
+  const { notifications = {}, ...rest } = overrides;
+  return {
+    ...base,
+    ...defined(rest),
+    notifications: { ...base.notifications, ...defined(notifications) },
+  };
+}",
+      ),
+    ],
+    check: Check(
+      signature: "export function withOverrides(base: Settings, overrides: Overrides): Settings",
+      starter: "export type Notifications = { email: boolean; push: boolean };
+export type Settings = { theme: \"light\" | \"dark\"; fontSize: number; notifications: Notifications };
+export type Overrides = {
+  theme?: Settings[\"theme\"];
+  fontSize?: number;
+  notifications?: Partial<Notifications>;
+};
+
+// Practise: object spread, why it is only one level deep, Partial<T>, and
+// Object.entries / Object.fromEntries. Never change base or overrides.
+export function withOverrides(base: Settings, overrides: Overrides): Settings {
+  // todo
+  return base;
+}",
+      harness: "import * as solution from \"./solution\";
+
+const show = (v: unknown) => JSON.stringify(v) ?? \"undefined\";
+
+// A case that throws shows the error as its actual value instead of
+// stopping the whole run.
+function attempt(f: () => unknown): string {
+  try {
+    return show(f());
+  } catch (error) {
+    return `threw ${error}`;
+  }
+}
+
+const base = (): solution.Settings => ({
+  theme: \"light\",
+  fontSize: 14,
+  notifications: { email: true, push: false },
+});
+
+export function run(): [string, string, string][] {
+  if (typeof solution.withOverrides !== \"function\") throw new Error(\"__signature_mismatch__\");
+  const { withOverrides } = solution;
+  return [
+    [\"no overrides\", show(base()), attempt(() => withOverrides(base(), {}))],
+    [\"a top-level field\", show({ ...base(), theme: \"dark\" }), attempt(() => withOverrides(base(), { theme: \"dark\" }))],
+    [
+      \"one nested field keeps the other\",
+      show({ ...base(), notifications: { email: true, push: true } }),
+      attempt(() => withOverrides(base(), { notifications: { push: true } })),
+    ],
+    [\"undefined leaves the base value\", show(base()), attempt(() => withOverrides(base(), { fontSize: undefined }))],
+    [
+      \"undefined inside notifications too\",
+      show(base()),
+      attempt(() => withOverrides(base(), { notifications: { email: undefined } })),
+    ],
+    [
+      \"the result shares nothing with base\",
+      show(base()),
+      attempt(() => {
+        const b = base();
+        const result = withOverrides(b, {});
+        result.notifications.email = false;
+        result.fontSize = 99;
+        return b;
+      }),
+    ],
+    [
+      \"the overrides are not changed\",
+      show({ notifications: { push: true } }),
+      attempt(() => {
+        const overrides = { notifications: { push: true } };
+        withOverrides(base(), overrides);
+        return overrides;
+      }),
+    ],
+  ];
+}",
+      graded: True,
+    ),
+  )
+}
+
+pub fn tsf13_next_light() -> Embedded {
+  Embedded(
+    solutions: [
+      #(
+        "Switch With a never Check",
+        "O(1) time · O(1) space",
+        "A switch over a union type, one case per colour, each returning. The default branch assigns light to a variable of type never: if someone adds \"flashing\" to Light and forgets a case, that line becomes a compile error. after still uses % 3, so the loop runs at most twice.",
+        "export type Light = \"green\" | \"yellow\" | \"red\";
+
+export function next(light: Light): Light {
+  switch (light) {
+    case \"green\":
+      return \"yellow\";
+    case \"yellow\":
+      return \"red\";
+    case \"red\":
+      return \"green\";
+    default: {
+      // If a new colour is added to Light, this line stops compiling.
+      const unhandled: never = light;
+      throw new Error(`unknown light: ${unhandled}`);
+    }
+  }
+}
+
+export function canGo(light: Light): boolean {
+  return light === \"green\";
+}
+
+export function after(light: Light, steps: number): Light {
+  let current = light;
+  for (let i = 0; i < steps % 3; i++) {
+    current = next(current);
+  }
+  return current;
+}",
+      ),
+      #(
+        "Lookup Table",
+        "O(1) time · O(1) space",
+        "Record<Light, Light> makes TypeScript check that every colour has a next colour, and next becomes one lookup: the same trick as Snake's OPPOSITE table. For after, the lights repeat every three steps, so (index + steps) % 3 lands on the answer directly. A loop of a billion steps would hang the test.",
+        "export type Light = \"green\" | \"yellow\" | \"red\";
+
+// A lookup table, like Snake's OPPOSITE: the rules are data.
+const NEXT: Record<Light, Light> = { green: \"yellow\", yellow: \"red\", red: \"green\" };
+const ORDER: Light[] = [\"green\", \"yellow\", \"red\"];
+
+export function next(light: Light): Light {
+  return NEXT[light];
+}
+
+export function canGo(light: Light): boolean {
+  return light === \"green\";
+}
+
+// The cycle repeats every 3 steps, so only steps % 3 of them matter.
+export function after(light: Light, steps: number): Light {
+  const i = ORDER.indexOf(light);
+  return ORDER[(i + steps) % ORDER.length];
+}",
+      ),
+    ],
+    check: Check(
+      signature: "export function next(light: Light): Light
+
+export function canGo(light: Light): boolean
+
+export function after(light: Light, steps: number): Light",
+      starter: "export type Light = \"green\" | \"yellow\" | \"red\";
+
+// Practise: a union type, a Record<Light, Light> lookup table (like Snake's
+// OPPOSITE), switch, and % for something that repeats.
+export function next(light: Light): Light {
+  // todo
+  return light;
+}
+
+export function canGo(light: Light): boolean {
+  // todo
+  return false;
+}
+
+// The light after `steps` changes. steps is a whole number, 0 or more.
+export function after(light: Light, steps: number): Light {
+  // todo
+  return light;
+}",
+      harness: "import * as solution from \"./solution\";
+
+const show = (v: unknown) => JSON.stringify(v) ?? \"undefined\";
+
+// A case that throws shows the error as its actual value instead of
+// stopping the whole run.
+function attempt(f: () => unknown): string {
+  try {
+    return show(f());
+  } catch (error) {
+    return `threw ${error}`;
+  }
+}
+
+export function run(): [string, string, string][] {
+  const { next, canGo, after } = solution;
+  if (typeof next !== \"function\" || typeof canGo !== \"function\" || typeof after !== \"function\") {
+    throw new Error(\"__signature_mismatch__\");
+  }
+  return [
+    [\"green, then yellow, then red, then green\", show([\"yellow\", \"red\", \"green\"]), attempt(() => [next(\"green\"), next(\"yellow\"), next(\"red\")])],
+    [\"only green means go\", show([true, false, false]), attempt(() => [canGo(\"green\"), canGo(\"yellow\"), canGo(\"red\")])],
+    [\"after 0 steps nothing changes\", show(\"green\"), attempt(() => after(\"green\", 0))],
+    [\"after 2 steps\", show(\"green\"), attempt(() => after(\"yellow\", 2))],
+    [\"after 4 steps goes round once and one more\", show(\"yellow\"), attempt(() => after(\"green\", 4))],
+    [\"after a billion steps, instantly\", show(\"green\"), attempt(() => after(\"red\", 1_000_000_000))],
+  ];
+}",
+      graded: True,
+    ),
+  )
+}
+
+pub fn tsf14_parse_command() -> Embedded {
+  Embedded(
+    solutions: [
+      #(
+        "Handler Table",
+        "O(n) time · O(n) space",
+        "Each command becomes a small function in a table, and parse looks the word up. Adding a command means adding one entry. The trap is the lookup: HANDLERS[\"toString\"] finds a function every object inherits, so check Object.hasOwn first, or build the table with Object.create(null) or a Map. Throwing in one place, when a handler returns null, keeps the error message consistent.",
+        "export type Command =
+  | { kind: \"move\"; dx: number; dy: number }
+  | { kind: \"say\"; text: string }
+  | { kind: \"quit\" };
+
+// Each handler returns a Command, or null when the arguments are wrong.
+type Handler = (args: string[]) => Command | null;
+
+const HANDLERS: Record<string, Handler> = {
+  move: (args) => {
+    if (args.length !== 2) return null;
+    const [dx, dy] = args.map(Number);
+    return Number.isInteger(dx) && Number.isInteger(dy) ? { kind: \"move\", dx, dy } : null;
+  },
+  say: (args) => (args.length > 0 ? { kind: \"say\", text: args.join(\" \") } : null),
+  quit: (args) => (args.length === 0 ? { kind: \"quit\" } : null),
+};
+
+export function parse(line: string): Command {
+  const [word, ...args] = line.trim().split(/\\s+/);
+  const name = word.toLowerCase();
+  // hasOwn, or \"toString\" would find a function every object inherits.
+  const handler = Object.hasOwn(HANDLERS, name) ? HANDLERS[name] : undefined;
+  const command = handler ? handler(args) : null;
+  if (command === null) throw new Error(`bad command: ${line}`);
+  return command;
+}",
+      ),
+      #(
+        "Switch on the First Word",
+        "O(n) time · O(n) space",
+        "const [word, ...args] = line.trim().split(/\\s+/) splits on any run of spaces and peels off the first word in one line. Each case either returns or breaks out to the single throw at the bottom, so there is one place that rejects bad input. The return type is a discriminated union: the kind field tells TypeScript (and the caller) which other fields exist.",
+        "export type Command =
+  | { kind: \"move\"; dx: number; dy: number }
+  | { kind: \"say\"; text: string }
+  | { kind: \"quit\" };
+
+function wholeNumber(text: string, line: string): number {
+  const n = Number(text);
+  if (!Number.isInteger(n)) throw new Error(`bad command: ${line}`);
+  return n;
+}
+
+// Split into a word and its arguments, then one case per command.
+export function parse(line: string): Command {
+  const [word, ...args] = line.trim().split(/\\s+/);
+  switch (word.toLowerCase()) {
+    case \"move\":
+      if (args.length !== 2) break;
+      return { kind: \"move\", dx: wholeNumber(args[0], line), dy: wholeNumber(args[1], line) };
+    case \"say\":
+      if (args.length === 0) break;
+      return { kind: \"say\", text: args.join(\" \") };
+    case \"quit\":
+      if (args.length !== 0) break;
+      return { kind: \"quit\" };
+  }
+  throw new Error(`bad command: ${line}`);
+}",
+      ),
+    ],
+    check: Check(
+      signature: "export function parse(line: string): Command",
+      starter: "export type Command =
+  | { kind: \"move\"; dx: number; dy: number }
+  | { kind: \"say\"; text: string }
+  | { kind: \"quit\" };
+
+// Practise: rest destructuring (const [word, ...args] = ...), switch,
+// a discriminated union, and throw new Error(...).
+export function parse(line: string): Command {
+  // todo
+  return { kind: \"quit\" };
+}",
+      harness: "import * as solution from \"./solution\";
+
+const show = (v: unknown) => JSON.stringify(v) ?? \"undefined\";
+
+// A case that throws shows the error as its actual value instead of
+// stopping the whole run.
+function attempt(f: () => unknown): string {
+  try {
+    return show(f());
+  } catch (error) {
+    return `threw ${error}`;
+  }
+}
+
+// Any Error counts: the message wording is up to you.
+function outcome(f: () => unknown): string {
+  try {
+    return show(f());
+  } catch (error) {
+    return error instanceof Error ? \"throws an Error\" : `threw ${error}`;
+  }
+}
+
+export function run(): [string, string, string][] {
+  if (typeof solution.parse !== \"function\") throw new Error(\"__signature_mismatch__\");
+  const { parse } = solution;
+  const ok: [string, unknown][] = [
+    [\"move 2 -1\", { kind: \"move\", dx: 2, dy: -1 }],
+    [\"  MOVE 0 0  \", { kind: \"move\", dx: 0, dy: 0 }],
+    [\"say hello   world\", { kind: \"say\", text: \"hello world\" }],
+    [\"quit\", { kind: \"quit\" }],
+    [\"Quit\", { kind: \"quit\" }],
+  ];
+  const bad = [\"\", \"   \", \"jump\", \"move 1\", \"move 1.5 2\", \"move a b\", \"say\", \"quit now\", \"toString\"];
+  return [
+    ...ok.map(([line, want]): [string, string, string] => [`\"${line}\"`, show(want), outcome(() => parse(line))]),
+    ...bad.map((line): [string, string, string] => [`\"${line}\" is rejected`, \"throws an Error\", outcome(() => parse(line))]),
+  ];
+}",
+      graded: True,
+    ),
+  )
+}
+
+pub fn tsf15_parse_config() -> Embedded {
+  Embedded(
+    solutions: [
+      #(
+        "Rule Table",
+        "O(n) time · O(n) space",
+        "The checks become data: a field name, an optional fallback, a predicate. The loop applies them in order and stops at the first failure, so adding a field is one row. readJson wraps JSON.parse in a small result of its own, which keeps try/catch out of the main function. The price is a cast at the end (config as Config), because TypeScript cannot follow the loop.",
+        "export type Config = { host: string; port: number; debug: boolean };
+export type Result = { ok: true; config: Config } | { ok: false; error: string };
+
+type Rule = { field: keyof Config; fallback?: unknown; valid: (value: unknown) => boolean };
+
+// One row per field, checked in this order; the first failure wins.
+const RULES: Rule[] = [
+  { field: \"host\", fallback: \"localhost\", valid: (v) => typeof v === \"string\" && v !== \"\" },
+  {
+    field: \"port\",
+    valid: (v) => typeof v === \"number\" && Number.isInteger(v) && v >= 1 && v <= 65535,
+  },
+  { field: \"debug\", fallback: false, valid: (v) => typeof v === \"boolean\" },
+];
+
+function readJson(json: string): { ok: true; value: unknown } | { ok: false } {
+  try {
+    return { ok: true, value: JSON.parse(json) };
+  } catch {
+    return { ok: false };
+  }
+}
+
+export function parseConfig(json: string): Result {
+  const parsed = readJson(json);
+  if (!parsed.ok) return { ok: false, error: \"invalid JSON\" };
+  const data = parsed.value;
+  if (typeof data !== \"object\" || data === null || Array.isArray(data)) {
+    return { ok: false, error: \"not an object\" };
+  }
+  const record = data as Record<string, unknown>;
+  const config: Record<string, unknown> = {};
+  for (const { field, fallback, valid } of RULES) {
+    const value = record[field] === undefined ? fallback : record[field];
+    if (!valid(value)) return { ok: false, error: `bad ${field}` };
+    config[field] = value;
+  }
+  return { ok: true, config: config as Config };
+}",
+      ),
+      #(
+        "Guard Clauses",
+        "O(n) time · O(n) space",
+        "Only JSON.parse can throw, so only it goes in the try; a catch with no (error) is fine when you do not need the error. After that, data is unknown, and each typeof check narrows it: typeof null is \"object\" and so is an array, hence the two extra checks. Destructuring defaults fill in host and debug, and each rule returns as soon as it fails, so the first problem is the one reported.",
+        "export type Config = { host: string; port: number; debug: boolean };
+export type Result = { ok: true; config: Config } | { ok: false; error: string };
+
+// try/catch around the one call that throws, then guard clauses in order.
+export function parseConfig(json: string): Result {
+  let data: unknown;
+  try {
+    data = JSON.parse(json);
+  } catch {
+    return { ok: false, error: \"invalid JSON\" };
+  }
+  if (typeof data !== \"object\" || data === null || Array.isArray(data)) {
+    return { ok: false, error: \"not an object\" };
+  }
+  const { host = \"localhost\", port, debug = false } = data as Record<string, unknown>;
+  if (typeof host !== \"string\" || host === \"\") return { ok: false, error: \"bad host\" };
+  if (typeof port !== \"number\" || !Number.isInteger(port) || port < 1 || port > 65535) {
+    return { ok: false, error: \"bad port\" };
+  }
+  if (typeof debug !== \"boolean\") return { ok: false, error: \"bad debug\" };
+  return { ok: true, config: { host, port, debug } };
+}",
+      ),
+    ],
+    check: Check(
+      signature: "export function parseConfig(json: string): Result",
+      starter: "export type Config = { host: string; port: number; debug: boolean };
+export type Result = { ok: true; config: Config } | { ok: false; error: string };
+
+// Practise: try/catch around JSON.parse, narrowing `unknown` with typeof and
+// Array.isArray, a result union, and guard clauses that return early.
+export function parseConfig(json: string): Result {
+  // todo
+  return { ok: false, error: \"invalid JSON\" };
+}",
+      harness: "import * as solution from \"./solution\";
+
+const show = (v: unknown) => JSON.stringify(v) ?? \"undefined\";
+
+// A case that throws shows the error as its actual value instead of
+// stopping the whole run.
+function attempt(f: () => unknown): string {
+  try {
+    return show(f());
+  } catch (error) {
+    return `threw ${error}`;
+  }
+}
+
+export function run(): [string, string, string][] {
+  if (typeof solution.parseConfig !== \"function\") throw new Error(\"__signature_mismatch__\");
+  const { parseConfig } = solution;
+  const good = (host: string, port: number, debug: boolean) => ({ ok: true, config: { host, port, debug } });
+  const bad = (error: string) => ({ ok: false, error });
+  const cases: [string, unknown][] = [
+    ['{\"host\":\"db\",\"port\":5432,\"debug\":true}', good(\"db\", 5432, true)],
+    ['{\"port\":80}', good(\"localhost\", 80, false)],
+    ['{\"port\":8080,\"extra\":1}', good(\"localhost\", 8080, false)],
+    [\"{\", bad(\"invalid JSON\")],
+    [\"\", bad(\"invalid JSON\")],
+    [\"[]\", bad(\"not an object\")],
+    [\"null\", bad(\"not an object\")],
+    [\"42\", bad(\"not an object\")],
+    ['{\"host\":\"\",\"port\":80}', bad(\"bad host\")],
+    ['{\"host\":5,\"port\":80}', bad(\"bad host\")],
+    [\"{}\", bad(\"bad port\")],
+    ['{\"port\":\"80\"}', bad(\"bad port\")],
+    ['{\"port\":0}', bad(\"bad port\")],
+    ['{\"port\":65536}', bad(\"bad port\")],
+    ['{\"port\":80.5}', bad(\"bad port\")],
+    ['{\"port\":80,\"debug\":\"yes\"}', bad(\"bad debug\")],
+    ['{\"host\":\"\",\"port\":0}', bad(\"bad host\")],
+  ];
+  return cases.map(([json, want]): [string, string, string] => [
+    `parseConfig(${json === \"\" ? \"an empty string\" : json})`,
+    show(want),
+    attempt(() => parseConfig(json)),
+  ]);
+}",
+      graded: True,
+    ),
+  )
+}
+
 pub fn by_stem(stem: String) -> Result(Embedded, Nil) {
   case stem {
+    "amp1_snake" -> Ok(amp1_snake())
+    "amp2_schema_validator" -> Ok(amp2_schema_validator())
+    "amp3_employee_tree" -> Ok(amp3_employee_tree())
+    "amp4_employee_cycle" -> Ok(amp4_employee_cycle())
+    "amp5_stringify" -> Ok(amp5_stringify())
+    "amp6_feature_gate" -> Ok(amp6_feature_gate())
     "nc01_contains_duplicate" -> Ok(nc01_contains_duplicate())
     "nc02_valid_anagram" -> Ok(nc02_valid_anagram())
     "nc03_two_sum" -> Ok(nc03_two_sum())
@@ -14013,6 +16922,21 @@ pub fn by_stem(stem: String) -> Result(Embedded, Nil) {
     "nc97_interleaving_string" -> Ok(nc97_interleaving_string())
     "nc98_longest_increasing_path" -> Ok(nc98_longest_increasing_path())
     "nc99_distinct_subsequences" -> Ok(nc99_distinct_subsequences())
+    "tsf01_running_totals" -> Ok(tsf01_running_totals())
+    "tsf02_score_label" -> Ok(tsf02_score_label())
+    "tsf03_counter" -> Ok(tsf03_counter())
+    "tsf04_grid_neighbors" -> Ok(tsf04_grid_neighbors())
+    "tsf05_describe_user" -> Ok(tsf05_describe_user())
+    "tsf06_rows_to_records" -> Ok(tsf06_rows_to_records())
+    "tsf07_top_scores" -> Ok(tsf07_top_scores())
+    "tsf08_order_summary" -> Ok(tsf08_order_summary())
+    "tsf09_group_by" -> Ok(tsf09_group_by())
+    "tsf10_word_counts" -> Ok(tsf10_word_counts())
+    "tsf11_dedupe" -> Ok(tsf11_dedupe())
+    "tsf12_merge_settings" -> Ok(tsf12_merge_settings())
+    "tsf13_next_light" -> Ok(tsf13_next_light())
+    "tsf14_parse_command" -> Ok(tsf14_parse_command())
+    "tsf15_parse_config" -> Ok(tsf15_parse_config())
     _ -> Error(Nil)
   }
 }

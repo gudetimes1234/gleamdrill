@@ -1,0 +1,4 @@
+@kind Sort a Copy
+@big-o O(n log n) time · O(n) space
+@order 2
+Three traps in one line. sort without a comparator compares as strings, so [9, 10, 100] sorts as 10, 100, 9. sort changes the array in place, so [...players] copies it first. slice(0, n) with a negative n counts from the end (slice(0, -1) is everything but the last), hence Math.max(0, n). The comparator returns b.score - a.score for highest first, then falls back to the names.

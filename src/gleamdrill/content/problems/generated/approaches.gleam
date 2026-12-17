@@ -13197,6 +13197,1313 @@ use timeout <- result.try(int.parse(timeout))",
         ),
       ]),
     ]
+    "snake" -> [
+      Nudge(
+        "This is a fix-and-finish: before you change a line, run the harness and sort the failures into groups. Each group is one bug. Then ask what one tick of the game does, in order: turn, move the head, check walls, check food, check the body, build the new state.",
+      ),
+      Walk([
+        WalkStep(
+          step: "Run the starter first and read every failing case before editing.",
+          hint: "Which failures share a cause? Group them before you open the code.",
+          why: "In a fix-and-finish screen the interviewer is watching how you debug. Six red cases here come from three bugs and one TODO; naming them out loud (\"growth is broken, the right wall is off by one, reversal is not ignored, self-collision is missing\") is half the grade.",
+          code: [],
+        ),
+        WalkStep(
+          step: "Ignore a turn straight back the way the snake is heading.",
+          hint: "The snake's current heading is stored on the game. Which input should be thrown away?",
+          why: "Reversing would put the head on the neck and kill the snake instantly, so every snake game discards it. A lookup table of opposites keeps this to one line instead of four ifs.",
+          code: [
+            #(
+              "",
+              "const OPPOSITE: Record<Dir, Dir> = { up: \"down\", down: \"up\", left: \"right\", right: \"left\" };
+const next = dir === OPPOSITE[game.dir] ? game.dir : dir;",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "Move the head one cell and die on a wall: valid x is 0 to width - 1.",
+          hint: "The starter checks head[0] > game.width. Which cell does that let through?",
+          why: "The board has width columns, numbered 0 to width - 1, so x === width is already off the board. Off-by-one at the far edge is the classic bug here; the test that catches it is the snake at x = 4 on a 5-wide board moving right.",
+          code: [
+            #(
+              "",
+              "const [dx, dy] = DELTA[next];
+const head: Point = [game.snake[0][0] + dx, game.snake[0][1] + dy];
+if (head[0] < 0 || head[1] < 0 || head[0] >= game.width || head[1] >= game.height) {
+  return { ...game, dir: next, status: \"dead\" };
+}",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "Decide whether this tick eats: is the head on food[0]? An empty queue never eats.",
+          hint: "What should happen to the tail on a tick that eats?",
+          why: "Growing by one means the tail stays where it was this tick. The starter always drops the tail, so the snake moves onto the food but never gets longer. Guard food.length first: an empty queue is a real case once the last food is eaten.",
+          code: [
+            #(
+              "",
+              "const eats = game.food.length > 0 && same(head, game.food[0]);
+const body = eats ? game.snake : game.snake.slice(0, -1);",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "Finish the TODO: die if the head lands on the body, but not on a tail that is moving away.",
+          hint: "Which body do you check against, the one before the move or after it?",
+          why: "On a tick that does not eat, the tail cell is free by the time the head arrives, so chasing your own tail is legal. Checking against the body after the move (body from the previous step) gets this right without a special case.",
+          code: [
+            #(
+              "",
+              "if (body.some((part) => same(part, head))) return { ...game, dir: next, status: \"dead\" };",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "Build a new state; never change the one you were given, and leave a dead game alone.",
+          hint: "Does your step change game.snake or game.food in place anywhere?",
+          why: "A pure step is easy to test, to replay, and to render in React, which compares references. Spread the game and give it new arrays. A dead game returning itself unchanged is one line at the top.",
+          code: [
+            #(
+              "",
+              "if (game.status === \"dead\") return game;
+return { ...game, dir: next, snake: [head, ...body], food: eats ? game.food.slice(1) : game.food };",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "Clean up: name the helpers and say the edge cases out loud.",
+          hint: "What would you tell the interviewer you checked?",
+          why: "One-cell snake, empty food queue, eating the last food, tail chasing, reversing, every wall. Saying the list shows the edge-case habit the screen is graded on, and small helpers (same, DELTA, OPPOSITE) are the \"clean code\" half.",
+          code: [],
+        ),
+      ]),
+      Pseudocode([
+        #(
+          "",
+          "if game is dead: return it unchanged
+next = dir, unless dir is the opposite of game.dir, then game.dir
+head = snake[0] moved one cell in next
+if head is off the board (x < 0, y < 0, x >= width, y >= height):
+    return game with dir = next, status dead
+eats = food is not empty and head == food[0]
+body = eats ? snake : snake without its last cell
+if head is in body:
+    return game with dir = next, status dead
+return new game: dir = next, snake = [head, ...body], food = eats ? food minus its first : food",
+        ),
+      ]),
+    ]
+    "schema-validator" -> [
+      Nudge(
+        "A schema is a tree and so is the value: walk them together. At each node, ask one question (is the type right?) and only if it is, look inside. Carry the path down as a string so an error can say where it is.",
+      ),
+      Walk([
+        WalkStep(
+          step: "Brute force first: validate one flat object by hand, field by field.",
+          hint: "For a flat object with string and number fields, what three things can go wrong?",
+          why: "A field the schema wants is missing, a field has the wrong type, or the object has a field the schema never mentioned. Getting those three right on one level is the whole algorithm; nesting is the same thing again one level down.",
+          code: [],
+        ),
+        WalkStep(
+          step: "Write a typeOf that tells null, arrays and records apart.",
+          hint: "What does typeof return for null, for [] and for {}?",
+          why: "\"object\" for all three. A validator that trusts typeof accepts null as an object and an array as a record. Splitting them first means the type check is a single string comparison with schema.type.",
+          code: [
+            #(
+              "",
+              "function typeOf(value: unknown): string {
+  if (value === null) return \"null\";
+  if (Array.isArray(value)) return \"array\";
+  return typeof value;
+}",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "Check the type at this node; on a mismatch, record one error and do not look inside.",
+          hint: "If tags should be an array and is the string \"a,b\", how many errors is that?",
+          why: "One. Descending into a value of the wrong type produces a cascade of meaningless errors, and an interviewer will ask why \"$.tags\" being a string reported its characters.",
+          code: [
+            #(
+              "",
+              "if (typeOf(value) !== schema.type) {
+  errors.push({ path, reason: \"wrong type\" });
+  return;
+}",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "Recurse: arrays visit each item at path[i], objects visit each property at path.key.",
+          hint: "What path does the third element of tags inside the root get?",
+          why: "\"$.tags[2]\". Building the path on the way down means a node never needs to know its ancestors, and the error message is ready when the check fails.",
+          code: [
+            #(
+              "",
+              "if (schema.type === \"array\") {
+  (value as unknown[]).forEach((item, i) => check(item, schema.items, `${path}[${i}]`, errors));
+}",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "For objects, report missing required fields, then unexpected ones.",
+          hint: "How do you check \"is this key in the schema\" without matching \"toString\"?",
+          why: "The `in` operator walks the prototype chain, so a field named toString or constructor would look declared. Object.hasOwn checks the object's own keys only. Optional fields that are absent are not errors; present ones are still type-checked.",
+          code: [
+            #(
+              "",
+              "for (const [key, child] of Object.entries(schema.properties)) {
+  if (record[key] === undefined) {
+    if (!child.optional) errors.push({ path: `${path}.${key}`, reason: \"missing\" });
+  } else check(record[key], child, `${path}.${key}`, errors);
+}
+for (const key of Object.keys(record)) {
+  if (!Object.hasOwn(schema.properties, key)) errors.push({ path: `${path}.${key}`, reason: \"unexpected field\" });
+}",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "Edge cases, then clean up: empty array, null, wrong root, several errors at once.",
+          hint: "Which inputs would you test before saying you are done?",
+          why: "An empty array is valid. null is never an object. A string where the root object should be is one error at \"$\". A document with four problems reports four, not the first. Then mention the follow-up: deep documents and an explicit stack.",
+          code: [],
+        ),
+      ]),
+      Pseudocode([
+        #(
+          "",
+          "validate(value, schema):
+    errors = []
+    check(value, schema, \"$\")
+    return errors
+check(value, schema, path):
+    if typeOf(value) != schema.type: add (path, wrong type); return
+    if array: for each item i: check(item, schema.items, path + \"[i]\")
+    if object:
+        for each declared key: absent -> missing unless optional; present -> check(child, path + \".key\")
+        for each own key of value not declared: add (path + \".key\", unexpected field)",
+        ),
+      ]),
+    ]
+    "employee-tree-rules" -> [
+      Nudge(
+        "Each rule needs something a node cannot know about itself: its manager's salary, its path from the root, or how many times its id appears in the whole tree. Pass the first two down as you recurse; count the third before you start.",
+      ),
+      Walk([
+        WalkStep(
+          step: "Brute force first: check one employee with no reports against the per-node rules.",
+          hint: "Which rules can you check looking at a single employee and nothing else?",
+          why: "Missing name and too many reports. Starting there gets two rules green and makes clear what the others need from outside the node: the manager's salary, and a view of the whole tree for duplicates.",
+          code: [
+            #(
+              "",
+              "if (e.name.trim() === \"\") flag(\"missing name\");
+if (e.reports.length > MAX_REPORTS) flag(\"too many reports\");",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "Recurse into reports, passing each one its path and its manager's salary.",
+          hint: "What does the root get for a manager salary?",
+          why: "Nothing, so null, and the salary rule skips it. The path grows by \"/\" + id on the way down, so a violation deep in the tree says exactly where it is.",
+          code: [
+            #(
+              "",
+              "const visit = (e: Employee, path: string, managerSalary: number | null): void => {
+  if (managerSalary !== null && e.salary >= managerSalary) flag(\"not paid less than manager\");
+  for (const report of e.reports) visit(report, `${path}/${report.id}`, e.salary);
+};
+visit(root, root.id, null);",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "Count every id in the whole tree before validating, so every copy of a duplicate is flagged.",
+          hint: "If you flag duplicates as you go, which copy gets flagged, and does that depend on the walk order?",
+          why: "Flagging on the second sighting flags one copy and depends on traversal order, so a DFS and a BFS disagree. Counting first makes \"duplicate\" a property of the id, and every copy is reported whatever the order.",
+          code: [
+            #(
+              "",
+              "const seen = new Map<string, number>();
+const count = (e: Employee): void => {
+  seen.set(e.id, (seen.get(e.id) ?? 0) + 1);
+  e.reports.forEach(count);
+};
+count(root);",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "Edge cases: one employee alone, exactly three reports, equal salaries, one node breaking several rules.",
+          hint: "Is a salary equal to the manager's a violation?",
+          why: "Yes: the rule is \"paid less than\", so equal fails. Exactly three reports passes; four fails. One node breaking three rules gets three violations, not one. Saying the boundaries out loud is what the screen grades.",
+          code: [],
+        ),
+        WalkStep(
+          step: "Clean up: one flag helper, one line per rule, and a word on deep trees.",
+          hint: "How would you add a fifth rule?",
+          why: "With each rule as one line it is a one-line change; the breadth-first version makes the rules a table. For a very deep tree, mention that recursion depth is the height and an explicit queue avoids it.",
+          code: [],
+        ),
+      ]),
+      Pseudocode([
+        #(
+          "",
+          "count every id in the tree
+visit(employee, path, managerSalary):
+    if name is blank: violation(path, missing name)
+    if managerSalary is set and salary >= managerSalary: violation(path, not paid less than manager)
+    if more than 3 reports: violation(path, too many reports)
+    if id count > 1: violation(path, duplicate id)
+    for each report: visit(report, path + \"/\" + report.id, salary)
+visit(root, root.id, none)",
+        ),
+      ]),
+    ]
+    "employee-manager-cycle" -> [
+      Nudge(
+        "Each employee has at most one manager, so following managerId from anyone is a walk along a single chain. A chain either reaches the top or comes back to an id it has already passed. What do you need to remember to notice the second case, and can you avoid re-walking chains you have already cleared?",
+      ),
+      Walk([
+        WalkStep(
+          step: "Build a map from id to managerId, so each step up is O(1).",
+          hint: "What should happen when managerId names nobody?",
+          why: "A Map lookup replaces a scan of the list on every step. An id the map does not have counts as the top, which is also how a dangling reference is handled.",
+          code: [
+            #(
+              "",
+              "const manager = new Map(rows.map((r) => [r.id, r.managerId]));",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "Brute force first: from every employee, climb with a fresh set of ids on this climb.",
+          hint: "When does a climb prove there is a cycle?",
+          why: "When it reaches an id already on this climb. This is correct and is the version to write first in a screen: it is O(n²) in the worst case because chains are re-climbed, which gives you the next thing to improve.",
+          code: [
+            #(
+              "",
+              "for (const { id: start } of rows) {
+  const path: string[] = [];
+  const onPath = new Set<string>();
+  let id: string | null = start;
+  while (id !== null && manager.has(id)) {
+    if (onPath.has(id)) return [...path.slice(path.indexOf(id)), id];
+    onPath.add(id);
+    path.push(id);
+    id = manager.get(id)!;
+  }
+}",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "Return only the loop, not the tail that led into it, closed by repeating its first id.",
+          hint: "Walking a > b > c > d > c, which ids are in the cycle?",
+          why: "c and d. The walk's prefix (a, b) leads into the loop but is not part of it; slicing from the first appearance of the repeated id cuts it off. Repeating the first id at the end makes a self-manager read as [\"a\", \"a\"].",
+          code: [],
+        ),
+        WalkStep(
+          step: "Improve: colour ids grey while on the current climb and black once cleared, and stop at black.",
+          hint: "If a climb runs into an id an earlier climb already proved reaches the top, what is left to learn?",
+          why: "Nothing, so stop. Each id turns grey once and black once, which makes the whole scan O(n). Grey, not black, is what proves a cycle: black means \"seen before, on a different climb that ended at the top\".",
+          code: [
+            #(
+              "",
+              "while (id !== null && manager.has(id) && (colour.get(id) ?? WHITE) === WHITE) {
+  colour.set(id, GREY);
+  walk.push(id);
+  id = manager.get(id)!;
+}
+if (id !== null && colour.get(id) === GREY) return [...walk.slice(walk.indexOf(id)), id];
+for (const done of walk) colour.set(done, BLACK);",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "Edge cases: empty list, self-manager, two separate groups, two cycles, a dangling managerId.",
+          hint: "With two cycles, which one is \"the first\"?",
+          why: "The one reached first when starting climbs in list order. An empty list and a lone root have no cycle. A dangling managerId is the top. Saying which one you return, and why, matters as much as returning it.",
+          code: [],
+        ),
+      ]),
+      Pseudocode([
+        #(
+          "",
+          "manager = map id -> managerId
+colour = all white
+for each start in list order, if white:
+    walk = []
+    id = start
+    while id exists and is white: colour grey, add to walk, id = manager[id]
+    if id is grey: return walk from id's first appearance, then id again
+    colour every id in walk black
+return null",
+        ),
+      ]),
+    ]
+    "json-stringify" -> [
+      Nudge(
+        "JSON.stringify is a switch on the type of value with a recursive case for arrays and objects. List the rules the spec has for each type (and the two that are surprising: toJSON goes first, and what \"unrepresentable\" values become) before writing any of it.",
+      ),
+      Walk([
+        WalkStep(
+          step: "Brute force first: primitives only, null, booleans, numbers and plain strings.",
+          hint: "What does JSON.stringify(NaN) return?",
+          why: "\"null\": JSON has no NaN or Infinity, so every non-finite number becomes null. Getting the scalars right first gives you the base case of the recursion and a pile of green tests.",
+          code: [
+            #(
+              "",
+              "if (value === null) return \"null\";
+if (typeof value === \"boolean\") return String(value);
+if (typeof value === \"number\") return Number.isFinite(value) ? String(value) : \"null\";",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "Quote strings: escape quotes, backslashes, the named control characters, other controls as \\u00XX, and lone surrogates.",
+          hint: "Which characters below space have short escapes, and what do the rest become?",
+          why: "\\b \\f \\n \\r \\t have short forms; every other code below 0x20 is \\u followed by four lowercase hex digits. Since ES2019 a surrogate without its partner is escaped too, so the output is always valid UTF-16. Non-ASCII letters and emoji pass through untouched.",
+          code: [
+            #(
+              "",
+              "const special = /[\"\\\\\\u0000-\\u001f]|[\\ud800-\\udbff](?![\\udc00-\\udfff])|(?<![\\ud800-\\udbff])[\\udc00-\\udfff]/g;
+return '\"' + text.replace(special, (ch) => ESCAPES[ch] ?? hex4(ch.charCodeAt(0))) + '\"';",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "Arrays and objects: recurse, and handle what JSON cannot represent.",
+          hint: "undefined in an object field versus undefined in an array: what does each become?",
+          why: "An object drops the field; an array writes null so the indexes still line up. The same goes for functions and symbols. At the top level the result is undefined, not a string.",
+          code: [
+            #(
+              "",
+              "if (Array.isArray(object)) return \"[\" + object.map((item, i) => write(item, String(i)) ?? \"null\").join(\",\") + \"]\";
+const members: string[] = [];
+for (const [k, v] of Object.entries(object)) {
+  const written = write(v, k);
+  if (written !== undefined) members.push(quote(k) + \":\" + written);
+}
+return \"{\" + members.join(\",\") + \"}\";",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "Call toJSON first, with the key, before looking at the type.",
+          hint: "Why does a Date come out as a string?",
+          why: "Date.prototype.toJSON returns its ISO string, and stringify calls toJSON before anything else. It gets the property name (or the index as a string, or \"\" at the top), and if it returns undefined the field is dropped.",
+          code: [
+            #(
+              "",
+              "if ((value !== null && typeof value === \"object\") || typeof value === \"bigint\") {
+  const toJSON = (value as { toJSON?: unknown }).toJSON;
+  if (typeof toJSON === \"function\") value = toJSON.call(value, key);
+}",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "Throw TypeError on a cycle: track ancestors, not everything visited.",
+          hint: "Is [shared, shared] circular?",
+          why: "No: the same object twice side by side is fine. Only an object that contains itself is a cycle, so the check is against the stack of objects currently being written, pushed on entry and popped on exit. A visited set would wrongly throw on shared references.",
+          code: [
+            #(
+              "",
+              "if (ancestors.includes(object)) throw new TypeError(\"Converting circular structure to JSON\");
+ancestors.push(object);
+ancestors.pop();",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "Edge cases and clean up: BigInt throws, Map and Set give {}, keys are quoted with the same escaping.",
+          hint: "Which cases would you list before saying you are done?",
+          why: "NaN, -0 (written 0), control characters, a lone surrogate, undefined in both containers, toJSON with a key, a shared reference, a cycle through an array, BigInt. Then one helper per concern (quote, write, unrepresentable) is the clean-code half.",
+          code: [],
+        ),
+      ]),
+      Pseudocode([
+        #(
+          "",
+          "write(value, key):
+    if value is an object (or bigint) with a toJSON function: value = value.toJSON(key)
+    null -> \"null\"; boolean -> \"true\"/\"false\"; number -> finite ? its string : \"null\"
+    string -> quoted with escapes
+    undefined, function, symbol -> undefined (dropped by an object, null in an array)
+    bigint -> throw TypeError
+    object or array:
+        if it is an ancestor: throw TypeError
+        push it as an ancestor
+        array -> \"[\" + each item written, undefined as null, joined by \",\" + \"]\"
+        object -> \"{\" + each own key with a defined result as \"key\":value, joined by \",\" + \"}\"
+        pop it
+stringify(value) = write(value, \"\")",
+        ),
+      ]),
+    ]
+    "feature-gate-evaluator" -> [
+      Nudge(
+        "Two separate questions: which rule applies to this user (the first whose conditions all hold), and is this user inside that rule's rollout (a hash of salt + userId, bucketed into 0 to 9999)? Keep them apart and the edge cases fall out.",
+      ),
+      Walk([
+        WalkStep(
+          step: "Brute force first: no rules at all gives off, with ruleId \"default\".",
+          hint: "What does a gate with an empty rule list return?",
+          why: "The default: false, \"default\". Writing the fall-through return first means every other step is a way of returning earlier.",
+          code: [#("", "return { value: false, ruleId: \"default\" };")],
+        ),
+        WalkStep(
+          step: "Write one condition check for eq, in and gte, failing on a missing attribute.",
+          hint: "If the user has no country attribute, should country in [NZ, CA] be true, false or an error?",
+          why: "False: a missing attribute never matches, so a rule targeting it skips that user. Object.hasOwn is the honest test for \"missing\". eq is strict, so 1 does not equal \"1\", and gte holds only on numbers.",
+          code: [
+            #(
+              "",
+              "function holds(condition: Condition, user: User): boolean {
+  if (!Object.hasOwn(user.attributes, condition.field)) return false;
+  const actual = user.attributes[condition.field];
+  switch (condition.op) {
+    case \"eq\": return actual === condition.value;
+    case \"in\": return condition.values.includes(actual);
+    case \"gte\": return typeof actual === \"number\" && actual >= condition.value;
+  }
+}",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "Walk the rules in order; the first whose conditions all hold decides.",
+          hint: "What does a rule with an empty conditions list match?",
+          why: "Everyone: every() of an empty list is true, which is how an \"everyone\" rollout rule is written. Order matters: an employee rule listed before a country rule wins for an employee in that country.",
+          code: [
+            #(
+              "",
+              "for (const rule of gate.rules) {
+  if (!rule.conditions.every((c) => holds(c, user))) continue;",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "Bucket the user with the given hash and compare against the percentage.",
+          hint: "If the user matches a rule but falls outside its 20%, do they try the next rule?",
+          why: "No. The matched rule decides, and its answer is false. Falling through would let a user escape a rollout by matching a later rule, and it is what Statsig-style gates do. Use the hash you are given, never Math.random: the same user must get the same answer on every call and every server.",
+          code: [
+            #(
+              "",
+              "const bucket = hash(gate.salt + user.userId) % 10000;
+  return { value: bucket < rule.passPercentage * 100, ruleId: rule.id };
+}",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "Edge cases and clean up: 0%, 100%, the boundary of gte, stability across calls.",
+          hint: "With passPercentage 0, what is the comparison, and can any bucket pass it?",
+          why: "bucket < 0, which nothing passes; with 100 it is bucket < 10000, which everything passes. Strictly less than is what makes both ends exact. Then mention the follow-up: an operator table makes adding operators a one-line change.",
+          code: [],
+        ),
+      ]),
+      Pseudocode([
+        #(
+          "",
+          "for each rule in order:
+    if every condition holds for the user (a missing attribute fails):
+        bucket = hash(salt + userId) % 10000
+        return { value: bucket < passPercentage * 100, ruleId: rule.id }
+return { value: false, ruleId: \"default\" }",
+        ),
+      ]),
+    ]
+    "running-totals" -> [
+      Nudge(
+        "You need one number that changes as you walk the list (so a let) and one list you add to (a const: the variable never changes, only what is inside it).",
+      ),
+      Walk([
+        WalkStep(
+          step: "Set up the result list and the running total.",
+          hint: "Which of the two ever gets reassigned with = or +=?",
+          why: "Only the total. push changes the array's contents, not the variable, so the array can be a const. Reach for const first and switch to let only when you reassign: that habit is what makes block-scope mistakes rare.",
+          code: [
+            #(
+              "",
+              "const totals: number[] = [];
+let total = 0;",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "Walk the numbers, add each one, record the total.",
+          hint: "What does for...of give you on each pass: the index or the value?",
+          why: "The value. for...in gives the keys (as strings) and is meant for objects; for...of is the one for arrays.",
+          code: [
+            #(
+              "",
+              "for (const n of nums) {
+  total += n;
+  totals.push(total);
+}
+return totals;",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "Edge cases, then the one-liner.",
+          hint: "Does an empty list need its own if?",
+          why: "No: the loop runs zero times and returns []. Then rewrite it as nums.map((n) => (total += n)). An assignment evaluates to the new value, so map collects the totals for you.",
+          code: [],
+        ),
+      ]),
+      Pseudocode([
+        #(
+          "",
+          "totals = []
+total = 0
+for each n in nums:
+    total = total + n
+    append total to totals
+return totals",
+        ),
+      ]),
+    ]
+    "score-label" -> [
+      Nudge(
+        "Each branch picks one answer. Either return it right there, or store it in a variable that was declared before the if, so it still exists after the closing brace.",
+      ),
+      Walk([
+        WalkStep(
+          step: "Declare the answer once, before any branch.",
+          hint: "Why does if (ok) { const result = \"pass\"; } return result; fail?",
+          why: "That const lives only inside its braces. By the return it is gone, and you get \"result is not defined\". A let declared above the if is one variable that every branch assigns with plain =.",
+          code: [#("", "let result: string;")],
+        ),
+        WalkStep(
+          step: "Check for invalid scores first.",
+          hint: "Which check has to come first: \"is it valid?\" or \"is it below 50?\"",
+          why: "Validity. -5 is below 50, so checking the ranges first would call it a fail. Number.isInteger turns away 50.5 and NaN in one call.",
+          code: [
+            #(
+              "",
+              "if (!Number.isInteger(score) || score < 0 || score > 100) {
+  result = \"invalid\";
+} else if (score < 50) {
+  result = \"fail\";
+} else if (score < 80) {
+  result = \"pass\";
+} else {
+  result = \"distinction\";
+}
+return result;",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "Clean up with early returns.",
+          hint: "Once each branch returns, do you still need else?",
+          why: "No. A return ends the function, so the next if only runs when nothing above matched. No variable, no else, no scope to get wrong.",
+          code: [
+            #(
+              "",
+              "if (!Number.isInteger(score) || score < 0 || score > 100) return \"invalid\";
+if (score < 50) return \"fail\";
+if (score < 80) return \"pass\";
+return \"distinction\";",
+            ),
+          ],
+        ),
+      ]),
+      Pseudocode([
+        #(
+          "",
+          "if score is not a whole number from 0 to 100: return \"invalid\"
+if score < 50: return \"fail\"
+if score < 80: return \"pass\"
+return \"distinction\"",
+        ),
+      ]),
+    ]
+    "counter-with-reset" -> [
+      Nudge(
+        "The value has to outlive the call to makeCounter. Declare it with let inside makeCounter: the functions you return can still see it (that is a closure), and every call makes a fresh one.",
+      ),
+      Walk([
+        WalkStep(
+          step: "Keep the state in a let inside the factory.",
+          hint: "Where does value live after makeCounter has returned?",
+          why: "In the closure. The returned functions hold on to the variables they use, so value survives. Each call to makeCounter runs its body again, so every counter gets its own value.",
+          code: [#("", "let value = start;")],
+        ),
+        WalkStep(
+          step: "Return an object whose methods read and change it.",
+          hint: "Should next() add and then return, or return and then add?",
+          why: "The prompt says next() returns the new value, so add first. peek is a one-line arrow; next and reset use method shorthand, which reads like a class.",
+          code: [
+            #(
+              "",
+              "return {
+  next() {
+    value += step;
+    return value;
+  },
+  peek: () => value,
+  reset() {
+    value = start;
+  },
+};",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "Edge cases, then the class version.",
+          hint: "What mistake does the \"two counters never share a value\" test catch?",
+          why: "A let declared at the top of the file, outside makeCounter, would be one value shared by every counter. The class version keeps the same three pieces of state in #fields set up by the constructor.",
+          code: [],
+        ),
+      ]),
+      Pseudocode([
+        #(
+          "",
+          "makeCounter(start = 0, step = 1):
+    value = start
+    return {
+        next: value = value + step; return value
+        peek: return value
+        reset: value = start
+    }",
+        ),
+      ]),
+    ]
+    "grid-neighbors" -> [
+      Nudge(
+        "Write the four moves down as data, [dx, dy] pairs, the way Snake's DELTA does. Then it is two passes: map each move to a cell, filter out the cells that fall off the board.",
+      ),
+      Walk([
+        WalkStep(
+          step: "Brute force: write out the four cells by hand.",
+          hint: "With row 0 at the top, is \"up\" y - 1 or y + 1?",
+          why: "y - 1: rows count down the screen, so going up makes y smaller. Writing all four out first gets the order right (up, down, left, right) before you make it clever.",
+          code: [
+            #(
+              "",
+              "const candidates: Point[] = [[x, y - 1], [x, y + 1], [x - 1, y], [x + 1, y]];",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "Keep only the cells on the board.",
+          hint: "On a board 3 wide, which x values exist?",
+          why: "0, 1 and 2. On the board means x >= 0 and x < width; x === width is already off the edge. The same check runs for y with height.",
+          code: [
+            #(
+              "",
+              "return candidates.filter(([nx, ny]) => nx >= 0 && nx < width && ny >= 0 && ny < height);",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "Clean up: a direction table and map.",
+          hint: "Why does map([dx, dy] => ...) fail to parse?",
+          why: "An arrow that destructures its argument needs parentheses around the pattern: ([dx, dy]) =>. Without them JavaScript sees an array literal followed by =>, which is a syntax error.",
+          code: [
+            #(
+              "",
+              "const DIRECTIONS: Point[] = [[0, -1], [0, 1], [-1, 0], [1, 0]];
+return DIRECTIONS.map(([dx, dy]): Point => [x + dx, y + dy]).filter(
+  ([nx, ny]) => nx >= 0 && nx < width && ny >= 0 && ny < height,
+);",
+            ),
+          ],
+        ),
+      ]),
+      Pseudocode([
+        #(
+          "",
+          "for each (dx, dy) in [up, down, left, right]:
+    cell = (x + dx, y + dy)
+    if 0 <= cell.x < width and 0 <= cell.y < height: keep it
+return the kept cells in order",
+        ),
+      ]),
+    ]
+    "describe-user" -> [
+      Nudge(
+        "Three pieces: the name (trimmed, or \"anonymous\"), the role in brackets (default \"member\"), then \" #tag\" for each tag. Get each piece into its own variable, then glue them with a template literal.",
+      ),
+      Walk([
+        WalkStep(
+          step: "Pull the fields out, with defaults for the missing ones.",
+          hint: "In { role = \"member\" }, when does the default kick in: for undefined, for \"\", or both?",
+          why: "Only for undefined. That matches the prompt: a missing role becomes member, an empty one stays empty. tags = [] means you can map over tags without checking it exists.",
+          code: [
+            #(
+              "",
+              "export function describe({ name, role = \"member\", tags = [] }: User): string {",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "Work out the name.",
+          hint: "Why is name.trim() || \"anonymous\" right here when role ?? \"member\" was right for the role?",
+          why: "|| falls back on anything falsy, and \"\" is falsy, so a blank name becomes anonymous. ?? only falls back on null and undefined. Pick the one that matches the rule you are implementing.",
+          code: [#("", "const shown = name.trim() || \"anonymous\";")],
+        ),
+        WalkStep(
+          step: "Build the string with a template literal.",
+          hint: "How do you turn [\"new\", \"beta\"] into \" #new #beta\"?",
+          why: "map each tag to \" #\" + tag, then join with \"\". Joining with \"\" rather than \" \" keeps the leading space attached to each tag, so no tags means no trailing space.",
+          code: [
+            #(
+              "",
+              "const hashtags = tags.map((tag) => ` #${tag}`).join(\"\");
+return `${shown} (${role})${hashtags}`;",
+            ),
+          ],
+        ),
+      ]),
+      Pseudocode([
+        #(
+          "",
+          "name = trim(user.name), or \"anonymous\" if that is empty
+role = user.role if it is defined, else \"member\"
+text = name + \" (\" + role + \")\"
+for each tag: text = text + \" #\" + tag
+return text",
+        ),
+      ]),
+    ]
+    "rows-to-records" -> [
+      Nudge(
+        "Drop the blank rows first, then turn each remaining row into an object. Its rank is its position in the kept list, plus one.",
+      ),
+      Walk([
+        WalkStep(
+          step: "Brute force: a loop that skips blank rows and pushes objects.",
+          hint: "How do you know the next rank without a separate counter?",
+          why: "It is how many players you have kept so far, plus one: players.length + 1. continue jumps to the next row, so a blank row never reaches the push.",
+          code: [
+            #(
+              "",
+              "const players: Player[] = [];
+for (const [name, score] of rows) {
+  if (name === \"\") continue;
+  players.push({ name, score, rank: players.length + 1 });
+}
+return players;",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "The same thing with filter and map.",
+          hint: "What does rows.map(([name]) => { name }) return?",
+          why: "An array of undefined. Braces after => start a function body, so { name } is a block containing the expression name, and nothing is returned. Wrap the object in parentheses: => ({ name }).",
+          code: [
+            #(
+              "",
+              "return rows
+  .filter(([name]) => name !== \"\")
+  .map(([name, score], i) => ({ name, score, rank: i + 1 }));",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "Check the order of filter and map.",
+          hint: "What ranks do you get if you map first and filter after?",
+          why: "Gaps: a blank first row would still use up rank 1, and Ana would be rank 2. map's index counts the array it is called on, so filter first.",
+          code: [],
+        ),
+      ]),
+      Pseudocode([
+        #(
+          "",
+          "kept = rows whose name is not empty
+for each row at position i in kept:
+    output { name, score, rank: i + 1 }",
+        ),
+      ]),
+    ]
+    "top-scores" -> [
+      Nudge(
+        "Sort a copy, highest score first, ties by name, then take the first n. Each of those three steps has a trap: string comparison, sorting in place, and negative slices.",
+      ),
+      Walk([
+        WalkStep(
+          step: "Write the comparator.",
+          hint: "What should compare(a, b) return when a has the higher score?",
+          why: "A negative number: negative means a goes first. b.score - a.score is negative exactly when a.score is bigger. When the scores are equal it is 0, and you fall through to comparing names.",
+          code: [
+            #(
+              "",
+              "function byScoreThenName(a: Player, b: Player): number {
+  if (a.score !== b.score) return b.score - a.score;
+  return a.name < b.name ? -1 : a.name > b.name ? 1 : 0;
+}",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "Sort a copy.",
+          hint: "After players.sort(...), what order is the caller's array in?",
+          why: "The sorted order: sort changes the array it is called on and returns that same array. [...players] makes a shallow copy to sort instead, so the caller's list is untouched.",
+          code: [#("", "const sorted = [...players].sort(byScoreThenName);")],
+        ),
+        WalkStep(
+          step: "Take the first n, safely.",
+          hint: "What does [1, 2, 3].slice(0, -1) return?",
+          why: "[1, 2]: a negative end counts back from the end of the array. So a negative n would return almost everyone. Math.max(0, n) turns it into slice(0, 0), which is [].",
+          code: [#("", "return sorted.slice(0, Math.max(0, n));")],
+        ),
+      ]),
+      Pseudocode([
+        #(
+          "",
+          "sorted = copy of players, sorted by score descending, then name ascending
+return the first max(0, n) of sorted",
+        ),
+      ]),
+    ]
+    "order-summary" -> [
+      Nudge(
+        "Five questions, and each one has an array method built for it: a total (reduce), any (some), all (every), the first (find), each (map).",
+      ),
+      Walk([
+        WalkStep(
+          step: "Brute force: one loop, one variable per answer.",
+          hint: "Before looking at any item, what is the right value for \"all under $10\"?",
+          why: "true. \"All items pass\" is true for an empty order, and stays true until an item fails. The other starting values: total 0, \"any out of stock\" false, \"first bulk\" null.",
+          code: [
+            #(
+              "",
+              "let totalCents = 0;
+let anyOutOfStock = false;
+let allUnderTenDollars = true;
+let firstBulkSku: string | null = null;",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "Swap each answer for its array method.",
+          hint: "What does reduce do if you leave out the starting value and the order is empty?",
+          why: "It throws \"Reduce of empty array with no initial value\". Always pass the 0. some and every are the any and all; on an empty array some is false and every is true, which match the loop's starting values.",
+          code: [
+            #(
+              "",
+              "totalCents: items.reduce((sum, item) => sum + item.priceCents * item.qty, 0),
+anyOutOfStock: items.some((item) => !item.inStock),
+allUnderTenDollars: items.every((item) => item.priceCents < 1000),",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "The first bulk sku, with ?. and ??.",
+          hint: "What does find return when nothing matches, and what happens if you read .sku on it?",
+          why: "undefined, and reading .sku on undefined throws. ?.sku stops and gives undefined instead; ?? null then turns that into the null the type promises.",
+          code: [
+            #(
+              "",
+              "firstBulkSku: items.find((item) => item.qty >= 10)?.sku ?? null,
+skus: items.map((item) => item.sku),",
+            ),
+          ],
+        ),
+      ]),
+      Pseudocode([
+        #(
+          "",
+          "total = sum of price * qty
+anyOutOfStock = at least one item not in stock
+allUnderTenDollars = every price < 1000 cents (true when empty)
+firstBulkSku = sku of the first item with qty >= 10, or null
+skus = every sku, in order",
+        ),
+      ]),
+    ]
+    "group-by" -> [
+      Nudge(
+        "For each item: ask keyOf for its key, make an empty bucket if this key has none yet, push the item into the bucket.",
+      ),
+      Walk([
+        WalkStep(
+          step: "Start with an empty object of buckets.",
+          hint: "What type is \"an object whose keys are strings and whose values are lists of T\"?",
+          why: "Record<string, T[]>. The <T> on the function is a type parameter: the caller decides what T is, and keyOf takes one of them.",
+          code: [#("", "const groups: Record<string, T[]> = {};")],
+        ),
+        WalkStep(
+          step: "Make the bucket if it is missing, then push.",
+          hint: "Why not if (groups[key] === undefined)?",
+          why: "Because {} inherits properties: groups[\"constructor\"] is Object's constructor function, so the check says the bucket exists and push throws. Object.hasOwn only looks at keys you added.",
+          code: [
+            #(
+              "",
+              "for (const item of items) {
+  const key = keyOf(item);
+  if (!Object.hasOwn(groups, key)) groups[key] = [];
+  groups[key].push(item);
+}
+return groups;",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "Edge cases, then the reduce version.",
+          hint: "In what order do the keys come out?",
+          why: "The order they were first added, which for string keys is the order first seen. An empty list returns {}. The reduce version is the same three lines inside a callback that must end with return groups.",
+          code: [],
+        ),
+      ]),
+      Pseudocode([
+        #(
+          "",
+          "groups = {}
+for each item:
+    key = keyOf(item)
+    if groups has no own key: groups[key] = []
+    append item to groups[key]
+return groups",
+        ),
+      ]),
+    ]
+    "word-counts" -> [
+      Nudge(
+        "Lowercase, pull out the words, count each one in a Map, then sort the [word, count] pairs: count highest first, then alphabetical.",
+      ),
+      Walk([
+        WalkStep(
+          step: "Get the words.",
+          hint: "What does \"!!\".match(/[a-z]+/g) return?",
+          why: "null, not an empty array, so a for...of over it throws. ?? [] turns no matches into an empty list.",
+          code: [
+            #("", "const words = text.toLowerCase().match(/[a-z]+/g) ?? [];"),
+          ],
+        ),
+        WalkStep(
+          step: "Count them in a Map.",
+          hint: "What does counts.get(word) return the first time you see a word?",
+          why: "undefined, and undefined + 1 is NaN. counts.get(word) ?? 0 starts every new word at zero.",
+          code: [
+            #(
+              "",
+              "const counts = new Map<string, number>();
+for (const word of words) {
+  counts.set(word, (counts.get(word) ?? 0) + 1);
+}",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "Sort the pairs.",
+          hint: "How does one comparator sort by count and then by word?",
+          why: "y - x sorts the counts highest first; when it is 0 (a tie) the || moves on to compare the words. [...counts] spreads the Map into [word, count] pairs, ready to sort.",
+          code: [
+            #(
+              "",
+              "return [...counts].sort(([a, x], [b, y]) => y - x || (a < b ? -1 : 1));",
+            ),
+          ],
+        ),
+      ]),
+      Pseudocode([
+        #(
+          "",
+          "words = every run of letters in lowercase(text)
+counts = map from word to 0
+for each word: counts[word] += 1
+return the (word, count) pairs sorted by count descending, then word",
+        ),
+      ]),
+    ]
+    "dedupe-and-first-repeat" -> [
+      Nudge(
+        "Both questions are \"have I seen this before?\", asked once per id. A Set answers that instantly, and it also remembers the order things went in.",
+      ),
+      Walk([
+        WalkStep(
+          step: "Brute force: indexOf.",
+          hint: "ids.indexOf(id) returns the first position of id. How does that tell you an id at position i is a repeat?",
+          why: "If the first position is earlier than i, this copy is not the first one. That gives dedupe as one filter. It works, but every indexOf scans from the start: O(n²).",
+          code: [#("", "return ids.filter((id, i) => ids.indexOf(id) === i);")],
+        ),
+        WalkStep(
+          step: "dedupe with a Set.",
+          hint: "Does a Set keep the order things were added in?",
+          why: "Yes: a Set iterates in insertion order and ignores repeats, so the first copy of each id stays where it was. Spreading it ([...set]) turns it back into an array.",
+          code: [#("", "return [...new Set(ids)];")],
+        ),
+        WalkStep(
+          step: "firstRepeat with a seen set.",
+          hint: "In a, b, b, a, which id is the first repeat?",
+          why: "b: it is the first id that is seen a second time while walking left to right. Check has before add, and return as soon as it says yes.",
+          code: [
+            #(
+              "",
+              "const seen = new Set<string>();
+for (const id of ids) {
+  if (seen.has(id)) return id;
+  seen.add(id);
+}
+return null;",
+            ),
+          ],
+        ),
+      ]),
+      Pseudocode([
+        #(
+          "",
+          "dedupe: return the ids of a set built from ids, in insertion order
+firstRepeat:
+    seen = empty set
+    for each id: if seen has id, return id; else add id
+    return null",
+        ),
+      ]),
+    ]
+    "merge-settings" -> [
+      Nudge(
+        "Start from a copy of base and lay the overrides on top. Two things spread gets wrong on its own: nested objects are shared rather than copied, and an override that is undefined still overwrites.",
+      ),
+      Walk([
+        WalkStep(
+          step: "Brute force: build every field by hand with ??.",
+          hint: "Why ?? and not ||?",
+          why: "?? only falls back when the override is null or undefined. With ||, fontSize: 0 or push: false would be ignored and replaced by the base value, because 0 and false are falsy.",
+          code: [
+            #(
+              "",
+              "const n = overrides.notifications ?? {};
+return {
+  theme: overrides.theme ?? base.theme,
+  fontSize: overrides.fontSize ?? base.fontSize,
+  notifications: {
+    email: n.email ?? base.notifications.email,
+    push: n.push ?? base.notifications.push,
+  },
+};",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "The spread version, one level at a time.",
+          hint: "After const copy = { ...base }, is copy.notifications a new object?",
+          why: "No: spread copies one level. copy.notifications is the same object as base.notifications, so changing one changes both. Give the nested object its own spread.",
+          code: [
+            #(
+              "",
+              "return {
+  ...base,
+  ...rest,
+  notifications: { ...base.notifications, ...notifications },
+};",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "Drop the undefined values before spreading.",
+          hint: "What is { ...{ a: 1 }, ...{ a: undefined } }?",
+          why: "{ a: undefined }: spread copies the key even when its value is undefined. Filter those keys out first with Object.entries, filter, then Object.fromEntries.",
+          code: [
+            #(
+              "",
+              "function defined<T extends object>(obj: T): Partial<T> {
+  return Object.fromEntries(Object.entries(obj).filter(([, v]) => v !== undefined)) as Partial<T>;
+}",
+            ),
+          ],
+        ),
+      ]),
+      Pseudocode([
+        #(
+          "",
+          "result = copy of base
+for each top-level override that is not undefined: result[field] = override
+result.notifications = copy of base.notifications
+for each notification override that is not undefined: set it
+return result",
+        ),
+      ]),
+    ]
+    "next-light" -> [
+      Nudge(
+        "The rules are a table: each colour has exactly one next colour. Write that table down as data, and notice the whole thing repeats every three steps.",
+      ),
+      Walk([
+        WalkStep(
+          step: "Write next as a lookup table.",
+          hint: "What does Record<Light, Light> check that a plain object would not?",
+          why: "That every colour in Light has an entry, and every entry is a real colour. Miss \"red\" and it will not compile. next is then a single lookup, NEXT[light].",
+          code: [
+            #(
+              "",
+              "const NEXT: Record<Light, Light> = { green: \"yellow\", yellow: \"red\", red: \"green\" };
+export function next(light: Light): Light {
+  return NEXT[light];
+}",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "canGo.",
+          hint: "Does this need its own table?",
+          why: "No: only one colour means go, so a single comparison says it best. Reach for a table when there are several cases, not one.",
+          code: [
+            #(
+              "",
+              "export function canGo(light: Light): boolean {
+  return light === \"green\";
+}",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "after, without looping a billion times.",
+          hint: "Where are you after 3 steps? After 300?",
+          why: "Back where you started: the cycle has length 3. So only steps % 3 matters. Find the colour's index in the order and add steps, modulo 3.",
+          code: [
+            #(
+              "",
+              "const ORDER: Light[] = [\"green\", \"yellow\", \"red\"];
+export function after(light: Light, steps: number): Light {
+  return ORDER[(ORDER.indexOf(light) + steps) % ORDER.length];
+}",
+            ),
+          ],
+        ),
+      ]),
+      Pseudocode([
+        #(
+          "",
+          "NEXT = { green: yellow, yellow: red, red: green }
+next(light) = NEXT[light]
+canGo(light) = light is green
+after(light, steps) = ORDER[(position of light + steps) mod 3]",
+        ),
+      ]),
+    ]
+    "parse-command" -> [
+      Nudge(
+        "Trim, split on spaces, and peel off the first word. Then each command is one case that checks its arguments and either returns a Command or falls through to a single throw at the bottom.",
+      ),
+      Walk([
+        WalkStep(
+          step: "Split the line into a word and its arguments.",
+          hint: "Why split(/\\s+/) rather than split(\" \")?",
+          why: "\" a  b\".split(\" \") gives empty strings wherever there are two spaces in a row; /\\s+/ splits on any run of whitespace. Trim first so there is no empty word at the start. Rest destructuring then takes the first word and collects the rest.",
+          code: [#("", "const [word, ...args] = line.trim().split(/\\s+/);")],
+        ),
+        WalkStep(
+          step: "One case per command, falling through to one throw.",
+          hint: "What should happen for \"move 1\": return something, or reject it?",
+          why: "Reject: move needs exactly two numbers. break leaves the switch and reaches the throw at the bottom, so every bad input, wrong counts and unknown words alike, ends in the same place.",
+          code: [
+            #(
+              "",
+              "switch (word.toLowerCase()) {
+  case \"move\":
+    if (args.length !== 2) break;
+    return { kind: \"move\", dx: wholeNumber(args[0], line), dy: wholeNumber(args[1], line) };
+  case \"say\":
+    if (args.length === 0) break;
+    return { kind: \"say\", text: args.join(\" \") };
+  case \"quit\":
+    if (args.length !== 0) break;
+    return { kind: \"quit\" };
+}
+throw new Error(`bad command: ${line}`);",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "Turning \"2\" into a number, safely.",
+          hint: "What are Number(\"1.5\"), Number(\"a\") and Number.isInteger of each?",
+          why: "1.5 and NaN, and Number.isInteger is false for both, so one check rejects decimals and words. Put it in a helper that throws, so the move case stays one line.",
+          code: [
+            #(
+              "",
+              "function wholeNumber(text: string, line: string): number {
+  const n = Number(text);
+  if (!Number.isInteger(n)) throw new Error(`bad command: ${line}`);
+  return n;
+}",
+            ),
+          ],
+        ),
+      ]),
+      Pseudocode([
+        #(
+          "",
+          "word, args = split(trim(line)) on whitespace
+move: exactly 2 args, both whole numbers -> { move, dx, dy }
+say: at least 1 arg -> { say, text: args joined by one space }
+quit: no args -> { quit }
+anything else: throw an Error",
+        ),
+      ]),
+    ]
+    "parse-config-safely" -> [
+      Nudge(
+        "Five checks in a fixed order, each returning an error the moment it fails: does it parse, is it an object, is the host good, is the port good, is debug good. Only the first one can throw.",
+      ),
+      Walk([
+        WalkStep(
+          step: "Parse inside try/catch.",
+          hint: "Which line in this function can actually throw?",
+          why: "Only JSON.parse. Keep the try around just that call, so a bug in your own checks still shows up as a bug instead of being reported as \"invalid JSON\".",
+          code: [
+            #(
+              "",
+              "let data: unknown;
+try {
+  data = JSON.parse(json);
+} catch {
+  return { ok: false, error: \"invalid JSON\" };
+}",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "Narrow unknown down to an object.",
+          hint: "What is typeof null? typeof []?",
+          why: "Both are \"object\". So \"is it a plain object\" takes three checks: typeof is \"object\", it is not null, and it is not an array.",
+          code: [
+            #(
+              "",
+              "if (typeof data !== \"object\" || data === null || Array.isArray(data)) {
+  return { ok: false, error: \"not an object\" };
+}",
+            ),
+          ],
+        ),
+        WalkStep(
+          step: "Defaults, then one guard per field.",
+          hint: "Is the string \"80\" a valid port?",
+          why: "No: the prompt wants a number. typeof port === \"number\" rules out strings, Number.isInteger rules out 80.5, and the range check rules out 0 and 65536. Destructuring defaults supply host and debug when they are missing.",
+          code: [
+            #(
+              "",
+              "const { host = \"localhost\", port, debug = false } = data as Record<string, unknown>;
+if (typeof host !== \"string\" || host === \"\") return { ok: false, error: \"bad host\" };
+if (typeof port !== \"number\" || !Number.isInteger(port) || port < 1 || port > 65535) {
+  return { ok: false, error: \"bad port\" };
+}
+if (typeof debug !== \"boolean\") return { ok: false, error: \"bad debug\" };
+return { ok: true, config: { host, port, debug } };",
+            ),
+          ],
+        ),
+      ]),
+      Pseudocode([
+        #(
+          "",
+          "try data = parse(json); on failure return \"invalid JSON\"
+if data is not a plain object: return \"not an object\"
+host = data.host, or \"localhost\" if missing; must be a non-empty string
+port = data.port; must be a whole number from 1 to 65535
+debug = data.debug, or false if missing; must be a boolean
+return ok with { host, port, debug }",
+        ),
+      ]),
+    ]
     _ -> []
   }
 }

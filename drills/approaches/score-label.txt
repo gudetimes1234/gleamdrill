@@ -1,0 +1,35 @@
+== nudge
+Each branch picks one answer. Either return it right there, or store it in a variable that was declared before the if, so it still exists after the closing brace.
+== walk
+# Declare the answer once, before any branch.
+hint: Why does if (ok) { const result = "pass"; } return result; fail?
+why: That const lives only inside its braces. By the return it is gone, and you get "result is not defined". A let declared above the if is one variable that every branch assigns with plain =.
+code:
+let result: string;
+# Check for invalid scores first.
+hint: Which check has to come first: "is it valid?" or "is it below 50?"
+why: Validity. -5 is below 50, so checking the ranges first would call it a fail. Number.isInteger turns away 50.5 and NaN in one call.
+code:
+if (!Number.isInteger(score) || score < 0 || score > 100) {
+  result = "invalid";
+} else if (score < 50) {
+  result = "fail";
+} else if (score < 80) {
+  result = "pass";
+} else {
+  result = "distinction";
+}
+return result;
+# Clean up with early returns.
+hint: Once each branch returns, do you still need else?
+why: No. A return ends the function, so the next if only runs when nothing above matched. No variable, no else, no scope to get wrong.
+code:
+if (!Number.isInteger(score) || score < 0 || score > 100) return "invalid";
+if (score < 50) return "fail";
+if (score < 80) return "pass";
+return "distinction";
+== pseudocode
+if score is not a whole number from 0 to 100: return "invalid"
+if score < 50: return "fail"
+if score < 80: return "pass"
+return "distinction"

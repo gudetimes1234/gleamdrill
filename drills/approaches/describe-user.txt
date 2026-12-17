@@ -1,0 +1,25 @@
+== nudge
+Three pieces: the name (trimmed, or "anonymous"), the role in brackets (default "member"), then " #tag" for each tag. Get each piece into its own variable, then glue them with a template literal.
+== walk
+# Pull the fields out, with defaults for the missing ones.
+hint: In { role = "member" }, when does the default kick in: for undefined, for "", or both?
+why: Only for undefined. That matches the prompt: a missing role becomes member, an empty one stays empty. tags = [] means you can map over tags without checking it exists.
+code:
+export function describe({ name, role = "member", tags = [] }: User): string {
+# Work out the name.
+hint: Why is name.trim() || "anonymous" right here when role ?? "member" was right for the role?
+why: || falls back on anything falsy, and "" is falsy, so a blank name becomes anonymous. ?? only falls back on null and undefined. Pick the one that matches the rule you are implementing.
+code:
+const shown = name.trim() || "anonymous";
+# Build the string with a template literal.
+hint: How do you turn ["new", "beta"] into " #new #beta"?
+why: map each tag to " #" + tag, then join with "". Joining with "" rather than " " keeps the leading space attached to each tag, so no tags means no trailing space.
+code:
+const hashtags = tags.map((tag) => ` #${tag}`).join("");
+return `${shown} (${role})${hashtags}`;
+== pseudocode
+name = trim(user.name), or "anonymous" if that is empty
+role = user.role if it is defined, else "member"
+text = name + " (" + role + ")"
+for each tag: text = text + " #" + tag
+return text

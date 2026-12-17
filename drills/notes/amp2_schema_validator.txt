@@ -1,0 +1,4 @@
+@kind Recursive
+@big-o O(n) time · O(d) space
+@order 2
+One function per node: check the type, stop there if it is wrong (a string where an object belongs has no fields worth complaining about), then recurse into array items with [i] and object fields with .key, collecting into one shared list. typeOf separates the three things typeof calls "object": null, arrays and records. Unexpected fields are a second pass over the value's own keys, using Object.hasOwn rather than `in`, which would find "toString" on every object.

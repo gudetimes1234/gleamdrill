@@ -1,0 +1,4 @@
+@kind Delta Table
+@big-o O(n) per step · O(n) space
+@order 2
+Two lookup tables carry the rules that the buggy starter scattered through if-statements: DELTA turns a direction into a step, OPPOSITE turns a reversal back into the current heading. The order of checks is the whole design: ignore a reversal, move the head, die on a wall, decide whether this tick eats, then check the body as it will be after the move (the tail leaves unless you eat), and only then build the new state. Every return is a fresh object, so the caller's game never changes and a dead game is returned as it was.
