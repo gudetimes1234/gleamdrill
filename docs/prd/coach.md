@@ -356,6 +356,76 @@ next left should be so that mid is ruled out." (no line, no code). The
 strip's waiting line follows the band too ("it speaks after a failing run,
 or when asked (c)"; "only when asked (c)").
 
+## Follow-ups as built (T412)
+
+Plan §4, in concept sessions only (`s.concept` is `Some`); other drills
+are untouched. The follow-ups are `followups.for_stem(stem)` (generated
+from `drills/followups/`), each with a full harness.
+
+**Met already.** When a question's base passes for the first time, each
+eligible follow-up (not offered or decided on this question, and its
+`needs` passed or met already) runs on the draft, silently and one at a
+time, in file order (`app.probe`, `FollowUpProbed`): not a run, no `ran`
+event, no coach. A full pass is `met_already`: `followup_outcome`, and
+`✓ already: faster` (`app.kind_words`) under the run's summary.
+
+**Gates** (`app.gate`): none if `runs_to_pass` ≥ 5 or `asked_hints` ≥ 2;
+at most 1 offered a question while the daemon's score is below .6, else 2;
+2 a session. Below .4 the follow-up waits for `f` (the `f follow-up` row
+is shown only then); from .4 it is offered at once. With the daemon off or
+not heard, the score counts as 0.
+
+**Offer.** `offer_followup` (v1.1: `eligible` as `{id, kind, ask}`, the
+code, the variants' labels and complexities, the help level, the score as a
+float). The strip shows "thinking of a follow-up…" until the `followup`
+line with the same `req`, or 16 s (the daemon's judge has 15 s and falls
+back itself), or the daemon going away: then the first eligible, as
+written. A pick that isn't eligible gets the default too; `pick: null` is
+no follow-up this time, said nothing of. Shown: `followup_offered`, the
+ask in the strip, and the keys `↵ take it · n next` (a context of its own,
+before the editor's, like the rating screen).
+
+**Taking it.** The prompt shows **Follow-up N.** and the ask in yellow
+under the drill's prompt (the drills' prompts are plain text, so the
+`<p><strong>…` form isn't used); `check.harness` becomes the follow-up's;
+the title and the draft stay, so the coach's process goes on (same id).
+The coach is told by a turn of reason `coach.FollowUp(id, ask)`: "EVENT:
+FOLLOW-UP… the interviewer adds: "…" New tests:" with the harness's
+`follow-up` case lines; a run or a pause doesn't push it out while it
+waits. One run goes at once and shows the new cases red. `ran` events carry
+`followup: <id>` while it is taken; `runs_to_pass` stays the base's. A pass
+sends `followup_outcome passed` and probes again (a follow-up that needed
+it may now be eligible). `n` before that: `failed`, or `declined` if
+nothing was run after the automatic run.
+
+**Declining.** `n` on an offer sends `declined`; the next eligible one is
+offered if the gates allow, else the question ends as `n` does (the offer
+said "n next").
+
+**The rating screen** lists the question's follow-ups: already met, passed,
+not passed, declined.
+
+**Tests** (`followups_test`, the fake daemon with `FAKE_COACHD_SCORE`,
+`FAKE_COACHD_PICK`, `FAKE_COACHD_ASK`, and the real harnesses run by
+node): a linear scan on cbs05 is offered `faster`, taking it swaps the
+harness and the run shows the red `follow-up:` case, the reference passes
+it; the reference first is `met_already` and never offered; 5 runs to pass
+get none; with the daemon off, only `f`, then the default; declining; a
+null pick; cll01's `tail` offered only once `recursive` passed; the coach's
+process id unchanged after taking one; an ordinary drill gets no probes.
+
+Measured (2026-12-17, real daemon, Sonnet judge, Haiku coach): a linear
+scan on cbs05 at score 0 showed `f follow-up`; `f` took about 13 s
+("thinking of a follow-up…") and offered "That works. Say the array holds a
+hundred thousand numbers. Can you find the minimum in O(log n) time,
+reading only a few dozen of them?" (`judge_said`: "Linear scan for the
+first drop… O(n) time"). Taken, the run showed 6/9, the three
+`follow-up: findMin on 100000 items` cases at 100001-199999 reads against
+`≤ 76 reads`, and the coach (same process) pointed at line 2's loop. The
+reference passed all 9; the rating screen said "✓ follow-up, faster:
+passed". The next session with the reference first showed `✓ already:
+faster` and offered nothing.
+
 ## Not in scope
 
 - Server sync of concept cards and the coach record.

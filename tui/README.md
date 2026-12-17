@@ -136,6 +136,25 @@ shows the score before and after, the help level now, and when it is due:
 30 minutes, then 2 hours, then a day or two (never more than 2 days), and
 30 minutes after a lapse.
 
+Once a step's code passes, an interviewer's follow-up may come: "now in
+O(log n)", "now recursive", "now without extra space" (written by hand in
+`drills/followups/`, each with its own harness). Your code is first run,
+silently, on each follow-up it hasn't met: one it already passes shows as
+`✓ already: faster` under the run, and is never asked. Then, unless the
+question took 5 runs or more to pass or 2 asked hints, one is offered: at a
+score of .4 and up the strip says "follow-up · …" at once (`↵` takes it,
+`n` declines and goes on); below .4 the status line shows `f follow-up`
+(`C-a f` while the editor has the keys) for when you want it. The daemon
+picks which one and words it (its judge, Sonnet, up to 15 s; "thinking of a
+follow-up…" meanwhile); off, it is the first one, as written, and the score
+counts as 0. One a question below a score of .6, else two; two a session.
+Taking it adds **Follow-up 1.** to the prompt, swaps the check for the
+follow-up's (your code stays, and so does the coach, which is told the new
+tests) and runs it at once to show the new cases failing. Passing it may
+bring the next one (the tail-recursive one only after the recursive one).
+The rating screen lists how each went: already met, passed, not passed, or
+declined.
+
 The coach daemon (`coachd/`, Erlang, a waggle log per concept) keeps the
 scores. The TUI starts it with the concepts list or the first session
 (`coachd/build/erlang-shipment/entrypoint.sh run`, which `make tui` builds

@@ -54,6 +54,9 @@ pub type Reason {
   /// Before the code: the learner restated the problem or asked a
   /// clarifying question, as they would an interviewer.
   Clarify(question: String)
+  /// A concept session's question grew: the learner took follow-up `id`,
+  /// which asks `ask`; its new cases are in the drill's harness now.
+  FollowUp(id: String, ask: String)
 }
 
 /// The concept a session is about, for the coach's turns: its title and
@@ -335,9 +338,12 @@ pub fn due(c: Coach, now: Int) -> Option(Reason) {
 /// code): it waits if another is out. A run's turn is automatic, so muting
 /// skips it.
 pub fn want(c: Coach, reason: Reason) -> Coach {
-  case reason, c.muted {
-    AfterRun, True -> c
-    _, _ -> Coach(..c, pending: Some(reason))
+  case reason, c.muted, c.pending {
+    AfterRun, True, _ -> c
+    // A follow-up waiting to be told isn't pushed out by a run or a pause:
+    // its turn carries the run's news anyway.
+    AfterRun, _, Some(FollowUp(..)) | Idle, _, Some(FollowUp(..)) -> c
+    _, _, _ -> Coach(..c, pending: Some(reason))
   }
 }
 
@@ -365,7 +371,7 @@ pub fn sent(c: Coach, reason: Reason, now: Int) -> Coach {
     primed: True,
     turns: c.turns + 1,
     last_auto: case reason {
-      Asked | Clarify(_) -> c.last_auto
+      Asked | Clarify(_) | FollowUp(..) -> c.last_auto
       _ -> now
     },
   )
@@ -550,6 +556,12 @@ pub fn turn_text(t: Turn) -> String {
       "EVENT: CLARIFY. Before coding, the learner says, as to an interviewer: \""
       <> clip(question, 600)
       <> "\""
+    FollowUp(_, ask) ->
+      "EVENT: FOLLOW-UP. The learner's code passed, and the interviewer adds: \""
+      <> clip(ask, 400)
+      <> "\" The learner took it on; the code stays and the tests grew. "
+      <> "Don't solve it. New tests:\n"
+      <> follow_up_cases(t.problem)
   }
   let run = case t.run {
     Some(text) -> ["LAST RUN: " <> text]
@@ -599,6 +611,9 @@ pub fn system_prompt() -> String {
   <> "error: a bug that will fail a test. hint: a nudge toward the next step. "
   <> "ok: on track or passing. silent: nothing worth saying (text \"\").\n"
   <> help_prompt()
+  <> "FOLLOW-UP turns: the learner's code passed and the interviewer asked "
+  <> "for more; new tests check it. Say in one short sentence which new test "
+  <> "fails and what it measures, as a hint, never the technique or code.\n"
   <> clarify_prompt()
 }
 
@@ -630,6 +645,19 @@ pub fn clarify_prompt() -> String {
   <> "if asked; say that is for them to work out.\n"
   <> "- One or two short sentences.\n"
   <> "Reply with ONLY {\"kind\":\"answer\",\"text\":\"...\"}."
+}
+
+/// A follow-up harness's own cases, one per line as written there: the
+/// lines whose label starts `follow-up`.
+pub fn follow_up_cases(p: Problem) -> String {
+  case p.check {
+    Some(check) ->
+      string.split(check.harness, "\n")
+      |> list.filter(fn(line) { string.contains(line, "[\"follow-up") })
+      |> list.map(fn(line) { "- " <> clip(string.trim(line), 300) })
+      |> string.join("\n")
+    None -> ""
+  }
 }
 
 /// The code, numbered as the learner sees it.
@@ -990,6 +1018,7 @@ pub fn reason_name(reason: Reason) -> String {
     AfterRun -> "run"
     Asked -> "asked"
     Clarify(_) -> "clarify"
+    FollowUp(..) -> "follow-up"
   }
 }
 

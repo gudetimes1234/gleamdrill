@@ -572,6 +572,14 @@ fn coach_hints(rows: List(keymap.Row), m: Model) -> List(keymap.Row) {
   }
 }
 
+/// `f follow-up` only while a follow-up is kept for asking.
+fn follow_up_hints(rows: List(keymap.Row), m: Model) -> List(keymap.Row) {
+  case app.follow_up_kept(m) {
+    True -> rows
+    False -> list.filter(rows, fn(row) { row.hint != "follow-up" })
+  }
+}
+
 /// The page's own keys, for the border of its panel.
 fn page_hints(m: Model) -> String {
   border(m, app.hint_context(m))
@@ -1308,6 +1316,21 @@ fn concept_rating(
           ),
         ),
         dim(how),
+      ],
+      // How its follow-ups went.
+      list.map(app.follow_up_outcomes(m), fn(pair) {
+        let #(mark, colour, said) = case pair.1 {
+          "met_already" -> #("✓", green, "already met")
+          "passed" -> #("✓", green, "passed")
+          "failed" -> #("✗", peach, "not passed")
+          _ -> #("·", overlay, "declined")
+        }
+        Line(
+          "  " <> mark <> " follow-up, " <> pair.0 <> ": " <> said,
+          look(colour, base),
+        )
+      }),
+      [
         plain(""),
         Line("How well do you understand this now?", bold(mauve, base)),
         plain(""),
@@ -1668,9 +1691,25 @@ fn prompt_lines(s: Sitting) -> List(Line) {
       ])
     None -> []
   }
+  // The follow-ups taken on a concept's question, after the prompt.
+  let follow_ups = case s.concept {
+    Some(session) ->
+      list.index_map(session.taken, fn(ask, i) {
+        [
+          plain(""),
+          Line(
+            "Follow-up " <> int.to_string(i + 1) <> ". " <> ask,
+            bold(yellow, base),
+          ),
+        ]
+      })
+      |> list.flatten
+    None -> []
+  }
   list.flatten([
     [Line(p.title, bold(ink, base)), coloured(tag, level_colour), plain("")],
     [plain(prompt_text(p))],
+    follow_ups,
     quiz,
   ])
 }
@@ -1834,7 +1873,48 @@ fn coach_strip(buf: Buffer, area: Rect, m: Model, s: Sitting) -> Buffer {
         ),
       )
   }
-  let body = case coach.shown(c), c.process {
+  let offer = case s.concept {
+    Some(app.Session(offer: app.Choosing(..), ..)) -> [
+      coloured(spinner(m) <> " thinking of a follow-up…", mauve),
+    ]
+    Some(app.Session(offer: app.Offered(ask:, ..), ..)) -> [
+      Line("follow-up · " <> ask, bold(yellow, base)),
+    ]
+    _ -> []
+  }
+  let body = case offer, coach.shown(c), c.process {
+    [_, ..], _, _ -> offer
+    [], shown, process -> coach_body(m, c, s, shown, process)
+  }
+  // What doesn't fit ends in an ellipsis rather than mid-word.
+  let rows = int.max(0, area.size.height - 1)
+  let body = case wrapped(body, w) {
+    wrapped if rows > 0 ->
+      case list.length(wrapped) > rows {
+        False -> wrapped
+        True ->
+          list.index_map(list.take(wrapped, rows), fn(line, i) {
+            case i == rows - 1, line {
+              True, Line(text, st) ->
+                Line(string.slice(string.trim_end(text), 0, w - 1) <> "…", st)
+              _, _ -> line
+            }
+          })
+      }
+    wrapped -> wrapped
+  }
+  lines(buf, geometry.rect_new(x, y + 1, w, rows), body, 0)
+}
+
+/// The strip's body: the coach's reply on screen, or what it is doing.
+fn coach_body(
+  m: Model,
+  c: coach.Coach,
+  s: Sitting,
+  shown: Option(coach.Said),
+  process: coach.Process,
+) -> List(Line) {
+  case shown, process {
     Some(said), _ -> {
       let colour = case said.reply.kind {
         coach.Mistake -> red
@@ -1872,24 +1952,6 @@ fn coach_strip(buf: Buffer, area: Rect, m: Model, s: Sitting) -> Buffer {
         }
       }
   }
-  // What doesn't fit ends in an ellipsis rather than mid-word.
-  let rows = int.max(0, area.size.height - 1)
-  let body = case wrapped(body, w) {
-    wrapped if rows > 0 ->
-      case list.length(wrapped) > rows {
-        False -> wrapped
-        True ->
-          list.index_map(list.take(wrapped, rows), fn(line, i) {
-            case i == rows - 1, line {
-              True, Line(text, st) ->
-                Line(string.slice(string.trim_end(text), 0, w - 1) <> "…", st)
-              _, _ -> line
-            }
-          })
-      }
-    wrapped -> wrapped
-  }
-  lines(buf, geometry.rect_new(x, y + 1, w, rows), body, 0)
 }
 
 fn output_lines(m: Model, s: Sitting) -> List(Line) {
@@ -1919,7 +1981,21 @@ fn output_lines(m: Model, s: Sitting) -> List(Line) {
       plain(quiz.explanation),
     ]
     Some(_), None -> [dim("no answer yet")]
-    None, _ -> run_lines(m, s.run)
+    None, _ -> {
+      // Follow-ups the code met before they were asked, under the summary.
+      let met =
+        list.filter_map(app.follow_up_outcomes(m), fn(pair) {
+          case pair.1 {
+            "met_already" ->
+              Ok(Line("✓ already: " <> pair.0, bold(green, base)))
+            _ -> Error(Nil)
+          }
+        })
+      case run_lines(m, s.run) {
+        [summary, ..rest] -> [summary, ..list.append(met, rest)]
+        [] -> met
+      }
+    }
   }
 }
 
@@ -2361,6 +2437,7 @@ fn footer_rows(m: Model, room: Int) -> String {
       let rows =
         keymap.hints(app.hint_context(m), m.prefix_key, keymap.Footer)
         |> coach_hints(m)
+        |> follow_up_hints(m)
       let full =
         list.map(rows, fn(row) {
           case grade_of(row), m.sitting {

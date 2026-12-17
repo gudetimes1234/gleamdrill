@@ -6,6 +6,9 @@
 //
 // Every line it is sent is appended to `told-file`, for the tests to read.
 // FAKE_COACHD_MUTE=1: never says ready (for the timeout).
+// FAKE_COACHD_SCORE=0.7: every concept starts at that score (default 0).
+// offer_followup: picks FAKE_COACHD_PICK if set ("null" for none), else the
+// first eligible; its ask is FAKE_COACHD_ASK, or null.
 
 import * as fs from "node:fs";
 import * as readline from "node:readline";
@@ -14,9 +17,11 @@ const told = process.argv[2] ?? "";
 const concepts = new Map();
 const seen = new Set();
 
+const start = Number(process.env.FAKE_COACHD_SCORE ?? 0) || 0;
+
 const blank = () => ({
-  score: 0,
-  help: 10,
+  score: start,
+  help: Math.round(10 * (1 - start)),
   questions: 0,
   last_e: null,
   sessions: 0,
@@ -90,6 +95,12 @@ input.on("line", (line) => {
     if (apply(message.event)) {
       say({ type: "state", concept: message.event.concept, req: null, state: stateOf(message.event.concept) });
     }
+  } else if (message.op === "offer_followup") {
+    const ids = (message.eligible ?? []).map((e) => (typeof e === "string" ? e : e.id));
+    const wanted = process.env.FAKE_COACHD_PICK ?? "";
+    const pick = wanted === "null" ? null : wanted !== "" ? wanted : ids[0] ?? null;
+    const ask = process.env.FAKE_COACHD_ASK || null;
+    say({ type: "followup", req: message.req, pick, ask: pick ? ask : null, source: "default" });
   } else if (message.op === "quit") {
     process.exit(0);
   }

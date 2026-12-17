@@ -519,6 +519,73 @@ pub fn get(d: Daemon, concept: String) -> Daemon {
   }
 }
 
+/// A follow-up the daemon may pick from: its id, kind and authored ask.
+pub type Eligible {
+  Eligible(id: String, kind: String, ask: String)
+}
+
+/// The `offer_followup` line (protocol v1.1): the eligible follow-ups as
+/// objects, the code, the reference variants with their complexities, the
+/// help level and the score (a float, written with its decimal point).
+pub fn offer_line(
+  req req: String,
+  concept concept: String,
+  stem stem: String,
+  eligible eligible: List(Eligible),
+  code code: String,
+  variants variants: List(#(String, String)),
+  help help: Int,
+  score score: Float,
+) -> String {
+  let text =
+    json.object([
+      #("op", json.string("offer_followup")),
+      #("req", json.string(req)),
+      #("concept", json.string(concept)),
+      #("stem", json.string(stem)),
+      #(
+        "eligible",
+        json.array(eligible, fn(e) {
+          json.object([
+            #("id", json.string(e.id)),
+            #("kind", json.string(e.kind)),
+            #("ask", json.string(e.ask)),
+          ])
+        }),
+      ),
+      #("code", json.string(code)),
+      #(
+        "variants",
+        json.array(variants, fn(v) {
+          json.object([
+            #("label", json.string(v.0)),
+            #("complexity", json.string(v.1)),
+          ])
+        }),
+      ),
+      #("help", json.int(help)),
+    ])
+    |> json.to_string
+  string.drop_end(text, 1) <> ",\"score\":" <> float.to_string(score) <> "}"
+}
+
+/// Asks the daemon which follow-up to offer: the request's id, to match
+/// its `followup` line, or Error when it isn't up (the default pick then).
+pub fn offer(
+  d: Daemon,
+  line: fn(String) -> String,
+) -> Result(#(Daemon, String), Nil) {
+  case d.process {
+    Ready(id) -> {
+      let req = d.req + 1
+      let key = "r" <> int.to_string(req)
+      let _ = send(id, line(key))
+      Ok(#(Daemon(..d, req:), key))
+    }
+    _ -> Error(Nil)
+  }
+}
+
 /// A state came: kept as the concept's newest.
 pub fn heard(d: Daemon, concept: String, state: State) -> Daemon {
   Daemon(..d, states: dict.insert(d.states, concept, state))

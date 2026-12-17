@@ -13,6 +13,7 @@ import fsrs
 import gleam/dict
 import gleam/float
 import gleam/int
+import gleam/javascript/promise
 import gleam/json
 import gleam/list
 import gleam/option.{type Option, None, Some}
@@ -23,6 +24,7 @@ import gleamdrill/content/problem.{type Problem}
 import gleamdrill/content/problems
 import gleamdrill/content/problems/concepts as concept_track
 import gleamdrill/content/problems/generated/concepts as catalogue
+import gleamdrill/content/problems/generated/followups
 import gleamdrill/domain/guest
 import gleamdrill/domain/queue
 import gleamdrill/domain/track
@@ -214,7 +216,36 @@ pub type Session {
     ending: Option(Int),
     /// The card's review, once the session is over.
     ended: Option(Ended),
+    /// The question's follow-ups (plan §4): where an offer stands, how
+    /// each went (id and outcome, newest first), the asks taken (oldest
+    /// first, for the prompt), and the offers made on this question and in
+    /// the whole session.
+    offer: Offer,
+    outcomes: List(#(String, String)),
+    taken: List(String),
+    offers: Int,
+    session_offers: Int,
   )
+}
+
+/// Where a question's follow-up stands.
+pub type Offer {
+  /// The base hasn't passed yet.
+  NoOffer
+  /// The base passed: the draft runs on each eligible follow-up's harness,
+  /// silently, one at a time. `id` is out; `left` come after it.
+  Probing(id: String, left: List(String))
+  /// One may be had with `f` (the score is below .4).
+  Available
+  /// The daemon was asked which (`req`), at `since`: "thinking…".
+  Choosing(req: String, since: Int)
+  /// Offered: `↵` takes it, `n` declines.
+  Offered(id: String, ask: String)
+  /// Taken: the harness is the follow-up's. `runs` since taking it, the
+  /// automatic one included.
+  Taken(id: String, ask: String, runs: Int)
+  /// No more on this question.
+  Closed
 }
 
 /// A finished question: its rating (None: skipped with no run) and the
@@ -297,6 +328,9 @@ pub type Msg {
   CoachdLine(Int, String)
   /// The coach daemon's process `id` ended, with its code and stderr.
   CoachdExited(Int, Int, String)
+  /// A follow-up's harness ran on the draft, silently, for the question
+  /// that started at this time.
+  FollowUpProbed(Int, String, web.RunState)
 }
 
 type Step =
@@ -680,6 +714,7 @@ fn receive(m: Model, message: Msg) -> Step {
         // An editor already put away: its file was read then.
         _ -> #(m, [])
       }
+    FollowUpProbed(question, id, state) -> #(probed(m, question, id, state), [])
     RunFinished(id, state) ->
       case m.sitting {
         Some(s) if s.run_id != id -> #(m, [])
@@ -1091,6 +1126,9 @@ fn drill_context(s: Sitting) -> Context {
     // Leaving it: end and save, or keep going?
     Sitting(concept: Some(Session(leaving: True, ..)), ..) ->
       keymap.ConceptLeave
+    // A follow-up is offered: take it, or go on.
+    Sitting(concept: Some(Session(offer: Offered(..), ..)), ..) ->
+      keymap.FollowUpOffer
     // The check for understanding, before the code.
     Sitting(chat: Some(_), ..) -> keymap.DrillChat
     // Everything but the prefix is the editor's. Behind a solution, or with
@@ -1530,6 +1568,12 @@ fn perform(m: Model, ctx: Context, action: Action) -> Step {
     }
     keymap.RateQuestion(rating) -> #(rate_question(m, rating), [])
     keymap.NudgeHelp(delta) -> #(nudge_help(m, delta), [])
+    keymap.FollowUpAsk -> #(ask_follow_up(m), [])
+    keymap.FollowUpTake -> take_follow_up(m)
+    keymap.FollowUpDecline -> {
+      use m <- settled(m)
+      #(decline_follow_up(m), [])
+    }
     keymap.SkipRating -> #(skip_rating(m), [])
     keymap.LeaveSession -> #(
       with_session(m, fn(session) { Session(..session, leaving: True) }),
@@ -3073,9 +3117,18 @@ fn chat_key(state: input.InputState, raw: String) -> input.InputState {
 /// told the session has started, with how well the card is remembered now.
 pub fn start_concept(m: Model, c: catalogue.Concept) -> Model {
   let lines = concept.read_record(c.id)
+  start_steps(m, c, concept.pick(c.steps, concept.history(lines)))
+}
+
+/// A session of concept `c` on these steps (the tests pick them).
+pub fn start_steps(
+  m: Model,
+  c: catalogue.Concept,
+  steps: List(String),
+) -> Model {
+  let lines = concept.read_record(c.id)
   let steps =
-    concept.pick(c.steps, concept.history(lines))
-    |> list.filter(fn(stem) { result.is_ok(concept_track.ref_for(stem)) })
+    list.filter(steps, fn(stem) { result.is_ok(concept_track.ref_for(stem)) })
   case list.filter_map(steps, concept_track.ref_for) {
     [] -> say(m, "no steps to play for " <> c.title)
     refs -> {
@@ -3114,6 +3167,11 @@ pub fn start_concept(m: Model, c: catalogue.Concept) -> Model {
             finished: [],
             ending: None,
             ended: None,
+            offer: NoOffer,
+            outcomes: [],
+            taken: [],
+            offers: 0,
+            session_offers: 0,
           )),
         )
       emit_with(m, "session_started", [], [#("r", recall_now(m, c.id))])
@@ -3247,12 +3305,30 @@ fn step_ran(m: Model, state: web.RunState) -> Model {
             },
           )
         })
-      emit(m, "ran", [
-        #("stem", json.string(stem_of(s, session))),
-        #("passed", json.bool(passed)),
-        #("failing", json.int(failing(state))),
-        #("followup", json.null()),
-      ])
+      let following = case session.offer {
+        Taken(id:, ..) -> Some(id)
+        _ -> None
+      }
+      let m =
+        emit(m, "ran", [
+          #("stem", json.string(stem_of(s, session))),
+          #("passed", json.bool(passed)),
+          #("failing", json.int(failing(state))),
+          #("followup", json.nullable(following, json.string)),
+        ])
+      case session.offer, session.runs_to_pass, passed {
+        // The base passed for the first time: are follow-ups already met?
+        NoOffer, None, True -> probe(m, follow_up_ids(m))
+        Taken(id:, ask:, runs:), _, False ->
+          with_session(m, fn(session) {
+            Session(..session, offer: Taken(id:, ask:, runs: runs + 1))
+          })
+        Taken(id:, ..), _, True ->
+          outcome(m, id, "passed")
+          |> with_session(fn(session) { Session(..session, offer: NoOffer) })
+          |> probe(follow_up_ids(m))
+        _, _, _ -> m
+      }
     }
     _ -> m
   }
@@ -3265,6 +3341,410 @@ pub fn failing(state: web.RunState) -> Int {
     web.Ran(web.Cases(results), _) -> list.count(results, fn(c) { !c.passed })
     web.Ran(_, _) -> 1
     _ -> 0
+  }
+}
+
+// --- follow-ups -------------------------------------------------------------------
+//
+// Once a question's base passes (plan §4), each eligible follow-up's harness
+// runs on the draft, silently, one at a time: one that passes is met
+// already. Then, if the gates allow, one is offered (picked by the daemon,
+// or the first eligible), and taking it swaps the drill's harness for the
+// follow-up's, the title and the draft kept, so the coach goes on.
+
+/// The step's follow-ups, in file order.
+fn follow_ups(m: Model) -> List(followups.FollowUp) {
+  case m.sitting {
+    Some(Sitting(concept: Some(session), ..) as s) ->
+      followups.for_stem(stem_of(s, session))
+    _ -> []
+  }
+}
+
+fn follow_up_ids(m: Model) -> List(String) {
+  list.map(follow_ups(m), fn(f) { f.id })
+}
+
+fn follow_up(m: Model, id: String) -> Result(followups.FollowUp, Nil) {
+  list.find(follow_ups(m), fn(f) { f.id == id })
+}
+
+/// Not offered or met yet on this question, and what it needs (if
+/// anything) is met: passed, or met already.
+pub fn eligible(
+  f: followups.FollowUp,
+  outcomes: List(#(String, String)),
+) -> Bool {
+  let needs_met = case f.needs {
+    None -> True
+    Some(need) ->
+      case list.key_find(outcomes, need) {
+        Ok("passed") | Ok("met_already") -> True
+        _ -> False
+      }
+  }
+  result.is_error(list.key_find(outcomes, f.id)) && needs_met
+}
+
+fn eligible_now(m: Model) -> List(followups.FollowUp) {
+  case session_of(m) {
+    Some(session) -> list.filter(follow_ups(m), eligible(_, session.outcomes))
+    None -> []
+  }
+}
+
+/// The kind of follow-up in a few words: "✓ already: faster".
+pub fn kind_words(kind: followups.Kind) -> String {
+  case kind {
+    followups.Faster -> "faster"
+    followups.Recursion -> "recursive"
+    followups.TailRecursion -> "tail-recursive"
+    followups.NoExtraSpace -> "no extra space"
+    followups.NewRequirement -> "the new requirement"
+  }
+}
+
+/// A follow-up of the step on screen, in a few words ("faster").
+pub fn follow_up_words(m: Model, id: String) -> String {
+  case follow_up(m, id) {
+    Ok(f) -> kind_words(f.kind)
+    Error(Nil) -> id
+  }
+}
+
+/// The question's follow-ups as they went, oldest first, in words:
+/// `#("faster", "passed")`.
+pub fn follow_up_outcomes(m: Model) -> List(#(String, String)) {
+  case session_of(m) {
+    Some(session) ->
+      list.reverse(session.outcomes)
+      |> list.map(fn(pair) { #(follow_up_words(m, pair.0), pair.1) })
+    None -> []
+  }
+}
+
+/// `f follow-up` is shown: one is kept for asking.
+pub fn follow_up_kept(m: Model) -> Bool {
+  case session_of(m) {
+    Some(Session(offer: Available, ..)) -> True
+    _ -> False
+  }
+}
+
+/// Runs the first eligible follow-up in `left` on the draft, silently (not
+/// a run: no event, no coach); with none left, the offer is decided.
+fn probe(m: Model, left: List(String)) -> Model {
+  case m.sitting {
+    Some(Sitting(concept: Some(session), ..) as s) -> {
+      let all = follow_ups(m)
+      let next =
+        list.drop_while(left, fn(id) {
+          case list.find(all, fn(f) { f.id == id }) {
+            Ok(f) -> !eligible(f, session.outcomes)
+            Error(Nil) -> True
+          }
+        })
+      case next, list.find(all, fn(f) { Ok(f.id) == list.first(next) }) {
+        [id, ..rest], Ok(f) -> {
+          let question = session.question_at
+          let _ =
+            run.run(s.problem.language, token(m), s.draft, f.harness)
+            |> promise.map(fn(state) {
+              runtime.send(FollowUpProbed(question, id, state))
+            })
+          with_session(m, fn(session) {
+            Session(..session, offer: Probing(id, rest))
+          })
+        }
+        _, _ -> decide_offer(m)
+      }
+    }
+    _ -> m
+  }
+}
+
+/// A silent run came back: a pass is met already (logged, and shown in
+/// the output), then on to the next.
+fn probed(m: Model, question: Int, id: String, state: web.RunState) -> Model {
+  case session_of(m) {
+    Some(Session(
+      offer: Probing(id: out, left:),
+      question_at:,
+      asking: False,
+      ..,
+    ))
+      if out == id && question_at == question
+    ->
+      case web.run_passed(state) {
+        True -> outcome(m, id, "met_already") |> probe(left)
+        False -> probe(m, left)
+      }
+    _ -> m
+  }
+}
+
+/// How a follow-up went: told to the daemon, kept for the rating screen.
+fn outcome(m: Model, id: String, outcome: String) -> Model {
+  case m.sitting {
+    Some(Sitting(concept: Some(session), ..) as s) ->
+      emit(m, "followup_outcome", [
+        #("stem", json.string(stem_of(s, session))),
+        #("followup", json.string(id)),
+        #("outcome", json.string(outcome)),
+      ])
+      |> with_session(fn(session) {
+        Session(..session, outcomes: [#(id, outcome), ..session.outcomes])
+      })
+    _ -> m
+  }
+}
+
+fn set_offer(m: Model, offer: Offer) -> Model {
+  with_session(m, fn(session) { Session(..session, offer:) })
+}
+
+/// The daemon's score for the concept: 0 with it off or not heard.
+pub fn concept_score(m: Model, session: Session) -> Float {
+  case coachd.is_ready(m.coachd), coachd.state_of(m.coachd, session.id) {
+    True, Some(state) -> state.score
+    _, _ -> 0.0
+  }
+}
+
+/// What the gates (plan §4) allow now.
+pub type Gate {
+  /// No follow-up: it took 5 runs or more to pass, or 2 asked hints, or
+  /// enough were offered (1 a question below a score of .6, else 2; 2 a
+  /// session).
+  Shut
+  /// Below a score of .4: only `f follow-up`.
+  OnAsking
+  /// Offered at once.
+  Open
+}
+
+pub fn gate(
+  runs_to_pass runs_to_pass: Int,
+  asked_hints asked_hints: Int,
+  offers offers: Int,
+  session_offers session_offers: Int,
+  score score: Float,
+) -> Gate {
+  let per_question = case score <. 0.6 {
+    True -> 1
+    False -> 2
+  }
+  case
+    runs_to_pass >= 5
+    || asked_hints >= 2
+    || offers >= per_question
+    || session_offers >= 2,
+    score <. 0.4
+  {
+    True, _ -> Shut
+    False, True -> OnAsking
+    False, False -> Open
+  }
+}
+
+/// The probes are done: an eligible follow-up is offered, kept for `f`, or
+/// none, as the gates say.
+fn decide_offer(m: Model) -> Model {
+  case session_of(m), eligible_now(m) {
+    Some(_), [] -> set_offer(m, Closed)
+    Some(session), _ ->
+      case
+        gate(
+          runs_to_pass: option.unwrap(session.runs_to_pass, 0),
+          asked_hints: session.asked_hints,
+          offers: session.offers,
+          session_offers: session.session_offers,
+          score: concept_score(m, session),
+        )
+      {
+        Shut -> set_offer(m, Closed)
+        OnAsking -> set_offer(m, Available)
+        Open -> choose_follow_up(m)
+      }
+    None, _ -> m
+  }
+}
+
+/// The daemon is asked which follow-up to offer (it may ask its judge);
+/// with it off, the first eligible, as written.
+fn choose_follow_up(m: Model) -> Model {
+  case m.sitting, eligible_now(m) {
+    Some(Sitting(concept: Some(session), ..) as s), [first, ..] as all -> {
+      let line = fn(req) {
+        coachd.offer_line(
+          req:,
+          concept: session.id,
+          stem: stem_of(s, session),
+          eligible: list.map(all, fn(f) {
+            coachd.Eligible(f.id, followups.kind_name(f.kind), f.ask)
+          }),
+          code: s.draft,
+          variants: list.map(s.problem.solutions, fn(v) {
+            #(v.label, v.complexity)
+          }),
+          help: effective_help(session),
+          score: concept_score(m, session),
+        )
+      }
+      case coachd.offer(m.coachd, line) {
+        Ok(#(d, req)) ->
+          Model(..m, coachd: d) |> set_offer(Choosing(req, sys.now_ms()))
+        Error(Nil) -> offered(m, first.id, first.ask)
+      }
+    }
+    _, _ -> set_offer(m, Closed)
+  }
+}
+
+/// The first eligible follow-up, as written: when the daemon is off, gone,
+/// slow or picks one that isn't eligible.
+fn default_offer(m: Model) -> Model {
+  case eligible_now(m) {
+    [first, ..] -> offered(m, first.id, first.ask)
+    [] -> set_offer(m, Closed)
+  }
+}
+
+fn offered(m: Model, id: String, ask: String) -> Model {
+  case m.sitting {
+    Some(Sitting(concept: Some(session), ..) as s) ->
+      emit(m, "followup_offered", [
+        #("stem", json.string(stem_of(s, session))),
+        #("followup", json.string(id)),
+      ])
+      |> with_session(fn(session) {
+        Session(
+          ..session,
+          offer: Offered(id, ask),
+          offers: session.offers + 1,
+          session_offers: session.session_offers + 1,
+        )
+      })
+    _ -> m
+  }
+}
+
+/// The daemon's `followup` line: its pick offered with its ask (else the
+/// authored one); a null pick is none this time, said nothing of.
+fn picked(m: Model, req: String, pick: Option(String), ask: Option(String)) {
+  case session_of(m) {
+    Some(Session(offer: Choosing(req: wanted, ..), ..)) if wanted == req ->
+      case pick {
+        None -> set_offer(m, Closed)
+        Some(id) ->
+          case list.find(eligible_now(m), fn(f) { f.id == id }) {
+            Ok(f) ->
+              offered(m, id, case ask {
+                Some(ask) if ask != "" -> ask
+                _ -> f.ask
+              })
+            Error(Nil) -> default_offer(m)
+          }
+      }
+    _ -> m
+  }
+}
+
+/// How long "thinking…" may last before the first eligible is offered:
+/// the daemon's judge has 15 s, and falls back itself.
+const choose_wait_ms = 16_000
+
+fn choosing_tick(m: Model, at: Int) -> Model {
+  case session_of(m) {
+    Some(Session(offer: Choosing(since:, ..), ..)) ->
+      case at - since > choose_wait_ms || !coachd.is_ready(m.coachd) {
+        True -> default_offer(m)
+        False -> m
+      }
+    _ -> m
+  }
+}
+
+/// `f`: the follow-up kept for asking.
+fn ask_follow_up(m: Model) -> Model {
+  case session_of(m) {
+    Some(Session(offer: Available, ..)) -> choose_follow_up(m)
+    _ -> say(m, "no follow-up now: one may come once the code passes")
+  }
+}
+
+/// `↵` on an offer: the prompt grows, the harness is the follow-up's (the
+/// title and the draft stay, so the coach goes on), the coach is told, and
+/// it runs at once to show the new cases failing.
+fn take_follow_up(m: Model) -> Step {
+  case m.sitting {
+    Some(
+      Sitting(
+        concept: Some(Session(offer: Offered(id:, ask:), ..) as session),
+        problem: p,
+        ..,
+      ) as s,
+    ) ->
+      case follow_up(m, id), p.check {
+        Ok(f), Some(check) -> {
+          let s =
+            Sitting(
+              ..s,
+              revealed: False,
+              problem: problem.Problem(
+                ..p,
+                check: Some(problem.Check(..check, harness: f.harness)),
+              ),
+              concept: Some(
+                Session(
+                  ..session,
+                  offer: Taken(id, ask, 0),
+                  taken: list.append(session.taken, [ask]),
+                ),
+              ),
+            )
+          let m =
+            Model(
+              ..m,
+              sitting: Some(s),
+              coach: coach.want(m.coach, coach.FollowUp(id, ask)),
+            )
+          start_run(m, s)
+        }
+        _, _ -> #(m, [])
+      }
+    _ -> #(m, [])
+  }
+}
+
+/// `n` on an offer: declined, and the next eligible one offered if the
+/// gates allow; else the question ends, as `n` does.
+fn decline_follow_up(m: Model) -> Model {
+  case session_of(m) {
+    Some(Session(offer: Offered(id:, ..), ..)) -> {
+      let m = outcome(m, id, "declined") |> set_offer(NoOffer) |> decide_offer
+      case session_of(m) {
+        Some(Session(offer: Offered(..), ..))
+        | Some(Session(offer: Choosing(..), ..)) -> m
+        _ -> end_question(m)
+      }
+    }
+    _ -> m
+  }
+}
+
+/// The question is ending: a follow-up taken and not passed failed if it
+/// was run on, else it was declined; anything still to come is dropped.
+fn close_follow_up(m: Model) -> Model {
+  case session_of(m) {
+    Some(Session(offer: Taken(id:, runs:, ..), ..)) ->
+      outcome(m, id, case runs > 1 {
+        True -> "failed"
+        False -> "declined"
+      })
+      |> set_offer(Closed)
+    Some(_) -> set_offer(m, Closed)
+    None -> m
   }
 }
 
@@ -3340,10 +3820,13 @@ fn end_question(m: Model) -> Model {
       case session.runs {
         0 -> finish_question(m, None) |> after_question
         _ ->
-          with_sitting(m, fn(s) {
+          close_follow_up(m)
+          |> with_sitting(fn(s) {
             Sitting(
               ..s,
-              concept: Some(Session(..session, asking: True)),
+              concept: option.map(s.concept, fn(session) {
+                Session(..session, asking: True)
+              }),
               chat: None,
               editing: None,
             )
@@ -3474,6 +3957,10 @@ fn finish_question(m: Model, rating: Option(Int)) -> Model {
           nudge: 0,
           announced: False,
           asking: False,
+          offer: NoOffer,
+          outcomes: [],
+          taken: [],
+          offers: 0,
           awaiting: case m.coachd.process {
             coachd.Starting(_, _) | coachd.Ready(_) -> Some(sys.now_ms())
             _ -> None
@@ -3757,6 +4244,7 @@ fn coachd_said(m: Model, id: Int, said: coachd.Incoming) -> Model {
         _ -> m
       }
     }
+    True, coachd.Followup(req, pick, ask) -> picked(m, req, pick, ask)
     True, _ -> m
   }
 }
@@ -3820,7 +4308,7 @@ fn coachd_tick(m: Model, at: Int) -> #(Model, Bool) {
     _, _ -> m
   }
   let before = #(session_of(m), coachd.is_off(m.coachd))
-  let m = settle(m, at)
+  let m = settle(m, at) |> choosing_tick(at)
   #(m, #(session_of(m), coachd.is_off(m.coachd)) != before)
 }
 

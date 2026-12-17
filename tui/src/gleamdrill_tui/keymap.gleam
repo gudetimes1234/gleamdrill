@@ -123,6 +123,11 @@ pub type Action {
   SkipRating
   /// `esc` on a concept step: ask whether to end the session.
   LeaveSession
+  /// A follow-up: ask for the one kept for asking (`f`), take the one
+  /// offered, or decline it and go on.
+  FollowUpAsk
+  FollowUpTake
+  FollowUpDecline
   /// End the session now: the card is reviewed from the rated questions
   /// (with none rated, it only leaves, and waits to be resumed).
   EndSession
@@ -207,6 +212,8 @@ pub type Context {
   ConceptRate
   /// Leaving a concept session: end it and save, or keep going?
   ConceptLeave
+  /// A follow-up is offered on a concept step: take it, or go on.
+  FollowUpOffer
 }
 
 /// What a key outside the layer does.
@@ -259,6 +266,7 @@ pub fn all() -> List(Context) {
     DrillChat,
     ConceptRate,
     ConceptLeave,
+    FollowUpOffer,
   ]
 }
 
@@ -322,7 +330,8 @@ pub fn fallback(ctx: Context) -> Fallback {
     | ConceptList
     | DrillStep(_)
     | ConceptRate
-    | ConceptLeave -> Ignore
+    | ConceptLeave
+    | FollowUpOffer -> Ignore
   }
 }
 
@@ -391,6 +400,7 @@ pub fn name(ctx: Context) -> String {
     DrillChat -> "check for understanding"
     ConceptRate -> "rate the question"
     ConceptLeave -> "leave the session"
+    FollowUpOffer -> "follow-up"
     DrillEmpty
     | DrillEditorAside
     | DrillNumbered
@@ -700,6 +710,13 @@ fn layer(ctx: Context, prefix_key: String) -> List(Row) {
           [],
         ),
         Row(
+          name <> " f",
+          "follow-up",
+          "in a concept step: the interviewer's follow-up, once the code passes",
+          Footer,
+          [],
+        ),
+        Row(
           name <> " " <> name,
           "",
           "sends " <> name <> " to the editor; every other key is the editor's",
@@ -813,6 +830,14 @@ fn layer(ctx: Context, prefix_key: String) -> List(Row) {
             Footer,
             [#("n", NextStep)],
           ),
+          // Shown only while a follow-up is kept for asking.
+          Row(
+            "f",
+            "follow-up",
+            "the interviewer's follow-up, once the code passes",
+            Footer,
+            [#("f", FollowUpAsk)],
+          ),
           // Before +/-, so a narrow status line keeps it.
           Row(
             "esc",
@@ -867,6 +892,20 @@ fn layer(ctx: Context, prefix_key: String) -> List(Row) {
         [
           #("esc", SkipRating),
         ],
+      ),
+      help_row(),
+    ]
+
+    FollowUpOffer -> [
+      Row("↵", "take it", "take the follow-up: the tests grow", Footer, [
+        #("enter", FollowUpTake),
+      ]),
+      Row(
+        "n",
+        "next",
+        "decline it: another may come, else the question ends",
+        Footer,
+        [#("n", FollowUpDecline), #("esc", FollowUpDecline)],
       ),
       help_row(),
     ]
@@ -1085,6 +1124,9 @@ fn prefix_groups(prefix_key: String) -> List(Group) {
       Row("+/-", "", "Help level up / down for this question", Unlisted, [
         #("+", NudgeHelp(1)),
         #("-", NudgeHelp(-1)),
+      ]),
+      Row("f", "", "The follow-up, in a concept step", Unlisted, [
+        #("f", FollowUpAsk),
       ]),
     ]),
     Group(
