@@ -4,7 +4,7 @@ import gleam/option.{None, Some}
 import gleam/string
 
 pub fn parse_append_test() {
-  let assert protocol.Append(concept: "binary-search", event: text) =
+  let assert protocol.Append(concept: "binary-search", id: "s-1", event: text) =
     protocol.parse(
       "{\"op\":\"append\",\"event\":{\"id\":\"s-1\",\"concept\":\"binary-search\",\"type\":\"hint\",\"stem\":\"é\",\"asked\":true,\"x\":null}}",
     )
@@ -19,6 +19,10 @@ pub fn parse_append_needs_id_and_concept_test() {
   let assert protocol.Invalid(..) =
     protocol.parse("{\"op\":\"append\",\"event\":{\"id\":\"1\"}}")
   let assert protocol.Invalid(..) = protocol.parse("{\"op\":\"append\"}")
+  let assert protocol.Invalid(..) =
+    protocol.parse(
+      "{\"op\":\"append\",\"event\":{\"id\":\"\",\"concept\":\"c\"}}",
+    )
 }
 
 pub fn parse_get_test() {

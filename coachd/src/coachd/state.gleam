@@ -34,7 +34,11 @@ pub type State {
     judge_notes: List(JudgeNote),
     /// Follow-up outcomes of the question in progress, oldest first.
     pending: List(#(String, String, Outcome)),
+    /// Every event id in the log (unknown events included).
     seen: Set(String),
+    /// How many events of a known type have been applied: a state line is
+    /// owed whenever this goes up.
+    applied: Int,
   )
 }
 
@@ -69,6 +73,7 @@ pub fn init(concept: String) -> State {
     judge_notes: [],
     pending: [],
     seen: set.new(),
+    applied: 0,
   )
 }
 
@@ -78,11 +83,17 @@ pub fn apply_json(state: State, text: String) -> State {
 }
 
 pub fn apply(state: State, ev: Event) -> State {
-  case ev.body, set.contains(state.seen, ev.id) {
-    event.Unknown, _ -> state
-    _, True -> state
-    body, False ->
-      step(State(..state, seen: set.insert(state.seen, ev.id)), body)
+  case ev.id == "" || set.contains(state.seen, ev.id) {
+    True -> state
+    False -> {
+      // An unknown event's id is recorded too, so the daemon can confirm it
+      // reached the log, but nothing else changes.
+      let state = State(..state, seen: set.insert(state.seen, ev.id))
+      case ev.body {
+        event.Unknown -> state
+        body -> step(State(..state, applied: state.applied + 1), body)
+      }
+    }
   }
 }
 

@@ -6,6 +6,7 @@ import gleam/int
 import gleam/json
 import gleam/list
 import gleam/option.{None, Some}
+import gleam/set
 
 fn close(a: Float, b: Float) -> Bool {
   float.absolute_value(a -. b) <. 0.000001
@@ -210,7 +211,11 @@ pub fn unknown_events_are_ignored_test() {
     "{\"type\":\"session_started\"}",
     "[1,2,3]",
   ]
-  assert list.fold(unknowns, s, state.apply_json) == s
+  let after = list.fold(unknowns, s, state.apply_json)
+  // Only their ids are recorded (so the daemon can confirm they were
+  // logged): nothing the state shows changes, and no state line is owed.
+  assert state.State(..after, seen: s.seen) == s
+  assert set.contains(after.seen, "s1-90") && set.contains(after.seen, "s1-91")
   // Unknown fields on a known event are ignored, not an error.
   let extra =
     ev(92, "session_ended", [

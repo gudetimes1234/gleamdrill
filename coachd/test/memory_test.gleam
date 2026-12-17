@@ -73,7 +73,13 @@ pub fn render_test() {
 }
 
 pub fn write_keeps_my_notes_test() {
-  let dir = "build/test-tmp/memory-" <> int.to_string(unique())
+  // Fresh every run: unique() starts again in every VM.
+  let dir =
+    "build/test-tmp/memory-"
+    <> int.to_string(system_time())
+    <> "-"
+    <> int.to_string(unique())
+  let _ = simplifile.delete_all([dir])
   let s = state.init("linked-list")
   let assert Ok(Nil) = memory.write(dir, s)
   let file = memory.path(dir, "linked-list")
@@ -107,3 +113,6 @@ pub fn path_stays_in_the_folder_test() {
 
 @external(erlang, "coachd_ffi", "unique")
 fn unique() -> Int
+
+@external(erlang, "os", "system_time")
+fn system_time() -> Int

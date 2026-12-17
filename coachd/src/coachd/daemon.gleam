@@ -18,13 +18,13 @@ import coachd/protocol
 import coachd/state.{type State}
 import envoy
 import gleam/dict.{type Dict}
-import gleam/dynamic/decode
 import gleam/erlang/process.{type Pid, type Subject}
 import gleam/json
 import gleam/list
 import gleam/option.{None}
 import gleam/otp/actor
 import gleam/result
+import gleam/set
 import gleam/string
 import simplifile
 import waggle.{type Run, type Step, Step}
@@ -95,7 +95,10 @@ pub fn handle_line(daemon: Daemon, line: String) -> #(Daemon, Bool) {
       daemon.emit(protocol.error_line(req, message))
       #(daemon, True)
     }
-    protocol.Append(concept:, event:) -> #(append(daemon, concept, event), True)
+    protocol.Append(concept:, id:, event:) -> #(
+      append(daemon, concept, id, event),
+      True,
+    )
     protocol.Get(req:, concept:) -> {
       let daemon = case current_state(daemon, concept) {
         Ok(#(daemon, state)) -> {
@@ -151,8 +154,8 @@ pub fn replay_pending(daemon: Daemon) -> Daemon {
         |> list.map(string.trim)
         |> list.filter(fn(line) { line != "" })
         |> list.fold(daemon, fn(daemon, line) {
-          case json.parse(line, routing_decoder()) {
-            Ok(concept) -> append(daemon, concept, line)
+          case json.parse(line, protocol.routing_decoder()) {
+            Ok(#(concept, id)) -> append(daemon, concept, id, line)
             Error(_) -> {
               log("pending.jsonl: skipped a line that isn't an event: " <> line)
               daemon
@@ -171,21 +174,67 @@ pub fn replay_pending(daemon: Daemon) -> Daemon {
   }
 }
 
-fn routing_decoder() -> decode.Decoder(String) {
-  use concept <- decode.field("concept", decode.string)
-  use _id <- decode.field("id", decode.string)
-  decode.success(concept)
+/// How many times an op tries a concept's run before it gives up: a run can
+/// stop (idle) or crash between being woken and being asked.
+const attempts = 5
+
+/// Append an event and make sure it landed. `waggle.append` is a plain
+/// message: sent to a run that has just died, it is lost. So every append is
+/// followed by a snapshot from the same run, which answers only after the
+/// append was written and applied, and must show the event's id. If the run
+/// died, or the id is missing, the next attempt wakes the run that replaced
+/// it and appends again; `apply` skips the id if the first try did land.
+///
+/// Once the id is in, the scribe is handed the state (`Settle`). The
+/// subscription normally delivered that step already; if it was lost to a
+/// restart, the scribe writes the line and page from this state instead.
+fn append(
+  daemon: Daemon,
+  concept: String,
+  id: String,
+  event: String,
+) -> Daemon {
+  deliver(daemon, concept, id, event, 1, "")
 }
 
-fn append(daemon: Daemon, concept: String, event: String) -> Daemon {
-  case run_for(daemon, concept) {
-    Ok(#(daemon, run)) -> {
-      waggle.append(run, event)
-      daemon
-    }
-    Error(#(daemon, message)) -> {
+fn deliver(
+  daemon: Daemon,
+  concept: String,
+  id: String,
+  event: String,
+  attempt: Int,
+  why: String,
+) -> Daemon {
+  case attempt > attempts {
+    True -> {
+      let message = "couldn't append " <> id <> " to " <> concept <> ": " <> why
+      log(message)
       daemon.emit(protocol.error_line(None, message))
       daemon
+    }
+    False -> {
+      let landed = {
+        use #(daemon, run) <- result.try(run_for(daemon, concept))
+        waggle.append(run, event)
+        case rescue(fn() { waggle.snapshot(run) }) {
+          Ok(state) ->
+            case set.contains(state.seen, id) {
+              True -> Ok(#(daemon, state))
+              False -> Error(#(daemon, "the run lost the event"))
+            }
+          Error(why) -> Error(#(daemon, why))
+        }
+      }
+      case landed {
+        Ok(#(daemon, state)) -> {
+          process.send(daemon.scribe, Settle(state))
+          daemon
+        }
+        Error(#(daemon, why)) -> {
+          process.sleep(10 * attempt)
+          deliver(daemon, concept, id, event, attempt + 1, why)
+        }
+      }
     }
   }
 }
@@ -194,17 +243,29 @@ fn current_state(
   daemon: Daemon,
   concept: String,
 ) -> Result(#(Daemon, State), #(Daemon, String)) {
-  let attempt = fn(daemon) {
+  current_state_loop(daemon, concept, 1)
+}
+
+fn current_state_loop(
+  daemon: Daemon,
+  concept: String,
+  attempt: Int,
+) -> Result(#(Daemon, State), #(Daemon, String)) {
+  let found = {
     use #(daemon, run) <- result.try(run_for(daemon, concept))
     rescue(fn() { waggle.snapshot(run) })
     |> result.map(fn(state) { #(daemon, state) })
     |> result.map_error(fn(why) { #(daemon, why) })
   }
-  // The run may stop (idle) or crash between the wake and the snapshot; a
-  // second wake gets the one that replaced it.
-  case attempt(daemon) {
-    Ok(found) -> Ok(found)
-    Error(#(daemon, _)) -> attempt(daemon)
+  case found, attempt < attempts {
+    Ok(found), _ -> Ok(found)
+    Error(failed), False -> Error(failed)
+    // The run stopped or crashed between the wake and the snapshot; the
+    // next wake gets the one that replaced it.
+    Error(#(daemon, _)), True -> {
+      process.sleep(10 * attempt)
+      current_state_loop(daemon, concept, attempt + 1)
+    }
   }
 }
 
@@ -248,6 +309,9 @@ type ScribeMsg {
   /// Subscribe to `run`, the current run for `concept`. Replies once the
   /// subscription is in place, so an append sent after the reply is seen.
   Watch(concept: String, run: Run(State, String), reply: Subject(Nil))
+  /// The state after an append the daemon has confirmed: write its line and
+  /// page if the subscription hasn't already.
+  Settle(state: State)
   /// Replies after every step received before it has been handled.
   Flush(reply: Subject(Nil))
 }
@@ -263,8 +327,9 @@ type Scribe {
     memory_dir: String,
     emit: fn(String) -> Nil,
     subscriptions: Dict(String, Subject(Step(State, String))),
-    /// The last state seen per concept: a step that changes nothing (a
-    /// repeated id, an unknown event) writes nothing.
+    /// The last state written per concept. A state whose `applied` count
+    /// isn't higher (a repeated id, an unknown event, a step already written
+    /// through the other path) writes nothing.
     last: Dict(String, State),
   )
 }
@@ -302,12 +367,20 @@ fn scribe_selector(scribe: Scribe) -> process.Selector(Incoming) {
 fn scribe_loop(scribe: Scribe) -> Nil {
   case process.selector_receive_forever(scribe_selector(scribe)) {
     Control(Watch(concept:, run:, reply:)) -> {
+      // Replaces any subscription to the concept's previous run.
       let steps = waggle.subscribe(run)
       // The snapshot is answered after the Subscribe message (both are from
-      // this process), so the subscription is live before the reply.
-      let last = case rescue(fn() { waggle.snapshot(run) }) {
-        Ok(state) -> dict.insert(scribe.last, concept, state)
-        Error(_) -> scribe.last
+      // this process), so the subscription is live before the reply. Its
+      // state is the starting point only the first time a concept is
+      // watched: after a restart, `last` stays at what was last written, so
+      // a step the old run never sent is still written on `Settle`.
+      let last = case dict.has_key(scribe.last, concept) {
+        True -> scribe.last
+        False ->
+          case rescue(fn() { waggle.snapshot(run) }) {
+            Ok(state) -> dict.insert(scribe.last, concept, state)
+            Error(_) -> scribe.last
+          }
       }
       process.send(reply, Nil)
       scribe_loop(
@@ -318,31 +391,34 @@ fn scribe_loop(scribe: Scribe) -> Nil {
         ),
       )
     }
+    Control(Settle(state:)) -> scribe_loop(write(scribe, state))
     Control(Flush(reply:)) -> {
       process.send(reply, Nil)
       scribe_loop(scribe)
     }
-    Stepped(Step(state: new, ..)) -> {
-      let concept = new.concept
-      case dict.get(scribe.last, concept) {
-        Ok(old) if old == new -> scribe_loop(scribe)
-        _ -> {
-          scribe.emit(protocol.state_line(concept, None, new))
-          case memory.write(scribe.memory_dir, new) {
-            Ok(Nil) -> Nil
-            Error(e) ->
-              log(
-                "couldn't write the memory page for "
-                <> concept
-                <> ": "
-                <> simplifile.describe_error(e),
-              )
-          }
-          scribe_loop(
-            Scribe(..scribe, last: dict.insert(scribe.last, concept, new)),
+    Stepped(Step(state:, ..)) -> scribe_loop(write(scribe, state))
+  }
+}
+
+/// Write the state line and the memory page for `new`, unless a state at
+/// least as far along has been written already.
+fn write(scribe: Scribe, new: State) -> Scribe {
+  let concept = new.concept
+  case dict.get(scribe.last, concept) {
+    Ok(old) if new.applied <= old.applied -> scribe
+    _ -> {
+      scribe.emit(protocol.state_line(concept, None, new))
+      case memory.write(scribe.memory_dir, new) {
+        Ok(Nil) -> Nil
+        Error(e) ->
+          log(
+            "couldn't write the memory page for "
+            <> concept
+            <> ": "
+            <> simplifile.describe_error(e),
           )
-        }
       }
+      Scribe(..scribe, last: dict.insert(scribe.last, concept, new))
     }
   }
 }

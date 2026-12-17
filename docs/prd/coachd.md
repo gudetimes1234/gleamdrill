@@ -96,8 +96,9 @@ for the next question (nudges don't change it). `score` and `help` follow §3 of
 
 ### Notes on the daemon's side
 
-- Every `append` is applied in order per concept. An event that isn't an
-  object with string `id` and `concept` gets an `error` line and is not
+- Every `append` is applied in order per concept, and confirmed before the
+  next line is read (see "How replay works"). An event that isn't an object
+  with non-empty string `id` and `concept` gets an `error` line and is not
   logged; anything else is logged as sent (as JSON text), unknown fields and
   types included, and decoded again on every replay. So adding an event type
   or a field never breaks an old log.
@@ -192,6 +193,22 @@ Erlang's crash and supervisor reports included.
 - A restarted run has no subscribers, so the daemon checks the run's pid on
   every op and subscribes its scribe again when the pid has changed, before
   it appends.
+- **Every append is confirmed.** `waggle.append` is a plain message: sent
+  to a run that dies at that moment, it is lost. So after each append the
+  daemon asks the same run for a snapshot, which answers only after the
+  append was written and applied, and checks the event's id is in it (the
+  ids of unknown events are recorded too, for this). If the run died or the
+  id is missing, it wakes the run that replaced it and appends again, up to
+  5 times; `apply` skips the id if the first try landed after all. Only
+  then does it read the next line. Giving up writes an `error` line.
+- **No state line is lost to a restart.** The confirmed state also goes to
+  the scribe (`Settle`). The scribe writes a line and a page only when a
+  state's count of applied events is higher than the last one it wrote, so
+  the step from the subscription and the `Settle` write it once between
+  them, and a step a dying run never sent is written from the `Settle`.
+- The tests kill the run at random moments while 40 events are appended
+  (`appends_survive_a_run_killed_at_any_moment_test`): every event lands
+  once and gets one state line, in order.
 - Each event is synced to its file before it is applied, so anything a state
   line has shown survives `kill -9` or the machine stopping. A frame cut short
   by a crash mid-write is skipped on read.

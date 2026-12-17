@@ -14,7 +14,7 @@ pub const version = 1
 
 pub type Op {
   /// `event` is the event's JSON text, as it goes into the log.
-  Append(concept: String, event: String)
+  Append(concept: String, id: String, event: String)
   Get(req: Option(String), concept: String)
   OfferFollowup(Request)
   Quit
@@ -54,17 +54,12 @@ fn op_decoder() -> Decoder(Op) {
   case op {
     "append" -> {
       use raw <- decode.optional_field("event", dynamic.nil(), decode.dynamic)
-      let routing = {
-        use concept <- decode.field("concept", decode.string)
-        use _id <- decode.field("id", decode.string)
-        decode.success(concept)
-      }
-      decode.success(case decode.run(raw, routing) {
-        Ok(concept) -> Append(concept:, event: encode_dynamic(raw))
+      decode.success(case decode.run(raw, routing_decoder()) {
+        Ok(#(concept, id)) -> Append(concept:, id:, event: encode_dynamic(raw))
         Error(_) ->
           Invalid(
             req:,
-            message: "append: the event needs string \"id\" and \"concept\" fields",
+            message: "append: the event needs non-empty string \"id\" and \"concept\" fields",
           )
       })
     }
@@ -118,6 +113,17 @@ fn op_decoder() -> Decoder(Op) {
     }
     "quit" -> decode.success(Quit)
     _ -> decode.success(Invalid(req:, message: "unknown op: " <> op))
+  }
+}
+
+/// An event's concept and id: what the daemon needs to route it and to
+/// confirm it reached the log. Both must be non-empty strings.
+pub fn routing_decoder() -> Decoder(#(String, String)) {
+  use concept <- decode.field("concept", decode.string)
+  use id <- decode.field("id", decode.string)
+  case concept, id {
+    "", _ | _, "" -> decode.failure(#("", ""), "an id and a concept")
+    _, _ -> decode.success(#(concept, id))
   }
 }
 
