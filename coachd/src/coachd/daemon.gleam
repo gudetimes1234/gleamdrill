@@ -6,7 +6,9 @@
 //// - `append` folds an event into its concept's run (the log is the truth).
 //// - After every applied event the scribe gets the step from its
 ////   `hive.subscribe` subscription, emits the unprompted `state` line and
-////   rewrites `memory/<concept>.md`. Never `apply`: it is pure.
+////   rewrites `memory/<concept>.md`, and `memory/index.md` when the
+////   concept's row in it changed. Never `apply`: it is pure. At start-up it
+////   builds the index from every log (a replay, no run started).
 //// - A run that crashes is restarted by the hive and replays its log; one that
 ////   idles for a minute stops and is woken by the next op. The hive keeps the
 ////   scribe's subscription across both.
@@ -17,6 +19,7 @@
 
 import coachd/followup
 import coachd/history
+import coachd/index
 import coachd/judge.{type Judge}
 import coachd/memory
 import coachd/protocol
@@ -111,8 +114,7 @@ pub fn start(
     hive.new(disk.logs(config.runs_dir), state.init, state.apply_json)
     |> hive.start,
   )
-  let scribe =
-    start_scribe(coach, disk.logs(config.runs_dir), config.memory_dir, emit)
+  let scribe = start_scribe(coach, config, emit)
   Daemon(config:, hive: coach, scribe:, watched: set.new(), emit:, judges: [])
 }
 
@@ -451,6 +453,8 @@ type Scribe {
     control: Subject(ScribeMsg),
     memory_dir: String,
     emit: fn(String) -> Nil,
+    /// Every concept's row in `memory/index.md`, as last written.
+    index: Dict(String, index.Row),
     subscriptions: List(Subject(Update(State, String))),
     /// Per concept, the step count `n` last seen and the state last written.
     /// An update whose `n` isn't higher was seen already; a state whose
@@ -464,20 +468,32 @@ type Scribe {
 
 fn start_scribe(
   hive: Coach,
-  logs: fn(String) -> Log(String),
-  memory_dir: String,
+  config: Config,
   emit: fn(String) -> Nil,
 ) -> Subject(ScribeMsg) {
   let ready = process.new_subject()
   process.spawn(fn() {
     let control = process.new_subject()
     process.send(ready, control)
+    // The index from every log, before the first message: a `Watch` (and so
+    // any append) waits for it, `ready` doesn't.
+    let rows = case rescue(fn() { index.from_logs(config.runs_dir) }) {
+      Ok(rows) -> rows
+      Error(why) -> {
+        log("couldn't read the logs for memory/index.md: " <> why)
+        []
+      }
+    }
+    write_index(config.memory_dir, rows)
     scribe_loop(Scribe(
       hive:,
-      logs:,
+      logs: disk.logs(config.runs_dir),
       control:,
-      memory_dir:,
+      memory_dir: config.memory_dir,
       emit:,
+      index: list.fold(rows, dict.new(), fn(d, row) {
+        dict.insert(d, row.concept, row)
+      }),
       subscriptions: [],
       last: dict.new(),
       replied: set.new(),
@@ -590,8 +606,37 @@ fn write(scribe: Scribe, n: Int, new: State) -> Scribe {
             <> simplifile.describe_error(e),
           )
       }
-      Scribe(..scribe, last: dict.insert(scribe.last, concept, #(n, new)))
+      Scribe(
+        ..scribe,
+        last: dict.insert(scribe.last, concept, #(n, new)),
+        index: update_index(scribe, new),
+      )
     }
+  }
+}
+
+/// Rewrite `memory/index.md` if the concept's row changed, or the file is
+/// gone.
+fn update_index(scribe: Scribe, new: State) -> Dict(String, index.Row) {
+  let row = index.row(new)
+  case
+    dict.get(scribe.index, new.concept) == Ok(row)
+    && simplifile.is_file(index.path(scribe.memory_dir)) == Ok(True)
+  {
+    True -> scribe.index
+    False -> {
+      let rows = dict.insert(scribe.index, new.concept, row)
+      write_index(scribe.memory_dir, dict.values(rows))
+      rows
+    }
+  }
+}
+
+fn write_index(memory_dir: String, rows: List(index.Row)) -> Nil {
+  case index.write(memory_dir, rows) {
+    Ok(Nil) -> Nil
+    Error(e) ->
+      log("couldn't write memory/index.md: " <> simplifile.describe_error(e))
   }
 }
 

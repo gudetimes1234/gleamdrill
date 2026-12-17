@@ -5,6 +5,7 @@
 //// is written when it returns), then reads what is there with a deadline.
 
 import coachd/daemon.{type Daemon}
+import coachd/index
 import coachd/judge
 import coachd/memory
 import gleam/erlang/process.{type Subject}
@@ -707,4 +708,108 @@ fn until(deadline: Int, check: fn() -> Bool) -> Bool {
         }
       }
   }
+}
+
+// ---------------------------------------------------------------- index
+
+fn other(concept: String, n: Int, rest: String) -> String {
+  "{\"op\":\"append\",\"event\":{\"id\":\""
+  <> concept
+  <> "-"
+  <> int.to_string(n)
+  <> "\",\"concept\":\""
+  <> concept
+  <> "\",\"session\":\"s2\",\"at\":"
+  <> int.to_string(1_765_900_000_000 + n)
+  <> ","
+  <> rest
+  <> "}}"
+}
+
+fn read_index(root: String) -> String {
+  let assert Ok(text) =
+    simplifile.read(index.path(daemon.config_in(root).memory_dir))
+  text
+}
+
+pub fn index_follows_every_concept_test() {
+  let root = temp_root("index")
+  let #(d, out) = start(root)
+  let d =
+    feed(
+      d,
+      list.append(session(), [
+        append(
+          7,
+          "\"type\":\"session_ended\",\"fsrs_rating\":3,\"due_at\":1766000000000",
+        ),
+        other("graphs", 1, "\"type\":\"session_started\",\"r\":1"),
+      ]),
+    )
+  let _ = settle(d, out)
+  let text = read_index(root)
+  let due = index.local_date(1_766_000_000_000)
+  let practised = index.local_date(1_700_000_000_006)
+  assert string.contains(
+    text,
+    "| binary-search | 77% | 4 | 3 | " <> practised <> " | " <> due <> " |\n",
+  )
+  assert string.contains(text, "| graphs | 0% | 10 | 0 | – | – |\n")
+  // Next due first.
+  let assert Ok(#(before_graphs, _)) = string.split_once(text, "| graphs")
+  assert string.contains(before_graphs, "| binary-search")
+
+  // Deleted: the next event that changes nothing in the index writes it
+  // again all the same.
+  let assert Ok(Nil) =
+    simplifile.delete(index.path(daemon.config_in(root).memory_dir))
+  let d = feed(d, [other("graphs", 2, "\"type\":\"hint\",\"stem\":\"g01\"")])
+  let _ = settle(d, out)
+  assert read_index(root) == text
+}
+
+pub fn index_is_built_from_every_log_at_start_test() {
+  let root = temp_root("index-start")
+  let config = daemon.config_in(root)
+  let logs = disk.logs(config.runs_dir)
+  // Logs written by an earlier daemon, before there was an index.
+  list.each(session(), fn(line) {
+    let assert Ok(ev) = string.split_once(line, "\"event\":")
+    logs(concept).write(string.drop_end(ev.1, 1))
+  })
+  list.each(["trees", "at://did:plc:x/heaps"], fn(c) {
+    logs(c).write(
+      "{\"id\":\"x\",\"concept\":\""
+      <> c
+      <> "\",\"type\":\"session_ended\",\"due_at\":1766000000000}",
+    )
+  })
+  let #(d, out) = start(root)
+  // The scribe has built the index once it answers.
+  let _ = settle(d, out)
+  let text = read_index(root)
+  let due = index.local_date(1_766_000_000_000)
+  let lines =
+    string.split(text, "\n")
+    |> list.filter(string.starts_with(_, "| "))
+    |> list.drop(1)
+  assert lines
+    == [
+      "| at://did:plc:x/heaps | 0% | 10 | 0 | – | " <> due <> " |",
+      "| trees | 0% | 10 | 0 | – | " <> due <> " |",
+      "| binary-search | 77% | 4 | 3 | "
+        <> index.local_date(1_700_000_000_006)
+        <> " | – |",
+    ]
+  // No run was started to build it.
+  assert hive.awake(daemon.coach(d)) == 0
+
+  // A My notes section the person added survives the next rewrite.
+  let file = index.path(config.memory_dir)
+  let assert Ok(Nil) = simplifile.append(file, "## My notes\n\ntrees next\n")
+  let d = feed(d, [other("trees", 1, "\"type\":\"session_started\",\"r\":1")])
+  let _ = settle(d, out)
+  let text = read_index(root)
+  assert string.ends_with(text, "\n## My notes\n\ntrees next\n")
+  assert string.contains(text, "| trees | 0% | 10 | 0 | – | " <> due <> " |")
 }

@@ -6,8 +6,12 @@
 
 import coachd/event
 import coachd/state.{type State}
+import gleam/bit_array
 import gleam/json.{type Json}
 import gleam/list
+import gleam/result
+import gleam/string
+import simplifile
 import waggle
 
 /// The state after one rated question, and when that question finished.
@@ -58,4 +62,27 @@ pub fn point_to_json(point: Point) -> Json {
     #("help", json.int(point.help)),
     #("questions", json.int(point.questions)),
   ])
+}
+
+/// Every concept with a log in `runs_dir`, sorted. A log's file name is its
+/// concept id in URL-safe base64 (`waggle/disk.logs`); other files are
+/// skipped.
+pub fn concepts(runs_dir: String) -> Result(List(String), String) {
+  simplifile.read_directory(runs_dir)
+  |> result.map_error(fn(e) {
+    "can't read " <> runs_dir <> ": " <> simplifile.describe_error(e)
+  })
+  |> result.map(fn(names) {
+    list.filter_map(names, concept_of) |> list.sort(string.compare)
+  })
+}
+
+/// The concept a log file is for.
+pub fn concept_of(file: String) -> Result(String, Nil) {
+  use stem <- result.try(case string.ends_with(file, ".log") {
+    True -> Ok(string.drop_end(file, 4))
+    False -> Error(Nil)
+  })
+  use bits <- result.try(bit_array.base64_url_decode(stem))
+  bit_array.to_string(bits)
 }

@@ -9,16 +9,15 @@
 //// `help_max_drop=3`, ...). The runs folder defaults to the daemon's
 //// (`$XDG_DATA_HOME/gleamdrill/coachd/runs`).
 
+import coachd/history
 import coachd/state.{type State}
 import coachd/understanding.{type Params, Params}
-import gleam/bit_array
 import gleam/bool
 import gleam/float
 import gleam/int
 import gleam/list
 import gleam/result
 import gleam/string
-import simplifile
 import waggle
 import waggle/disk
 
@@ -122,15 +121,8 @@ pub fn set(
 
 /// Every concept with a log in `runs_dir`, by name.
 pub fn rows(runs_dir: String, params: Params) -> Result(List(Row), String) {
-  use names <- result.map(
-    simplifile.read_directory(runs_dir)
-    |> result.map_error(fn(e) {
-      "can't read " <> runs_dir <> ": " <> simplifile.describe_error(e)
-    }),
-  )
-  names
-  |> list.filter_map(concept_of)
-  |> list.sort(string.compare)
+  use concepts <- result.map(history.concepts(runs_dir))
+  concepts
   |> list.map(fn(concept) {
     let log = disk.logs(runs_dir)(concept)
     let now = last(waggle.history(log, state.init(concept), state.apply_json))
@@ -147,16 +139,6 @@ pub fn rows(runs_dir: String, params: Params) -> Result(List(Row), String) {
       candidate: #(candidate.score, candidate.help),
     )
   })
-}
-
-/// The concept a log file is for: its name is the id in URL-safe base64.
-fn concept_of(file: String) -> Result(String, Nil) {
-  use stem <- result.try(case string.ends_with(file, ".log") {
-    True -> Ok(string.drop_end(file, 4))
-    False -> Error(Nil)
-  })
-  use bits <- result.try(bit_array.base64_url_decode(stem))
-  bit_array.to_string(bits)
 }
 
 fn last(states: List(State)) -> State {
