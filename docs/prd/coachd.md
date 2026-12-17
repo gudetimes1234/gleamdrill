@@ -34,7 +34,9 @@ in a hive whose logs are files.
 ## Protocol v1
 
 The contract between the TUI and the daemon, fixed. Changes need the
-coordinator's OK.
+coordinator's OK. v1.1 and v1.2 are additive: an old TUI never sends what
+they add and can ignore what they add to its lines; the `ready` line still
+says `"protocol":1`.
 
 Transport: the TUI spawns the daemon; one JSON object per line on stdin (TUI → daemon)
 and stdout (daemon → TUI). stderr is free-form logs (the TUI ignores it). UTF-8.
@@ -59,6 +61,14 @@ daemon → `{"type":"ready","protocol":1}` once its hive is up.
    v1 (M2): answers at once with the first eligible id, `"source":"default"`.
    M3: may ask the judge (Sonnet, ≤15 s), `"source":"judge"`; falls back to default.
 4. `{"op":"quit"}`: flush and exit 0. (EOF on stdin means the same.)
+5. **v1.2:** `{"op":"history","req":"r1","concept":"binary-search"}` → a
+   `history` line with the same `req`: the concept's score, help level and
+   question count after each rated question, oldest first (Phase 2 of
+   `docs/prd/coach-next.md`; the TUI's sparkline). Read from the concept's
+   log (safe while its run writes) with `waggle.history`, so no run is
+   started. A point is a `question_finished` that raised `questions`; a
+   repeated id, an unknown event or a question finished without a rating
+   adds none. `at` is that event's own `at`.
 
 ### EVENT (every event)
 
@@ -87,6 +97,7 @@ Unknown types and unknown fields are ignored (never crash). Repeated `id`s are s
   unprompted after every applied event (req null).
 - `{"type":"followup","req":"r13","pick":"log-n"|null,"ask":"…"|null,"source":"default"|"judge"}`
 - `{"type":"error","req":…|null,"message":"…"}`
+- **v1.2:** `{"type":"history","req":"r1","concept":"…","points":[{"at":1765900060000,"score":0.44,"help":8,"questions":1}, …]}`
 
 STATE:
 ```json
@@ -280,7 +291,7 @@ Erlang's crash and supervisor reports included.
   rules as the judge receives them, the judge off, no eligible ids).
 - `coachd/test/roundtrip.sh` (by hand, after `make coachd`): the real
   shipment over stdin and stdout in a throwaway `XDG_DATA_HOME`: a scripted
-  session, a restart, `kill -9` mid-session, pending events, start-up time.
+  session, a restart with `get` and `history`, `kill -9` mid-session, pending events, start-up time.
 
 ## How replay works
 
@@ -326,6 +337,7 @@ Erlang's crash and supervisor reports included.
 | `coachd/state.gleam` | `init`, `apply`, STATE JSON. Pure. |
 | `coachd/event.gleam` | EVENT decoding into a sum type with `Unknown`. |
 | `coachd/protocol.gleam` | Op parsing, the lines the daemon writes. |
+| `coachd/history.gleam` | Score and help after each rated question, from a log with `waggle.history` (the `history` op, `tune`). Pure. |
 | `coachd/memory.gleam` | The memory page. |
 | `coachd/followup.gleam` | The `offer_followup` request, the default answer, `accept`. |
 | `coachd/judge.gleam` | The judge: env, prompt, turn, running it, reading and checking its reply, its events. |

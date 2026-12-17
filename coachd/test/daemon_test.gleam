@@ -344,6 +344,41 @@ pub fn pending_events_are_appended_on_start_test() {
   assert get(d2, out2, "r3") == state_reply("r3", worked_state)
 }
 
+pub fn history_has_a_point_per_rated_question_test() {
+  let root = temp_root("history")
+  let #(d, out) = start(root)
+  let d =
+    feed(d, [
+      "{\"op\":\"history\",\"req\":\"h0\",\"concept\":\"" <> concept <> "\"}",
+    ])
+  assert wait_for(out, "\"h0\"")
+    == "{\"type\":\"history\",\"req\":\"h0\",\"concept\":\"binary-search\",\"points\":[]}"
+  let d =
+    feed(
+      d,
+      list.append(session(), [
+        // A repeated id, an unknown event and a question skipped unrated add
+        // no point.
+        finished(6, "cbs03"),
+        append(7, "\"type\":\"from_the_future\""),
+        append(
+          8,
+          "\"type\":\"question_finished\",\"stem\":\"cbs04\",\"rating\":null,\"skipped\":true",
+        ),
+      ]),
+    )
+  let _ = settle(d, out)
+  let _ =
+    feed(d, [
+      "{\"op\":\"history\",\"req\":\"h1\",\"concept\":\"" <> concept <> "\"}",
+      "{\"op\":\"history\",\"req\":\"h2\"}",
+    ])
+  assert wait_for(out, "\"h1\"")
+    == "{\"type\":\"history\",\"req\":\"h1\",\"concept\":\"binary-search\",\"points\":[{\"at\":1700000000004,\"score\":0.44,\"help\":8,\"questions\":1},{\"at\":1700000000005,\"score\":0.66,\"help\":6,\"questions\":2},{\"at\":1700000000006,\"score\":0.77,\"help\":4,\"questions\":3}]}"
+  assert wait_for(out, "\"h2\"")
+    == "{\"type\":\"error\",\"req\":\"h2\",\"message\":\"history: needs a string \\\"concept\\\"\"}"
+}
+
 pub fn bad_lines_get_error_lines_test() {
   let #(d, out) = start(temp_root("errors"))
   let d =

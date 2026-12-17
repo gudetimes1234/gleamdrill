@@ -15,6 +15,7 @@
 ////   `feed_back`, the same path as the TUI's events.
 
 import coachd/followup
+import coachd/history
 import coachd/judge.{type Judge}
 import coachd/memory
 import coachd/protocol
@@ -142,6 +143,21 @@ pub fn handle_line(daemon: Daemon, line: String) -> #(Daemon, Bool) {
           daemon.emit(protocol.error_line(
             req,
             "couldn't read " <> concept <> ": " <> describe(e),
+          ))
+      }
+      #(daemon, True)
+    }
+    protocol.History(req:, concept:) -> {
+      // Read from the log, which every confirmed append has reached.
+      case rescue(fn() { disk.logs(daemon.config.runs_dir)(concept).read() }) {
+        Ok(events) -> {
+          let points = history.points(events, concept, state.apply_json)
+          daemon.emit(protocol.history_line(concept, req, points))
+        }
+        Error(why) ->
+          daemon.emit(protocol.error_line(
+            req,
+            "couldn't read the log of " <> concept <> ": " <> why,
           ))
       }
       #(daemon, True)

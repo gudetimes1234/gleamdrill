@@ -6,7 +6,8 @@
 # 1. A scripted session (session_started, three questions rated 8 that pass
 #    on the first run, session_ended) piped in: checks the state lines and
 #    the memory page.
-# 2. Started again on the same folder: `get` gives the same state (replay).
+# 2. Started again on the same folder: `get` gives the same state (replay),
+#    and `history` (v1.2) a point per rated question.
 # 3. kill -9 in the middle of a second concept's session, started again:
 #    the same state, and the session finishes as if nothing happened.
 # 4. pending.jsonl is appended on start and emptied.
@@ -67,10 +68,15 @@ printf '\n- lo + (hi - lo) / 2, not (lo + hi) / 2\r\n\ttabs kept  \n' >> "$page"
 notes_before=$(sed -n '/^## My notes/,$p' "$page" | od -c)
 
 # ---- 2. replay: a new process, same folder
-out=$(printf '%s\n' '{"op":"get","req":"r1","concept":"binary-search"}' '{"op":"quit"}' \
+out=$(printf '%s\n' '{"op":"get","req":"r1","concept":"binary-search"}' \
+    '{"op":"history","req":"h1","concept":"binary-search"}' '{"op":"quit"}' \
   | prlimit --core=1:1 -- "$entry" run 2>>"$XDG_DATA_HOME/stderr2")
 echo "$out" | grep -F '"req":"r1"' | grep -qF "$final" || fail "replayed state: $out"
 ok "replay: get after a restart gives the same state"
+points='"points":[{"at":1765900000012,"score":0.44,"help":8,"questions":1},{"at":1765900000022,"score":0.66,"help":6,"questions":2},{"at":1765900000032,"score":0.77,"help":4,"questions":3}]'
+echo "$out" | grep -F '"type":"history","req":"h1","concept":"binary-search"' | grep -qF "$points" \
+  || fail "history: $(echo "$out" | grep h1)"
+ok "history (v1.2): a point per rated question, U .44 .66 .77"
 
 # ---- 3. kill -9 mid-session
 fifo="$XDG_DATA_HOME/in"; mkfifo "$fifo"
