@@ -1,0 +1,209 @@
+//// One concept's state, folded from its events. `apply` is the waggle run's
+//// apply function: pure (no clock, files or models), it skips event ids it
+//// has seen and ignores events it can't read, so a replay of the log always
+//// comes back to the same state.
+
+import coachd/event.{type Body, type Event}
+import coachd/understanding.{type Outcome}
+import gleam/json.{type Json}
+import gleam/list
+import gleam/option.{type Option, None, Some}
+import gleam/set.{type Set}
+
+/// How many finished questions `recent` keeps, and judge notes kept.
+pub const keep = 10
+
+pub type State {
+  State(
+    concept: String,
+    /// The understanding score U, 0..1.
+    score: Float,
+    /// The help level for the next question, 0..10.
+    help: Int,
+    /// Rated questions so far.
+    questions: Int,
+    /// The evidence `e` of the last rated question (0.0 before any).
+    last_e: Float,
+    sessions: Int,
+    in_session: Bool,
+    /// U at the start of the current (or last) session, after forgetting.
+    session_score_start: Float,
+    /// The last finished questions, newest first.
+    recent: List(Recent),
+    /// What the judge said (M3), newest first.
+    judge_notes: List(JudgeNote),
+    /// Follow-up outcomes of the question in progress, oldest first.
+    pending: List(#(String, String, Outcome)),
+    seen: Set(String),
+  )
+}
+
+pub type Recent {
+  Recent(
+    stem: String,
+    rating: Int,
+    e: Float,
+    runs_to_pass: Option(Int),
+    asked_hints: Int,
+    followups: List(#(String, Outcome)),
+    skipped: Bool,
+  )
+}
+
+pub type JudgeNote {
+  JudgeNote(stem: String, approach: String, note: String)
+}
+
+/// A concept with no history: score 0, full help.
+pub fn init(concept: String) -> State {
+  State(
+    concept:,
+    score: 0.0,
+    help: understanding.new_help,
+    questions: 0,
+    last_e: 0.0,
+    sessions: 0,
+    in_session: False,
+    session_score_start: 0.0,
+    recent: [],
+    judge_notes: [],
+    pending: [],
+    seen: set.new(),
+  )
+}
+
+/// The run's apply function: the log holds each event's JSON text.
+pub fn apply_json(state: State, text: String) -> State {
+  apply(state, event.from_json(text))
+}
+
+pub fn apply(state: State, ev: Event) -> State {
+  case ev.body, set.contains(state.seen, ev.id) {
+    event.Unknown, _ -> state
+    _, True -> state
+    body, False ->
+      step(State(..state, seen: set.insert(state.seen, ev.id)), body)
+  }
+}
+
+fn step(state: State, body: Body) -> State {
+  case body {
+    event.SessionStarted(r:) -> {
+      let score = understanding.forget(state.score, r)
+      State(
+        ..state,
+        score:,
+        help: understanding.session_help(state.help, score),
+        sessions: state.sessions + 1,
+        in_session: True,
+        session_score_start: score,
+        pending: [],
+      )
+    }
+
+    event.QuestionStarted(..) -> State(..state, pending: [])
+
+    event.FollowupOutcome(stem:, followup:, outcome:) ->
+      State(
+        ..state,
+        pending: list.append(state.pending, [
+          #(stem, followup, outcome),
+        ]),
+      )
+
+    // Skipped with no rating, or never rated: no evidence, nothing changes.
+    event.QuestionFinished(rating: None, ..) -> State(..state, pending: [])
+
+    event.QuestionFinished(
+      stem:,
+      rating: Some(rating),
+      runs_to_pass:,
+      asked_hints:,
+      skipped:,
+      ..,
+    ) -> {
+      let followups =
+        list.filter_map(state.pending, fn(pending) {
+          case pending {
+            #(s, id, outcome) if s == stem -> Ok(#(id, outcome))
+            _ -> Error(Nil)
+          }
+        })
+      let p = understanding.performance(runs_to_pass, asked_hints)
+      let e =
+        understanding.evidence(rating, p, list.map(followups, fn(f) { f.1 }))
+      let score = understanding.update(state.score, e, state.questions)
+      let help = understanding.next_help(state.help, state.score, e, score)
+      let recent =
+        Recent(
+          stem:,
+          rating:,
+          e:,
+          runs_to_pass:,
+          asked_hints:,
+          followups:,
+          skipped:,
+        )
+      State(
+        ..state,
+        score:,
+        help:,
+        questions: state.questions + 1,
+        last_e: e,
+        recent: list.take([recent, ..state.recent], keep),
+        pending: [],
+      )
+    }
+
+    event.JudgeSaid(stem:, approach:, note:) ->
+      State(
+        ..state,
+        judge_notes: list.take(
+          [JudgeNote(stem:, approach:, note:), ..state.judge_notes],
+          keep,
+        ),
+      )
+
+    event.SessionEnded(..) -> State(..state, in_session: False)
+
+    event.Ran(..)
+    | event.Hint(..)
+    | event.HelpNudged(..)
+    | event.FollowupOffered(..)
+    | event.Unknown -> state
+  }
+}
+
+/// STATE as the protocol sends it.
+pub fn to_json(state: State) -> Json {
+  json.object([
+    #("score", json.float(state.score)),
+    #("help", json.int(state.help)),
+    #("questions", json.int(state.questions)),
+    #("last_e", json.float(state.last_e)),
+    #("sessions", json.int(state.sessions)),
+    #("in_session", json.bool(state.in_session)),
+    #("session_score_start", json.float(state.session_score_start)),
+    #("recent", json.array(state.recent, recent_to_json)),
+  ])
+}
+
+fn recent_to_json(recent: Recent) -> Json {
+  json.object([
+    #("stem", json.string(recent.stem)),
+    #("rating", json.int(recent.rating)),
+    #("e", json.float(recent.e)),
+    #("runs_to_pass", json.nullable(recent.runs_to_pass, json.int)),
+    #("asked_hints", json.int(recent.asked_hints)),
+    #(
+      "followups",
+      json.array(recent.followups, fn(f) {
+        json.object([
+          #("id", json.string(f.0)),
+          #("outcome", json.string(event.outcome_to_string(f.1))),
+        ])
+      }),
+    ),
+    #("skipped", json.bool(recent.skipped)),
+  ])
+}

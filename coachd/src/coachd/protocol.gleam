@@ -1,0 +1,176 @@
+//// Protocol v1: one JSON object per line. Ops come in on stdin, replies and
+//// state lines go out on stdout. See docs/prd/coachd.md.
+
+import coachd/event
+import coachd/followup.{type Reply, type Request, Request, Variant}
+import coachd/state.{type State}
+import gleam/dynamic.{type Dynamic}
+import gleam/dynamic/decode.{type Decoder}
+import gleam/json.{type Json}
+import gleam/option.{type Option, None, Some}
+import gleam/result
+
+pub const version = 1
+
+pub type Op {
+  /// `event` is the event's JSON text, as it goes into the log.
+  Append(concept: String, event: String)
+  Get(req: Option(String), concept: String)
+  OfferFollowup(Request)
+  Quit
+  /// A line that isn't a valid op. `req` is echoed back when there was one.
+  Invalid(req: Option(String), message: String)
+  /// An empty line: ignored.
+  Blank
+}
+
+pub fn parse(line: String) -> Op {
+  case line {
+    "" -> Blank
+    _ ->
+      case json.parse(line, op_decoder()) {
+        Ok(op) -> op
+        Error(_) ->
+          Invalid(
+            req: json.parse(line, req_decoder()) |> result.unwrap(None),
+            message: "not a valid op: " <> line,
+          )
+      }
+  }
+}
+
+fn req_decoder() -> Decoder(Option(String)) {
+  decode.optional_field(
+    "req",
+    None,
+    decode.one_of(decode.optional(decode.string), [decode.success(None)]),
+    decode.success,
+  )
+}
+
+fn op_decoder() -> Decoder(Op) {
+  use op <- decode.field("op", decode.string)
+  use req <- decode.then(req_decoder())
+  case op {
+    "append" -> {
+      use raw <- decode.optional_field("event", dynamic.nil(), decode.dynamic)
+      let routing = {
+        use concept <- decode.field("concept", decode.string)
+        use _id <- decode.field("id", decode.string)
+        decode.success(concept)
+      }
+      decode.success(case decode.run(raw, routing) {
+        Ok(concept) -> Append(concept:, event: encode_dynamic(raw))
+        Error(_) ->
+          Invalid(
+            req:,
+            message: "append: the event needs string \"id\" and \"concept\" fields",
+          )
+      })
+    }
+    "get" -> {
+      use concept <- decode.optional_field(
+        "concept",
+        None,
+        decode.optional(decode.string),
+      )
+      decode.success(case concept {
+        Some(concept) -> Get(req:, concept:)
+        None -> Invalid(req:, message: "get: needs a string \"concept\"")
+      })
+    }
+    "offer_followup" -> {
+      use concept <- decode.optional_field("concept", "", decode.string)
+      use stem <- decode.optional_field("stem", "", decode.string)
+      use eligible <- decode.optional_field(
+        "eligible",
+        [],
+        decode.list(decode.string),
+      )
+      use code <- decode.optional_field("code", "", decode.string)
+      use variants <- decode.optional_field(
+        "variants",
+        [],
+        decode.list({
+          use label <- decode.optional_field("label", "", decode.string)
+          use complexity <- decode.optional_field(
+            "complexity",
+            "",
+            decode.string,
+          )
+          decode.success(Variant(label:, complexity:))
+        }),
+      )
+      use help <- decode.optional_field("help", 10, event.whole())
+      use score <- decode.optional_field("score", 0.0, event.number())
+      decode.success(
+        OfferFollowup(Request(
+          req:,
+          concept:,
+          stem:,
+          eligible:,
+          code:,
+          variants:,
+          help:,
+          score:,
+        )),
+      )
+    }
+    "quit" -> decode.success(Quit)
+    _ -> decode.success(Invalid(req:, message: "unknown op: " <> op))
+  }
+}
+
+// ---------------------------------------------------------------- replies
+
+pub fn ready() -> String {
+  json.object([
+    #("type", json.string("ready")),
+    #("protocol", json.int(version)),
+  ])
+  |> json.to_string
+}
+
+pub fn state_line(
+  concept: String,
+  req: Option(String),
+  state: State,
+) -> String {
+  json.object([
+    #("type", json.string("state")),
+    #("concept", json.string(concept)),
+    #("req", json.nullable(req, json.string)),
+    #("state", state.to_json(state)),
+  ])
+  |> json.to_string
+}
+
+pub fn followup_line(reply: Reply) -> String {
+  json.object([
+    #("type", json.string("followup")),
+    #("req", json.nullable(reply.req, json.string)),
+    #("pick", json.nullable(reply.pick, json.string)),
+    #("ask", json.nullable(reply.ask, json.string)),
+    #("source", source(reply.source)),
+  ])
+  |> json.to_string
+}
+
+fn source(source: followup.Source) -> Json {
+  json.string(case source {
+    followup.Default -> "default"
+    followup.Judge -> "judge"
+  })
+}
+
+pub fn error_line(req: Option(String), message: String) -> String {
+  json.object([
+    #("type", json.string("error")),
+    #("req", json.nullable(req, json.string)),
+    #("message", json.string(message)),
+  ])
+  |> json.to_string
+}
+
+@external(erlang, "coachd_ffi", "encode_dynamic")
+fn encode_dynamic(value: Dynamic) -> String

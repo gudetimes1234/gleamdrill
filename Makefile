@@ -13,7 +13,7 @@ PY_RUNTIME_DIR  := assets/python-runtime/$(BRYTHON_VERSION)
         run logs clean-vendor fsrs-test fsrs-vectors server-dev server-test \
         server-smoke app-test api-fixtures e2e tour serve-dist up down \
         down-clean check-versions check-format wire-test tour-check \
-        tour-vendor tour-report audit sql tui tui-test tui-runners
+        tour-vendor tour-report audit sql tui tui-test tui-runners coachd
 
 # The whole dev stack in one terminal: frontend on :1234, backend on :1637.
 # The app on :1234 points at 127.0.0.1:1637 (ffi.mjs apiBase), so the frontend
@@ -165,6 +165,14 @@ tui-runners:
 		gleam run -m runners_check -- $$lang && \
 		gleam run -m runners_check -- $$lang 1000 starters || exit 1; \
 	done
+
+# The coach daemon (coachd/, Erlang): one waggle run per concept, the
+# understanding score and help level, spoken to over JSON lines. The TUI
+# spawns coachd/build/erlang-shipment/entrypoint.sh run, which this builds.
+# Its tests: cd coachd && gleam test; by hand against the shipment:
+# coachd/test/roundtrip.sh. See docs/prd/coachd.md.
+coachd:
+	cd coachd && gleam export erlang-shipment
 
 # Recaptures those responses from a running backend. Run after changing
 # anything the API returns.
