@@ -1,6 +1,7 @@
 # The coach: Claude watches you drill, and concepts replace cards
 
-Status: milestone 1 built (2026-12-17); the rest planned. Threads: tsk `--thread coach`.
+Status: milestones 1–4 built (2026-12-17): the coach, concept sessions, the
+check for understanding, and the concept content. Threads: tsk `--thread coach`.
 
 ## Why
 
@@ -106,7 +107,9 @@ it is logged.
    (T406), see below.
 2. **Concepts and sessions**: `drills/concepts`, the session flow, the
    understanding rating, one card per concept, the new scheduler steps.
-3. **Check for understanding**: the chat before the code.
+   Built (T408), see below.
+3. **Check for understanding**: the chat before the code. Built (T409),
+   see below.
 4. **Fix/finish content**: concepts for linked-list pointers, binary search,
    tree traversal and Snake, made of small fix/finish steps in plain JS.
 
@@ -181,9 +184,125 @@ text, latency, stale), `run` (passed/total and failed labels, or the error),
 one line (hints and errors given, runs and passes, cases failed before, the
 last two things said) for the drill's first turn.
 
-**Not yet.** The record is per drill, not per concept (milestone 2). The
-nvim pane gets no gutter marker, only the line in the strip. The coach keys
-are listed in the `?` help even with the coach off (the hints hide them).
+**Not yet.** The nvim pane gets no gutter marker, only the line in the
+strip. The coach keys are listed in the `?` help even with the coach off
+(the hints hide them).
+
+## Milestone 2 as built
+
+`tui/src/gleamdrill_tui/concept.gleam` (the cards, the scheduler, the guest
+file's block, the record's history, the step picker, the record summary);
+the session in `app.gleam` (`Session` on the `Sitting`), keys in
+`keymap.gleam`, drawn by `view.gleam`. The concepts themselves are the
+generated `gleamdrill/content/problems/generated/concepts` (milestone 4), and
+a step is played as the Concepts track's drill (`concepts.ref_for`).
+
+**Starting one.** `c` on the study window opens the concepts list: each
+concept with its step count, when its card is due ("new", "due now", "due in
+2h") and its last rating. `j`/`k` move, `↵` starts a session, `esc` closes.
+
+**The steps.** A session serves three steps, or four when four or more are
+failing or unseen (so a new concept gets four), picked by `concept.pick`
+from the concept's record: a step whose last try failed first, then one
+never served, then one passed with help (a coach hint or error, or a
+solution shown), then one passed cleanly; fewer tries first within each,
+the concept's order last. A step passed cleanly in the last session is left
+out unless that leaves fewer than three. They are served in the concept's
+order (easiest first). Each step is an ordinary drill: same panes, `e` and
+`r`, the coach and its strip; it always starts from its starter, and its
+draft is dropped when the step ends. There are no grades: `n` ends the step
+(the record keeps whether a run passed, the runs, the coach's hints and
+errors, whether a solution was shown, and the questions asked) and opens the
+next.
+
+**The rating.** After the last step: the steps and how they went, then
+"How well did you understand Binary search?" with `1` again, `2` hard, `3`
+good, `4` easy, each with the due time it would give ("1 again · in 30m",
+"3 good · in 2h", "4 easy · in 2d"). The rating reviews the concept's card
+and the summary says when it is due ("Binary search: rated again · due in
+30m"); `↵` goes back to study.
+
+**The scheduler.** `concept.scheduler`: fsrs's defaults with learning steps
+`[30, 120]` minutes, relearning `[30]` and `maximum_interval: 2` (days; the
+fsrs config already had the field, so fsrs is unchanged and the per-problem
+defaults stay `[1, 10]`, `[10]`, 36500), fuzz off. A new concept: again
+30m, hard 75m, good 2h, easy 2 days; from the second step good graduates to
+1–2 days. Tests in `fsrs/test/fsrs_test.gleam` (`concept_*`).
+
+**Where it lives.** The cards and the settings are in the guest file,
+`$XDG_DATA_HOME/gleamdrill/guest.json`, under a `concepts` key after the
+archive's own:
+
+```json
+"concepts": {
+  "version": 1,
+  "settings": { "learningSteps": [30, 120], "relearningSteps": [30],
+                "maximumDays": 2, "chatConcepts": true, "chatDrills": false },
+  "cards": [{ "id": "binary-search", "state": "learning", "step": 0,
+              "stability": 0.21, "difficulty": 6.4, "due": 1797529026.9,
+              "lastReview": 1797527226.9, "lastRating": 1, "reviews": 1 }]
+}
+```
+
+The web's import ignores the key, so the file is still an export; a file
+without it (every file from before) reads with no cards and the default
+settings, and each field is optional. A block that doesn't read refuses the
+file, as a bad archive does. The cards are kept there signed in too (no
+server sync yet). The three scheduler values are set by editing that block
+(with the app closed: it writes the file); the settings window shows them.
+
+**The record.** `coach/<concept>.concept.jsonl` gets a `step` event per step
+(`session` = its start in ms, `step` = the stem, `title`, `passed`, `runs`,
+`hints`, `peeked`, `questions`) and a `session` event at the rating (the
+steps, passes, hints, questions, `rating`, `due_s`). Every event in a step's
+drill record (`turn`, `reply`, `run`, `ask`, `answer`, `chat`) carries
+`"concept": "<id>"`, so the drills' records join to the concept.
+`concept.summarize` turns the concept's record into a line (sessions and
+their ratings, steps played and passed, hints, solutions shown, the steps
+not passed).
+
+**The coach in a session.** Every turn says `CONCEPT SESSION: <title>
+(<summary>), step n of m`; the drill's first turn adds the concept record's
+summary, so the coach sees what the learner keeps getting wrong across
+sessions.
+
+## Milestone 3 as built
+
+**The chat.** When a step opens with the coach on, the code column (code,
+strip and output) shows "check for understanding" instead: a line to say the
+problem back and ask questions (etui's `widgets/input`, `› ` prompt), and
+what was said above it, `you · …` and `coach · …`, newest at the bottom.
+`↵` sends the line; `↵` on an empty line, or `^d`, ends the chat and opens
+the code; `esc` skips it. The line edits with ← → home end, backspace,
+`^k`, `^u`; a paste goes in whole. With the coach off (or `claude` missing)
+there is no chat. It is on for concept sessions and off on other drills by
+default; `k` and `K` in settings turn each on or off (kept in the guest
+file's `concepts.settings`).
+
+**The turn.** `coach.Clarify(question)`: `EVENT: CLARIFY. Before coding, the
+learner says, as to an interviewer: "…"`, with the drill's context on a
+first turn as usual (the prompt, the cases, the plan, the records). The
+system prompt has a CLARIFY part (`coach.clarify_prompt`): answer as the
+interviewer from the prompt and the cases, say whether a restatement is
+right, never reveal the approach, the bug or code, one or two sentences, as
+`{"kind":"answer","text":"…"}`. `coach.parse_answer` takes the first object
+with a `text`, or else the reply's text. One question at a time; a failed or
+unreadable answer says so in the chat.
+
+**The record.** `ask` (the text), `answer` (the text, ms), and `chat`
+(skipped or not, how many questions) in the drill's record, with the
+concept; the step's `questions` in the concept's.
+
+Measured (Haiku, 2026-12-17): a first CLARIFY turn answered in about 1 s.
+Asked "Can nums be empty, and can the target be outside the range?" on the
+never-ending binary search, it answered "Yes, nums can be empty: search([],
+1) must return -1. The target can be outside the range too: 2 and 13 are
+not in the list and must return -1…", from the cases, without the fix.
+
+**Not yet.** The concept scheduler's values have no keys (edit the guest
+file). The chat takes the whole code column, which is roomy for a few
+questions. A step played from the Concepts track outside a session is an
+ordinary graded drill, and its record events carry no concept.
 
 ## Not in scope
 
