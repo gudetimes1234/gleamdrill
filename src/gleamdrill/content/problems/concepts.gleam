@@ -9,8 +9,9 @@
 //// or with one to three key lines blanked as `// TODO:` comments. Starters
 //// and solutions are plain JavaScript. Steps that are Amplitude Tech Screen
 //// drills (`amp*`) are listed with that track's title and prompt; the new
-//// ones (`cll*`, `cbs*`, `ctr*`, `csn*`) carry theirs here. Prompts are
-//// trusted HTML.
+//// ones (`cll*`, `cbs*`, `ctr*`, `csn*`, `cty*`, `crv*`) carry theirs here.
+//// Prompts are trusted HTML. A concept's `groups` only set how the concepts
+//// list is grouped; every concept stays on this track.
 
 import gleam/list
 import gleam/option.{Some}
@@ -163,6 +164,44 @@ fn own_step(stem: String) -> Result(Step, Nil) {
         "Finish: snake step that knows when it bites itself",
         Medium,
         "<p><strong>Finish.</strong> <code>createGame</code> starts a snake game and <code>step(game, dir)</code> returns the next state. Everything works except running into your own body, which must set <code>status</code> to <code>\"dead\"</code> and leave the snake where it was. Chasing your own tail is legal unless the snake is eating on that tick. Fill in the TODO.</p>",
+      ))
+    // --- Trees and cycles
+    "cty01_finish_reports_map" ->
+      Ok(Step(
+        "Finish: a map from each manager to their reports",
+        Easy,
+        "<p><strong>Finish.</strong> <code>reportsByManager(rows)</code> turns a flat list of <code>{ id, managerId }</code> rows into a <code>Map</code> from every employee's id to the ids of their direct reports, in list order. Everyone gets an entry, <code>[]</code> when nobody reports to them. <code>managerId</code> is <code>null</code> at the top, and a <code>managerId</code> that names nobody also counts as the top. Every list is set up already. Fill in the TODO that puts each employee on their manager's list, and make sure the top doesn't crash it.</p>",
+      ))
+    "cty02_fix_self_manager" ->
+      Ok(Step(
+        "Fix: manager cycle check that misses the shortest loop",
+        Easy,
+        "<p><strong>Fix.</strong> <code>hasCycle(rows)</code> is true when some employee, walking up from manager to manager, comes back to someone already on the walk. Rows are <code>{ id, managerId }</code>; <code>managerId</code> is <code>null</code> at the top, and a <code>managerId</code> that names nobody also counts as the top. It finds loops of two or more people and misses others. Run it, look at the rows of the cases that fail, and check every way the walk can stop.</p>",
+      ))
+    "cty03_finish_headcount" ->
+      Ok(Step(
+        "Finish: headcount below every manager",
+        Easy,
+        "<p><strong>Finish.</strong> An org chart is a tree of <code>{ id, reports }</code> nodes. <code>headcount(root)</code> returns a <code>Map</code> from every id to the number of people below them: their reports, their reports' reports, and so on down. Someone with no reports has <code>0</code>. The helper <code>count(employee)</code> returns the size of an employee's whole subtree, the employee included. Fill in the two TODOs: one grows <code>size</code> from the reports, the other records the answer for this employee.</p>",
+      ))
+    // --- Recursion over values
+    "crv01_finish_type_of" ->
+      Ok(Step(
+        "Finish: tell null, arrays and objects apart",
+        Easy,
+        "<p><strong>Finish.</strong> <code>typeOf(value)</code> names the kind of a JSON-like value: <code>\"null\"</code>, <code>\"array\"</code>, <code>\"object\"</code>, <code>\"string\"</code>, <code>\"number\"</code> or <code>\"boolean\"</code>. <code>typeof</code> on its own says <code>\"object\"</code> for three of those. Fill in the two TODOs so each of them gets its own name, without turning <code>0</code>, <code>\"\"</code> or <code>false</code> into something else.</p>",
+      ))
+    "crv02_fix_count_leaves" ->
+      Ok(Step(
+        "Fix: count every plain value, however deep",
+        Easy,
+        "<p><strong>Fix.</strong> <code>countLeaves(value)</code> counts the plain values inside a JSON-like value: every string, number, boolean and <code>null</code>, however deep it sits in objects and arrays. An empty object or array holds none. It uses <code>typeOf</code> from the step before. It is right for objects of plain values and wrong for others. Run it, compare the cases that pass with those that fail, and check which kinds of value the recursion opens.</p>",
+      ))
+    "crv03_finish_stringify_arrays" ->
+      Ok(Step(
+        "Finish: stringify for arrays",
+        Easy,
+        "<p><strong>Finish.</strong> <code>stringify(value)</code> writes a value the way <code>JSON.stringify</code> does, for numbers, booleans, <code>null</code>, simple strings and arrays nested to any depth. Objects come in a later step. Everything but arrays is written already. Fill in the TODO for arrays: an item that is <code>undefined</code> or a function is written as <code>null</code>, as JSON.stringify does inside an array.</p>",
       ))
     _ -> Error(Nil)
   }

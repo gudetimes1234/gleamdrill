@@ -1,0 +1,4 @@
+@kind Type Dispatch
+@big-o O(1) time · O(1) space
+@order 2
+The missing lines were if (value === null) return "null" and if (Array.isArray(value)) return "array". Both checks must come before typeof, which says "object" for null, arrays and objects alike. Compare with === null, not a falsy check, or 0, "" and false turn into null too.

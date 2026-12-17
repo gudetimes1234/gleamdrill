@@ -5110,62 +5110,62 @@ export function stringify(value: unknown): string | undefined {
 
 const show = (v: unknown) => JSON.stringify(v) ?? \"undefined\";
 
-// Every case is graded against the real JSON.stringify. A throw is shown as
-// the error's class, so a TypeError matches a TypeError whatever its message.
-function outcome(f: () => unknown): string {
+// A case that throws shows the error as its actual value instead of stopping
+// the whole run. Only the error's class is kept, so a TypeError matches a
+// TypeError whatever its message.
+function attempt(f: () => unknown): string {
   try {
     return show(f());
   } catch (error) {
-    return `throws ${error instanceof Error ? error.constructor.name : typeof error}`;
+    return show({ throws: error instanceof Error ? error.constructor.name : typeof error });
   }
 }
 
-const same = (label: string, value: () => unknown): [string, string, string] => [
-  label,
-  outcome(() => JSON.stringify(value())),
-  outcome(() => solution.stringify(value())),
-];
+// Every expected value is what the real JSON.stringify returns for the case.
+const sharedTwice = () => {
+  const shared = { x: 1 };
+  return [shared, shared, { again: shared }];
+};
+const selfReference = () => {
+  const a: Record<string, unknown> = { name: \"a\" };
+  a.self = a;
+  return a;
+};
+const cycleThroughArray = () => {
+  const list: unknown[] = [1];
+  list.push({ back: list });
+  return list;
+};
 
 export function run(): [string, string, string][] {
   if (typeof solution.stringify !== \"function\") throw new Error(\"__signature_mismatch__\");
   return [
-    same(\"null\", () => null),
-    same(\"true and false\", () => [true, false]),
-    same(\"integers, decimals, negatives, -0\", () => [0, 42, -7, 3.25, -0, 1e21, 1e-7]),
-    same(\"NaN and the infinities become null\", () => [NaN, Infinity, -Infinity]),
-    same(\"a plain string\", () => \"hello\"),
-    same(\"quotes and backslashes are escaped\", () => 'say \"hi\" \\\\ bye'),
-    same(\"newline, tab, CR, backspace, form feed\", () => \"a\\nb\\tc\\rd\\be\\ff\"),
-    same(\"other control characters as \\\\u00XX\", () => \"\\u0000\\u0001\\u001f\"),
-    same(\"unicode passes through\", () => \"café ünïcödé 日本 🎉\"),
-    same(\"a lone surrogate is escaped\", () => \"bad \\ud800 pair \\udc00\"),
-    same(\"an empty object and array\", () => [{}, []]),
-    same(\"nested arrays and objects\", () => ({ a: [1, [2, [3]]], b: { c: { d: \"e\" } } })),
-    same(\"keys are escaped too\", () => ({ 'qu\"ote': 1, \"new\\nline\": 2 })),
-    same(\"undefined, functions, symbols dropped from objects\", () => ({ a: undefined, b: () => 1, c: Symbol(\"s\"), d: 1 })),
-    same(\"undefined, functions, symbols are null in arrays\", () => [undefined, () => 1, Symbol(\"s\"), 1]),
-    same(\"undefined at the top gives undefined\", () => undefined),
-    same(\"a function at the top gives undefined\", () => () => 1),
-    same(\"toJSON is used, Date has one\", () => ({ when: new Date(Date.UTC(2026, 0, 2, 3, 4, 5)) })),
-    same(\"toJSON gets the key\", () => ({ k: { toJSON: (key: string) => \"key:\" + key }, list: [{ toJSON: (key: string) => \"key:\" + key }] })),
-    same(\"toJSON returning undefined drops the field\", () => ({ gone: { toJSON: () => undefined }, kept: 1 })),
-    same(\"toJSON at the top gets the empty key\", () => ({ toJSON: (key: string) => `top[${key}]` })),
-    same(\"the same object twice is not a cycle\", () => {
-      const shared = { x: 1 };
-      return [shared, shared, { again: shared }];
-    }),
-    same(\"a circular reference throws TypeError\", () => {
-      const a: Record<string, unknown> = { name: \"a\" };
-      a.self = a;
-      return a;
-    }),
-    same(\"a cycle through an array throws TypeError\", () => {
-      const list: unknown[] = [1];
-      list.push({ back: list });
-      return list;
-    }),
-    same(\"a BigInt throws TypeError\", () => ({ big: 10n })),
-    same(\"Map and Set have no own fields\", () => [new Map([[\"a\", 1]]), new Set([1])]),
+    [\"null\", show('null'), attempt(() => solution.stringify(null))],
+    [\"true and false\", show('[true,false]'), attempt(() => solution.stringify([true, false]))],
+    [\"integers, decimals, negatives, -0\", show('[0,42,-7,3.25,0,1e+21,1e-7]'), attempt(() => solution.stringify([0, 42, -7, 3.25, -0, 1e21, 1e-7]))],
+    [\"NaN and the infinities become null\", show('[null,null,null]'), attempt(() => solution.stringify([NaN, Infinity, -Infinity]))],
+    [\"a plain string\", show('\"hello\"'), attempt(() => solution.stringify(\"hello\"))],
+    [\"quotes and backslashes are escaped\", show('\"say \\\\\"hi\\\\\" \\\\\\\\ bye\"'), attempt(() => solution.stringify('say \"hi\" \\\\ bye'))],
+    [\"newline, tab, CR, backspace, form feed\", show('\"a\\\\nb\\\\tc\\\\rd\\\\be\\\\ff\"'), attempt(() => solution.stringify(\"a\\nb\\tc\\rd\\be\\ff\"))],
+    [\"other control characters as \\\\u00XX\", show('\"\\\\u0000\\\\u0001\\\\u001f\"'), attempt(() => solution.stringify(\"\\u0000\\u0001\\u001f\"))],
+    [\"unicode passes through\", show('\"café ünïcödé 日本 🎉\"'), attempt(() => solution.stringify(\"café ünïcödé 日本 🎉\"))],
+    [\"a lone surrogate is escaped\", show('\"bad \\\\ud800 pair \\\\udc00\"'), attempt(() => solution.stringify(\"bad \\ud800 pair \\udc00\"))],
+    [\"an empty object and array\", show('[{},[]]'), attempt(() => solution.stringify([{}, []]))],
+    [\"nested arrays and objects\", show('{\"a\":[1,[2,[3]]],\"b\":{\"c\":{\"d\":\"e\"}}}'), attempt(() => solution.stringify({ a: [1, [2, [3]]], b: { c: { d: \"e\" } } }))],
+    [\"keys are escaped too\", show('{\"qu\\\\\"ote\":1,\"new\\\\nline\":2}'), attempt(() => solution.stringify({ 'qu\"ote': 1, \"new\\nline\": 2 }))],
+    [\"undefined, functions, symbols dropped from objects\", show('{\"d\":1}'), attempt(() => solution.stringify({ a: undefined, b: () => 1, c: Symbol(\"s\"), d: 1 }))],
+    [\"undefined, functions, symbols are null in arrays\", show('[null,null,null,1]'), attempt(() => solution.stringify([undefined, () => 1, Symbol(\"s\"), 1]))],
+    [\"undefined at the top gives undefined\", show(undefined), attempt(() => solution.stringify(undefined))],
+    [\"a function at the top gives undefined\", show(undefined), attempt(() => solution.stringify(() => 1))],
+    [\"toJSON is used, Date has one\", show('{\"when\":\"2026-01-02T03:04:05.000Z\"}'), attempt(() => solution.stringify({ when: new Date(Date.UTC(2026, 0, 2, 3, 4, 5)) }))],
+    [\"toJSON gets the key\", show('{\"k\":\"key:k\",\"list\":[\"key:0\"]}'), attempt(() => solution.stringify({ k: { toJSON: (key: string) => \"key:\" + key }, list: [{ toJSON: (key: string) => \"key:\" + key }] }))],
+    [\"toJSON returning undefined drops the field\", show('{\"kept\":1}'), attempt(() => solution.stringify({ gone: { toJSON: () => undefined }, kept: 1 }))],
+    [\"toJSON at the top gets the empty key\", show('\"top[]\"'), attempt(() => solution.stringify({ toJSON: (key: string) => `top[${key}]` }))],
+    [\"the same object twice is not a cycle\", show('[{\"x\":1},{\"x\":1},{\"again\":{\"x\":1}}]'), attempt(() => solution.stringify(sharedTwice()))],
+    [\"a circular reference throws TypeError\", show({ throws: \"TypeError\" }), attempt(() => solution.stringify(selfReference()))],
+    [\"a cycle through an array throws TypeError\", show({ throws: \"TypeError\" }), attempt(() => solution.stringify(cycleThroughArray()))],
+    [\"a BigInt throws TypeError\", show({ throws: \"TypeError\" }), attempt(() => solution.stringify({ big: 10n }))],
+    [\"Map and Set have no own fields\", show('[{},{}]'), attempt(() => solution.stringify([new Map([[\"a\", 1]]), new Set([1])]))],
   ];
 }",
       graded: True,
@@ -7231,6 +7231,267 @@ export function run(): [string, string, string][] {
   )
 }
 
+pub fn crv01_finish_type_of() -> Embedded {
+  Embedded(
+    solutions: [
+      #(
+        "Built-in Type Tag",
+        "O(1) time · O(1) space",
+        "Object.prototype.toString gives every value a tag such as [object Null] or [object Array], so one line names all six kinds. It is less plain to read, and it names more than JSON needs: a Date comes back as \"date\" and a Map as \"map\".",
+        "export function typeOf(value) {
+  // \"[object Null]\", \"[object Array]\", \"[object Object]\", \"[object String]\", ...
+  return Object.prototype.toString.call(value).slice(8, -1).toLowerCase();
+}",
+      ),
+      #(
+        "Type Dispatch",
+        "O(1) time · O(1) space",
+        "The missing lines were if (value === null) return \"null\" and if (Array.isArray(value)) return \"array\". Both checks must come before typeof, which says \"object\" for null, arrays and objects alike. Compare with === null, not a falsy check, or 0, \"\" and false turn into null too.",
+        "export function typeOf(value) {
+  if (value === null) return \"null\";
+  if (Array.isArray(value)) return \"array\";
+  return typeof value;
+}",
+      ),
+    ],
+    check: Check(
+      signature: "export function typeOf(value)",
+      starter: "// Finish. typeOf(value) names the kind of a JSON-like value: \"null\",
+// \"array\", \"object\", \"string\", \"number\" or \"boolean\". typeof alone says
+// \"object\" for null, for arrays and for objects alike. Fill in the TODOs so
+// null and arrays get their own names.
+export function typeOf(value) {
+  // TODO: null
+  // TODO: arrays
+  return typeof value;
+}",
+      harness: "import * as solution from \"./solution\";
+
+const show = (v: unknown) => JSON.stringify(v) ?? \"undefined\";
+
+// A case that throws shows the error as its actual value instead of
+// stopping the whole run: in a fix-and-finish drill the crash is the clue.
+function attempt(f: () => unknown): string {
+  try {
+    return show(f());
+  } catch (error) {
+    return `threw ${error}`;
+  }
+}
+
+export function run(): [string, string, string][] {
+  if (typeof solution.typeOf !== \"function\") throw new Error(\"__signature_mismatch__\");
+  return [
+    [\"a string, a number and a boolean\", show([\"string\", \"number\", \"boolean\"]), attempt(() => [\"hi\", 42, false].map((v) => solution.typeOf(v)))],
+    [\"null is not an object\", show(\"null\"), attempt(() => solution.typeOf(null))],
+    [\"an empty array\", show(\"array\"), attempt(() => solution.typeOf([]))],
+    [\"an array of objects is an array\", show(\"array\"), attempt(() => solution.typeOf([{ a: 1 }, { b: 2 }]))],
+    [\"an empty object\", show(\"object\"), attempt(() => solution.typeOf({}))],
+    [\"an object holding an array and a null is an object\", show(\"object\"), attempt(() => solution.typeOf({ list: [1], none: null }))],
+    [\"zero, the empty string and false are not null\", show([\"number\", \"string\", \"boolean\"]), attempt(() => [0, \"\", false].map((v) => solution.typeOf(v)))],
+    [\"every kind in one array\", show([\"null\", \"array\", \"object\", \"string\", \"number\", \"boolean\"]), attempt(() => [null, [1], { a: 1 }, \"s\", 1.5, true].map((v) => solution.typeOf(v)))],
+  ];
+}",
+      graded: True,
+    ),
+  )
+}
+
+pub fn crv02_fix_count_leaves() -> Embedded {
+  Embedded(
+    solutions: [
+      #(
+        "Explicit Stack",
+        "O(n) time · O(n) space",
+        "Keep the values still to look at on a stack. Pop one: an object or array pushes its children, anything else adds one to the count. The test item !== null && typeof item === \"object\" covers objects and arrays together, and keeps null out. No recursion, so very deep nesting cannot overflow the stack.",
+        "export function countLeaves(value) {
+  let count = 0;
+  const stack = [value];
+  while (stack.length > 0) {
+    const item = stack.pop();
+    // Objects and arrays both hold values; null is a value itself.
+    if (item !== null && typeof item === \"object\") stack.push(...Object.values(item));
+    else count++;
+  }
+  return count;
+}",
+      ),
+      #(
+        "Recursion over Values",
+        "O(n) time · O(d) space",
+        "The bug was the test typeOf(value) === \"object\": typeOf gives arrays their own name, so an array was counted as one plain value instead of being opened. Recurse into both objects and arrays; Object.values works on either. Every other kind, null included, counts as one.",
+        "function typeOf(value) {
+  if (value === null) return \"null\";
+  if (Array.isArray(value)) return \"array\";
+  return typeof value;
+}
+
+export function countLeaves(value) {
+  const kind = typeOf(value);
+  if (kind === \"object\" || kind === \"array\") {
+    let total = 0;
+    for (const child of Object.values(value)) total += countLeaves(child);
+    return total;
+  }
+  return 1;
+}",
+      ),
+    ],
+    check: Check(
+      signature: "export function countLeaves(value)",
+      starter: "// Fix. countLeaves(value) counts the plain values inside a JSON-like value:
+// every string, number, boolean and null, however deep it sits in objects
+// and arrays. An empty object or array holds none. typeOf is the one from
+// the step before. Some counts come out wrong. Run it, read what fails, then
+// fix it.
+function typeOf(value) {
+  if (value === null) return \"null\";
+  if (Array.isArray(value)) return \"array\";
+  return typeof value;
+}
+
+export function countLeaves(value) {
+  if (typeOf(value) === \"object\") {
+    let total = 0;
+    for (const child of Object.values(value)) total += countLeaves(child);
+    return total;
+  }
+  return 1;
+}",
+      harness: "import * as solution from \"./solution\";
+
+const show = (v: unknown) => JSON.stringify(v) ?? \"undefined\";
+
+// A case that throws shows the error as its actual value instead of
+// stopping the whole run: in a fix-and-finish drill the crash is the clue.
+function attempt(f: () => unknown): string {
+  try {
+    return show(f());
+  } catch (error) {
+    return `threw ${error}`;
+  }
+}
+
+export function run(): [string, string, string][] {
+  if (typeof solution.countLeaves !== \"function\") throw new Error(\"__signature_mismatch__\");
+  return [
+    [\"one number\", show(1), attempt(() => solution.countLeaves(7))],
+    [\"null counts as a value\", show(1), attempt(() => solution.countLeaves(null))],
+    [\"an object of plain values\", show(3), attempt(() => solution.countLeaves({ a: 1, b: \"x\", c: true }))],
+    [\"an empty object\", show(0), attempt(() => solution.countLeaves({}))],
+    [\"an empty array\", show(0), attempt(() => solution.countLeaves([]))],
+    [\"an array of numbers\", show(3), attempt(() => solution.countLeaves([1, 2, 3]))],
+    [\"objects inside an array\", show(3), attempt(() => solution.countLeaves([{ a: 1 }, { b: 2, c: 3 }]))],
+    [\"an array inside an object\", show(3), attempt(() => solution.countLeaves({ id: 1, tags: [\"a\", \"b\"] }))],
+    [\"deep nesting, with null and false\", show(3), attempt(() => solution.countLeaves({ a: [{ b: [null, [false]] }], c: \"end\" }))],
+  ];
+}",
+      graded: True,
+    ),
+  )
+}
+
+pub fn crv03_finish_stringify_arrays() -> Embedded {
+  Embedded(
+    solutions: [
+      #(
+        "Recursion with a Loop",
+        "O(n) time · O(d) space",
+        "Build the array's text by hand: an opening bracket, a comma before every item but the first, each item written by a recursive call, and a closing bracket. Longer than map and join, and it is the shape you need once objects arrive and some members are left out.",
+        "export function stringify(value) {
+  if (value === null) return \"null\";
+  if (Array.isArray(value)) {
+    let out = \"[\";
+    for (let i = 0; i < value.length; i++) {
+      if (i > 0) out += \",\";
+      const item = stringify(value[i]);
+      out += item === undefined ? \"null\" : item;
+    }
+    return out + \"]\";
+  }
+  if (typeof value === \"number\") return Number.isFinite(value) ? String(value) : \"null\";
+  if (typeof value === \"boolean\") return String(value);
+  if (typeof value === \"string\") return '\"' + value + '\"';
+  return undefined;
+}",
+      ),
+      #(
+        "Recursion over Values",
+        "O(n) time · O(d) space",
+        "The missing line was return \"[\" + value.map((item) => stringify(item) ?? \"null\").join(\",\") + \"]\". Each item is written by the same function, so arrays inside arrays need no extra code. stringify returns undefined for undefined and functions, and ?? \"null\" turns that into null, as JSON.stringify does inside an array.",
+        "export function stringify(value) {
+  if (value === null) return \"null\";
+  if (Array.isArray(value)) {
+    return \"[\" + value.map((item) => stringify(item) ?? \"null\").join(\",\") + \"]\";
+  }
+  switch (typeof value) {
+    case \"number\":
+      return Number.isFinite(value) ? String(value) : \"null\";
+    case \"boolean\":
+      return String(value);
+    case \"string\":
+      return '\"' + value + '\"';
+  }
+  return undefined;
+}",
+      ),
+    ],
+    check: Check(
+      signature: "export function stringify(value)",
+      starter: "// Finish. stringify(value) writes a value the way JSON.stringify does, for
+// numbers, booleans, null, simple strings (no quotes, backslashes or control
+// characters in them) and arrays nested to any depth. Objects come later.
+// Inside an array, undefined and functions are written as null. Everything
+// but arrays is written already. Fill in the TODO.
+export function stringify(value) {
+  if (value === null) return \"null\";
+  if (Array.isArray(value)) {
+    // TODO: write each item the same way, with undefined or a function as null, and join them inside [ ].
+  }
+  switch (typeof value) {
+    case \"number\":
+      return Number.isFinite(value) ? String(value) : \"null\";
+    case \"boolean\":
+      return String(value);
+    case \"string\":
+      return '\"' + value + '\"';
+  }
+  return undefined;
+}",
+      harness: "import * as solution from \"./solution\";
+
+const show = (v: unknown) => JSON.stringify(v) ?? \"undefined\";
+
+// A case that throws shows the error as its actual value instead of
+// stopping the whole run: in a fix-and-finish drill the crash is the clue.
+function attempt(f: () => unknown): string {
+  try {
+    return show(f());
+  } catch (error) {
+    return `threw ${error}`;
+  }
+}
+
+// Every expected value is what the real JSON.stringify returns for the case.
+export function run(): [string, string, string][] {
+  if (typeof solution.stringify !== \"function\") throw new Error(\"__signature_mismatch__\");
+  return [
+    [\"a number, a boolean, null and a string\", show([\"42\", \"true\", \"null\", '\"hi\"']), attempt(() => [42, true, null, \"hi\"].map((v) => solution.stringify(v)))],
+    [\"undefined at the top gives undefined\", show(undefined), attempt(() => solution.stringify(undefined))],
+    [\"an empty array\", show(\"[]\"), attempt(() => solution.stringify([]))],
+    [\"an array of numbers\", show(\"[1,2,3]\"), attempt(() => solution.stringify([1, 2, 3]))],
+    [\"mixed values\", show('[1,\"a\",true,null]'), attempt(() => solution.stringify([1, \"a\", true, null]))],
+    [\"NaN in an array is null\", show(\"[null,0]\"), attempt(() => solution.stringify([NaN, 0]))],
+    [\"nested arrays\", show(\"[[1,[2]],[]]\"), attempt(() => solution.stringify([[1, [2]], []]))],
+    [\"undefined and functions are null inside an array\", show(\"[null,null,2]\"), attempt(() => solution.stringify([undefined, () => 1, 2]))],
+    [\"deep nesting\", show('[[[[\"deep\"]]],\"top\"]'), attempt(() => solution.stringify([[[[\"deep\"]]], \"top\"]))],
+  ];
+}",
+      graded: True,
+    ),
+  )
+}
+
 pub fn csn01_fix_move_mutates() -> Embedded {
   Embedded(
     solutions: [
@@ -8973,6 +9234,297 @@ export function run(): [string, string, string][] {
     [\"lowestCommonAncestor(bst, 7, 9)\", show(8), lca(7, 9)],
     [\"lowestCommonAncestor(bst, 0, 5)\", show(2), lca(0, 5)],
     [\"lowestCommonAncestor([1], 1, 1)\", show(1), attempt(() => solution.lowestCommonAncestor(build([1]), 1, 1))],
+  ];
+}",
+      graded: True,
+    ),
+  )
+}
+
+pub fn cty01_finish_reports_map() -> Embedded {
+  Embedded(
+    solutions: [
+      #(
+        "Filter per Employee",
+        "O(n²) time · O(n) space",
+        "For each employee, filter the whole list for the rows that name them as manager. Short and easy to check, but it reads every row once per employee. The two-pass Map does the same work in one walk over the rows.",
+        "export function reportsByManager(rows) {
+  return new Map(
+    rows.map(({ id }) => [id, rows.filter((row) => row.managerId === id).map((row) => row.id)]),
+  );
+}",
+      ),
+      #(
+        "Hash Map of Lists",
+        "O(n) time · O(n) space",
+        "The missing lines looked up the manager's list and pushed id onto it when there was one. Giving everyone an empty list first means a missing list can only mean the top: a null managerId or one that names nobody. This map turns the flat rows into the tree you can walk down.",
+        "export function reportsByManager(rows) {
+  const reports = new Map();
+  for (const { id } of rows) reports.set(id, []);
+  for (const { id, managerId } of rows) {
+    const list = reports.get(managerId);
+    if (list !== undefined) list.push(id);
+  }
+  return reports;
+}",
+      ),
+    ],
+    check: Check(
+      signature: "export function reportsByManager(rows)",
+      starter: "// Finish. reportsByManager(rows) turns a flat list of { id, managerId } rows
+// into a Map from every employee's id to the ids of their direct reports, in
+// list order. Everyone gets an entry, [] when nobody reports to them.
+// managerId is null at the top, and a managerId that names nobody also
+// counts as the top. Fill in the TODO.
+export function reportsByManager(rows) {
+  const reports = new Map();
+  for (const { id } of rows) reports.set(id, []);
+  for (const { id, managerId } of rows) {
+    // TODO: add id to its manager's list, unless the manager is null or names nobody.
+  }
+  return reports;
+}",
+      harness: "import * as solution from \"./solution\";
+
+const show = (v: unknown) => JSON.stringify(v) ?? \"undefined\";
+
+// A case that throws shows the error as its actual value instead of
+// stopping the whole run: in a fix-and-finish drill the crash is the clue.
+function attempt(f: () => unknown): string {
+  try {
+    return show(f());
+  } catch (error) {
+    return `threw ${error}`;
+  }
+}
+
+// \"a>b c>d e\" is a reports to b, c to d, e at the top.
+const rows = (spec: string) =>
+  spec.split(\" \").filter(Boolean).map((part) => {
+    const [id, managerId] = part.split(\">\");
+    return { id, managerId: managerId ?? null };
+  });
+
+// The Map as an object, keys in the Map's own order.
+const reportsOf = (spec: string) => Object.fromEntries(solution.reportsByManager(rows(spec)));
+
+export function run(): [string, string, string][] {
+  if (typeof solution.reportsByManager !== \"function\") throw new Error(\"__signature_mismatch__\");
+  return [
+    [\"no employees\", show({}), attempt(() => reportsOf(\"\"))],
+    [\"one employee at the top\", show({ solo: [] }), attempt(() => reportsOf(\"solo\"))],
+    [\"a small company\", show({ ceo: [\"a\", \"b\"], a: [\"c\"], b: [], c: [] }), attempt(() => reportsOf(\"ceo a>ceo b>ceo c>a\"))],
+    [\"reports in list order, even before their manager\", show({ c: [], a: [\"c\"], ceo: [\"a\", \"b\"], b: [] }), attempt(() => reportsOf(\"c>a a>ceo ceo b>ceo\"))],
+    [\"a manager id that names nobody is the top\", show({ a: [\"b\"], b: [] }), attempt(() => reportsOf(\"a>ghost b>a\"))],
+    [\"someone who manages themselves is their own report\", show({ a: [\"a\", \"b\"], b: [] }), attempt(() => reportsOf(\"a>a b>a\"))],
+    [\"a chain five deep\", show({ e: [], d: [\"e\"], c: [\"d\"], b: [\"c\"], a: [\"b\"] }), attempt(() => reportsOf(\"e>d d>c c>b b>a a\"))],
+  ];
+}",
+      graded: True,
+    ),
+  )
+}
+
+pub fn cty02_fix_self_manager() -> Embedded {
+  Embedded(
+    solutions: [
+      #(
+        "Seen Set with Known-Safe Ids",
+        "O(n) time · O(n) space",
+        "Keep a second set of ids already known to reach the top. A walk stops as soon as it meets one, and when a walk ends at the top everyone on it joins the set. Each id is walked through at most once, so the whole check is linear instead of one walk per employee.",
+        "export function hasCycle(rows) {
+  const manager = new Map(rows.map((row) => [row.id, row.managerId]));
+  // Everyone on a finished walk is known to reach the top.
+  const safe = new Set();
+  for (const { id: start } of rows) {
+    const walk = new Set();
+    let id = start;
+    while (manager.has(id) && !safe.has(id)) {
+      if (walk.has(id)) return true;
+      walk.add(id);
+      id = manager.get(id);
+    }
+    for (const done of walk) safe.add(done);
+  }
+  return false;
+}",
+      ),
+      #(
+        "Set of Seen Ids",
+        "O(n²) time · O(n) space",
+        "The bug was the extra stop condition manager.get(id) !== id. It took someone who manages themselves for the top, but that is a cycle of one, the shortest there is. The top is only a null managerId or one that names nobody, and manager.has(id) already stops there. Without the extra check the walk visits the self-manager twice and the seen set catches it.",
+        "export function hasCycle(rows) {
+  const manager = new Map(rows.map((row) => [row.id, row.managerId]));
+  for (const { id: start } of rows) {
+    const seen = new Set();
+    let id = start;
+    while (manager.has(id)) {
+      if (seen.has(id)) return true;
+      seen.add(id);
+      id = manager.get(id);
+    }
+  }
+  return false;
+}",
+      ),
+    ],
+    check: Check(
+      signature: "export function hasCycle(rows)",
+      starter: "// Fix. hasCycle(rows) is true when some employee, walking up from manager to
+// manager, comes back to someone already on the walk. rows are
+// { id, managerId }; managerId is null at the top, and a managerId that names
+// nobody also counts as the top. It finds most loops but misses some. Run
+// it, read what fails, then fix it.
+export function hasCycle(rows) {
+  const manager = new Map(rows.map((row) => [row.id, row.managerId]));
+  for (const { id: start } of rows) {
+    const seen = new Set();
+    let id = start;
+    // Walk up until the top.
+    while (manager.has(id) && manager.get(id) !== id) {
+      if (seen.has(id)) return true;
+      seen.add(id);
+      id = manager.get(id);
+    }
+  }
+  return false;
+}",
+      harness: "import * as solution from \"./solution\";
+
+const show = (v: unknown) => JSON.stringify(v) ?? \"undefined\";
+
+// A case that throws shows the error as its actual value instead of
+// stopping the whole run: in a fix-and-finish drill the crash is the clue.
+function attempt(f: () => unknown): string {
+  try {
+    return show(f());
+  } catch (error) {
+    return `threw ${error}`;
+  }
+}
+
+// \"a>b c>d e\" is a reports to b, c to d, e at the top.
+const rows = (spec: string) =>
+  spec.split(\" \").filter(Boolean).map((part) => {
+    const [id, managerId] = part.split(\">\");
+    return { id, managerId: managerId ?? null };
+  });
+
+export function run(): [string, string, string][] {
+  if (typeof solution.hasCycle !== \"function\") throw new Error(\"__signature_mismatch__\");
+  return [
+    [\"no employees\", show(false), attempt(() => solution.hasCycle(rows(\"\")))],
+    [\"a tree has no cycle\", show(false), attempt(() => solution.hasCycle(rows(\"ceo a>ceo b>ceo c>a d>a\")))],
+    [\"two managing each other\", show(true), attempt(() => solution.hasCycle(rows(\"a>b b>a\")))],
+    [\"a long cycle\", show(true), attempt(() => solution.hasCycle(rows(\"a>b b>c c>d d>e e>a\")))],
+    [\"a tail leading into a cycle\", show(true), attempt(() => solution.hasCycle(rows(\"a>b b>c c>d d>c\")))],
+    [\"a manager id that names nobody is the top\", show(false), attempt(() => solution.hasCycle(rows(\"a>b b>ghost c>a\")))],
+    [\"someone managing themselves under a real top\", show(true), attempt(() => solution.hasCycle(rows(\"ceo a>ceo b>b\")))],
+    [\"the only employee manages themselves\", show(true), attempt(() => solution.hasCycle(rows(\"a>a\")))],
+    [\"a self-manager reached from below\", show(true), attempt(() => solution.hasCycle(rows(\"x>y y>y\")))],
+  ];
+}",
+      graded: True,
+    ),
+  )
+}
+
+pub fn cty03_finish_headcount() -> Embedded {
+  Embedded(
+    solutions: [
+      #(
+        "Reverse Level Order",
+        "O(n) time · O(n) space",
+        "List everyone top first, then walk the list backwards. Every report sits after their manager in the list, so going backwards every report's size is ready before their manager needs it. No recursion, so a very deep org chart cannot overflow the stack.",
+        "export function headcount(root) {
+  // Everyone, top first, so every report comes after their manager.
+  const order = [root];
+  for (let i = 0; i < order.length; i++) order.push(...order[i].reports);
+
+  // Bottom first, every report's size is known before their manager's.
+  const size = new Map();
+  for (const employee of order.reverse()) {
+    let total = 1;
+    for (const report of employee.reports) total += size.get(report.id);
+    size.set(employee.id, total);
+  }
+  return new Map([...size].map(([id, total]) => [id, total - 1]));
+}",
+      ),
+      #(
+        "Depth-First Search",
+        "O(n) time · O(h) space",
+        "The missing lines were size += count(report) and below.set(employee.id, size - 1). The recursion answers for the whole subtree, so a manager's size is one plus the sizes of their reports. Each employee is counted after all of their reports, which is post-order. Subtract one to leave the employee out of their own headcount.",
+        "export function headcount(root) {
+  const below = new Map();
+  const count = (employee) => {
+    let size = 1;
+    for (const report of employee.reports) {
+      size += count(report);
+    }
+    below.set(employee.id, size - 1);
+    return size;
+  };
+  count(root);
+  return below;
+}",
+      ),
+    ],
+    check: Check(
+      signature: "export function headcount(root)",
+      starter: "// Finish. An org chart is a tree of { id, reports } nodes, where reports are
+// the direct reports. headcount(root) returns a Map from every id to the
+// number of people below them: their reports, their reports' reports, and so
+// on down. Someone with no reports has 0. count(employee) returns the size
+// of the employee's whole subtree, themselves included. Fill in the TODOs.
+export function headcount(root) {
+  const below = new Map();
+  const count = (employee) => {
+    let size = 1;
+    for (const report of employee.reports) {
+      // TODO: add the size of this report's subtree.
+    }
+    // TODO: record how many people are below this employee.
+    return size;
+  };
+  count(root);
+  return below;
+}",
+      harness: "import * as solution from \"./solution\";
+
+const show = (v: unknown) => JSON.stringify(v) ?? \"undefined\";
+
+// A case that throws shows the error as its actual value instead of
+// stopping the whole run: in a fix-and-finish drill the crash is the clue.
+function attempt(f: () => unknown): string {
+  try {
+    return show(f());
+  } catch (error) {
+    return `threw ${error}`;
+  }
+}
+
+type Employee = { id: string; reports: Employee[] };
+const e = (id: string, reports: Employee[] = []): Employee => ({ id, reports });
+
+const company = () => e(\"ceo\", [e(\"cto\", [e(\"ann\"), e(\"bob\", [e(\"cat\")])]), e(\"cfo\", [e(\"dan\")])]);
+const chain = () => e(\"l0\", [e(\"l1\", [e(\"l2\", [e(\"l3\", [e(\"l4\")])])])]);
+const wide = () => e(\"lead\", [\"a\", \"b\", \"c\", \"d\", \"e\"].map((id) => e(id)));
+
+// The Map as an object with its keys sorted, so any visiting order matches.
+const counts = (root: Employee) => {
+  const map: Map<string, number> = solution.headcount(root);
+  return Object.fromEntries([...map].sort(([a], [b]) => (a < b ? -1 : 1)));
+};
+
+export function run(): [string, string, string][] {
+  if (typeof solution.headcount !== \"function\") throw new Error(\"__signature_mismatch__\");
+  return [
+    [\"one employee\", show({ solo: 0 }), attempt(() => counts(e(\"solo\")))],
+    [\"a manager and two reports\", show({ a: 0, b: 0, ceo: 2 }), attempt(() => counts(e(\"ceo\", [e(\"a\"), e(\"b\")])))],
+    [\"a wide team\", show({ a: 0, b: 0, c: 0, d: 0, e: 0, lead: 5 }), attempt(() => counts(wide()))],
+    [\"a chain five deep\", show({ l0: 4, l1: 3, l2: 2, l3: 1, l4: 0 }), attempt(() => counts(chain()))],
+    [\"a small company\", show({ ann: 0, bob: 1, cat: 0, ceo: 6, cfo: 1, cto: 3, dan: 0 }), attempt(() => counts(company()))],
   ];
 }",
       graded: True,
@@ -24513,6 +25065,9 @@ pub fn by_stem(stem: String) -> Result(Embedded, Nil) {
     "cll02_finish_merge_lists" -> Ok(cll02_finish_merge_lists())
     "cll03_fix_remove_nth" -> Ok(cll03_fix_remove_nth())
     "cll04_fix_cycle_check" -> Ok(cll04_fix_cycle_check())
+    "crv01_finish_type_of" -> Ok(crv01_finish_type_of())
+    "crv02_fix_count_leaves" -> Ok(crv02_fix_count_leaves())
+    "crv03_finish_stringify_arrays" -> Ok(crv03_finish_stringify_arrays())
     "csn01_fix_move_mutates" -> Ok(csn01_fix_move_mutates())
     "csn02_fix_step_reverse" -> Ok(csn02_fix_step_reverse())
     "csn03_finish_step_bite" -> Ok(csn03_finish_step_bite())
@@ -24523,6 +25078,9 @@ pub fn by_stem(stem: String) -> Result(Embedded, Nil) {
     "ctr05_finish_level_order" -> Ok(ctr05_finish_level_order())
     "ctr06_fix_validate_bst" -> Ok(ctr06_fix_validate_bst())
     "ctr07_finish_lca_bst" -> Ok(ctr07_finish_lca_bst())
+    "cty01_finish_reports_map" -> Ok(cty01_finish_reports_map())
+    "cty02_fix_self_manager" -> Ok(cty02_fix_self_manager())
+    "cty03_finish_headcount" -> Ok(cty03_finish_headcount())
     "nc01_contains_duplicate" -> Ok(nc01_contains_duplicate())
     "nc02_valid_anagram" -> Ok(nc02_valid_anagram())
     "nc03_two_sum" -> Ok(nc03_two_sum())

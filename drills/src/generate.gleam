@@ -2362,21 +2362,26 @@ const concepts_out_path =
 ///
 /// A concept is a named idea served as a short session of small steps, and
 /// each step is an ordinary TypeScript drill (drills/ts, by stem). The file
-/// name is the concept's id, and the file is four header lines then the steps,
-/// easiest first, one stem per indented line:
+/// name is the concept's id, and the file is a few header lines then the
+/// steps, easiest first, one stem per indented line:
 ///
 ///     title: Binary search
 ///     track: Concepts
+///     group: Concepts
 ///     summary: Find a boundary in a sorted range without off-by-one errors.
 ///     steps:
 ///       cbs01_fix_never_ends
 ///       cbs02_fix_misses_last
 ///
-/// Blank lines and `#` comment lines are ignored. Every rule fails the build
-/// with the file named: all four fields present and non-empty, between
-/// `concept_min_steps` and `concept_max_steps` steps, no stem listed twice,
-/// and every stem a TypeScript drill (a harness and a primary solution under
-/// drills/ts). drills/concepts/README.md says the same for authors.
+/// `group:` is optional: a comma-separated list of the groups the concepts
+/// list shows the concept under, `Concepts` when it is missing. Blank lines
+/// and `#` comment lines are ignored. Every rule fails the build with the
+/// file named: title, track and summary present and non-empty, no empty
+/// group, between `concept_min_steps` and `concept_max_steps` steps, no stem
+/// listed twice in a concept or in two concepts (a step's draft is keyed by
+/// its stem), and every stem a TypeScript drill (a harness and a primary
+/// solution under drills/ts). drills/concepts/README.md says the same for
+/// authors.
 fn generate_concepts() {
   let assert Ok(entries) = simplifile.read_directory("concepts")
   let concepts =
@@ -2389,25 +2394,47 @@ fn generate_concepts() {
       parse_concept(id, text)
     })
 
+  // A stem belongs to one concept: the first concept (in id order) to list
+  // it claims it, and any later one fails.
+  let _owners =
+    list.fold(concepts, dict.new(), fn(owners, concept) {
+      list.fold(concept.steps, owners, fn(owners, stem) {
+        case dict.get(owners, stem) {
+          Ok(owner) ->
+            fail_concept(
+              concept.id,
+              "step "
+                <> stem
+                <> " is already in drills/concepts/"
+                <> owner
+                <> ".txt; a step belongs to one concept",
+            )
+          Error(Nil) -> dict.insert(owners, stem, concept.id)
+        }
+      })
+    })
+
+  let strings = fn(values: List(String), indent: String) {
+    values
+    |> list.map(fn(value) { indent <> "\"" <> escape(value) <> "\",\n" })
+    |> string.concat
+  }
   let literals =
     concepts
     |> list.map(fn(concept) {
-      let #(id, title, track, summary, steps) = concept
       "    Concept(\n"
       <> "      id: \""
-      <> escape(id)
+      <> escape(concept.id)
       <> "\",\n      title: \""
-      <> escape(title)
+      <> escape(concept.title)
       <> "\",\n      track: \""
-      <> escape(track)
-      <> "\",\n      summary: \""
-      <> escape(summary)
+      <> escape(concept.track)
+      <> "\",\n      groups: [\n"
+      <> strings(concept.groups, "        ")
+      <> "      ],\n      summary: \""
+      <> escape(concept.summary)
       <> "\",\n      steps: [\n"
-      <> {
-        steps
-        |> list.map(fn(stem) { "        \"" <> escape(stem) <> "\",\n" })
-        |> string.concat
-      }
+      <> strings(concept.steps, "        ")
       <> "      ],\n    ),\n"
     })
     |> string.concat
@@ -2418,12 +2445,14 @@ fn generate_concepts() {
     <> "import gleam/list\n\n"
     <> "/// A named idea studied as a short session of small steps. `steps` are\n"
     <> "/// TypeScript drill stems (`embedded_ts.by_stem`), easiest first; `track`\n"
-    <> "/// is the catalogue track that lists every step.\n"
+    <> "/// is the catalogue track that lists every step; `groups` are the\n"
+    <> "/// headings the concepts list shows it under (one or more).\n"
     <> "pub type Concept {\n"
     <> "  Concept(\n"
     <> "    id: String,\n"
     <> "    title: String,\n"
     <> "    track: String,\n"
+    <> "    groups: List(String),\n"
     <> "    summary: String,\n"
     <> "    steps: List(String),\n"
     <> "  )\n"
@@ -2437,6 +2466,16 @@ fn generate_concepts() {
     <> "/// The concept with this id (its file name in drills/concepts).\n"
     <> "pub fn by_id(id: String) -> Result(Concept, Nil) {\n"
     <> "  list.find(all(), fn(concept) { concept.id == id })\n"
+    <> "}\n\n"
+    <> "/// Every group, in the order it first appears (concepts in id order).\n"
+    <> "pub fn groups() -> List(String) {\n"
+    <> "  all()\n"
+    <> "  |> list.flat_map(fn(concept) { concept.groups })\n"
+    <> "  |> list.unique\n"
+    <> "}\n\n"
+    <> "/// The concepts in this group, in id order.\n"
+    <> "pub fn in_group(name: String) -> List(Concept) {\n"
+    <> "  list.filter(all(), fn(concept) { list.contains(concept.groups, name) })\n"
     <> "}\n"
   let assert Ok(Nil) = simplifile.write(concepts_out_path, source)
   io.println(
@@ -2445,7 +2484,7 @@ fn generate_concepts() {
     <> " concepts, "
     <> int.to_string(
       list.fold(concepts, 0, fn(total, concept) {
-        total + list.length(concept.4)
+        total + list.length(concept.steps)
       }),
     )
     <> " steps -> "
@@ -2464,11 +2503,23 @@ fn fail_concept(id: String, problem: String) -> a {
   panic as "drills/concepts content is malformed (see the line above)"
 }
 
-/// One concept file as #(id, title, track, summary, steps).
-fn parse_concept(
-  id: String,
-  text: String,
-) -> #(String, String, String, String, List(String)) {
+/// A concept file as read; `generate_concepts` writes it out as a `Concept`.
+type ConceptFile {
+  ConceptFile(
+    id: String,
+    title: String,
+    track: String,
+    groups: List(String),
+    summary: String,
+    steps: List(String),
+  )
+}
+
+/// The group a concept is shown under when its file has no `group:` line.
+const default_concept_group = "Concepts"
+
+/// One concept file.
+fn parse_concept(id: String, text: String) -> ConceptFile {
   let lines =
     text
     |> string.split("\n")
@@ -2491,7 +2542,10 @@ fn parse_concept(
   }
   list.each(header, fn(line) {
     case
-      list.any(["title:", "track:", "summary:"], string.starts_with(line, _))
+      list.any(["title:", "track:", "group:", "summary:"], string.starts_with(
+        line,
+        _,
+      ))
     {
       True -> Nil
       False -> fail_concept(id, "unexpected line before `steps:`: " <> line)
@@ -2500,6 +2554,24 @@ fn parse_concept(
   let title = field("title")
   let track = field("track")
   let summary = field("summary")
+  let groups = case list.any(header, string.starts_with(_, "group:")) {
+    False -> [default_concept_group]
+    True -> {
+      let groups =
+        field("group")
+        |> string.split(",")
+        |> list.map(string.trim)
+      case list.contains(groups, "") {
+        True ->
+          fail_concept(id, "`group:` has an empty name: " <> field("group"))
+        False -> Nil
+      }
+      case list.length(list.unique(groups)) == list.length(groups) {
+        True -> groups
+        False -> fail_concept(id, "`group:` names a group twice")
+      }
+    }
+  }
   let steps = case steps {
     [] -> fail_concept(id, "needs a `steps:` line")
     [_, ..rest] ->
@@ -2549,7 +2621,7 @@ fn parse_concept(
         )
     }
   })
-  #(id, title, track, summary, steps)
+  ConceptFile(id:, title:, track:, groups:, summary:, steps:)
 }
 
 // --- Line Drill patterns ----------------------------------------------------

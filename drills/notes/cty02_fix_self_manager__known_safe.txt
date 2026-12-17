@@ -1,0 +1,4 @@
+@kind Seen Set with Known-Safe Ids
+@big-o O(n) time · O(n) space
+@order 1
+Keep a second set of ids already known to reach the top. A walk stops as soon as it meets one, and when a walk ends at the top everyone on it joins the set. Each id is walked through at most once, so the whole check is linear instead of one walk per employee.

@@ -1,5 +1,6 @@
 title: Binary search
 track: Concepts
+group: Concepts
 summary: Find a boundary in a sorted range without off-by-one errors.
 steps:
   cbs01_fix_never_ends
