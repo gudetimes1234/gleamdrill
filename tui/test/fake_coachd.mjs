@@ -44,12 +44,13 @@ const apply = (event) => {
       s.session_score_start = s.score;
       break;
     case "question_finished": {
-      const e = event.rating == null ? null : event.rating / 10;
-      if (e != null) {
-        s.score = s.score + 0.5 * (e - s.score);
-        s.questions += 1;
-        s.last_e = e;
-      }
+      // As the real daemon: only rated questions count, and only they are
+      // in `recent`.
+      if (event.rating == null) break;
+      const e = event.rating / 10;
+      s.score = s.score + 0.5 * (e - s.score);
+      s.questions += 1;
+      s.last_e = e;
       s.recent = [
         {
           stem: event.stem,

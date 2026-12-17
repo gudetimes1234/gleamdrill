@@ -117,6 +117,15 @@ pub type Action {
   RateQuestion(Int)
   /// The help level, one up or down, for this question only.
   NudgeHelp(Int)
+  /// The rating screen's way out: the question is logged unrated.
+  SkipRating
+  /// `esc` on a concept step: ask whether to end the session.
+  LeaveSession
+  /// End the session now: the card is reviewed from the rated questions
+  /// (with none rated, it only leaves, and waits to be resumed).
+  EndSession
+  /// Not leaving after all.
+  KeepSession
   /// The check for understanding: send what was typed (empty: done), end it
   /// and open the code, or skip it.
   ChatSubmit
@@ -194,6 +203,8 @@ pub type Context {
   DrillChat
   /// A concept session's question is over: how well is it understood now?
   ConceptRate
+  /// Leaving a concept session: end it and save, or keep going?
+  ConceptLeave
 }
 
 /// What a key outside the layer does.
@@ -245,6 +256,7 @@ pub fn all() -> List(Context) {
     DrillStep(True),
     DrillChat,
     ConceptRate,
+    ConceptLeave,
   ]
 }
 
@@ -307,7 +319,8 @@ pub fn fallback(ctx: Context) -> Fallback {
     | DrillQuiz
     | ConceptList
     | DrillStep(_)
-    | ConceptRate -> Ignore
+    | ConceptRate
+    | ConceptLeave -> Ignore
   }
 }
 
@@ -375,6 +388,7 @@ pub fn name(ctx: Context) -> String {
     DrillStep(_) -> "concept step"
     DrillChat -> "check for understanding"
     ConceptRate -> "rate the question"
+    ConceptLeave -> "leave the session"
     DrillEmpty
     | DrillEditorAside
     | DrillNumbered
@@ -387,14 +401,24 @@ pub fn name(ctx: Context) -> String {
 
 fn global(ctx: Context, prefix_key: String) -> List(Row) {
   let quit = Row("ctrl+c", "", "quit", Unlisted, [#("ctrl+c", Quit)])
+  // The way out that works everywhere, the editor in the pane included: the
+  // prefix table's `d` (tmux's detach; `q` there numbers the panes).
+  let anywhere =
+    Row(
+      keys.tmux_name(prefix_key) <> " d",
+      "quit",
+      "quit, from anywhere (a session in progress is ended and saved)",
+      Footer,
+      [],
+    )
   case ctx {
     // A line being typed keeps the prefix key; the prefix's own layer has
     // its Ctrl-C.
     Prompt -> [quit]
     Prefixed -> []
     // Ctrl-C is the editor's: the prefix then Ctrl-C (or d) quits.
-    DrillTerminal -> [unlisted([prefix_key], Arm)]
-    _ -> [unlisted([prefix_key], Arm), quit]
+    DrillTerminal -> [unlisted([prefix_key], Arm), anywhere]
+    _ -> [unlisted([prefix_key], Arm), quit, anywhere]
   }
 }
 
@@ -485,7 +509,6 @@ fn layer(ctx: Context, prefix_key: String) -> List(Row) {
               #("c", OpenConcepts),
             ],
           ),
-          Row("q", "quit", "quit", Border, [#("q", Quit)]),
         ],
         page_rows(),
       ])
@@ -785,6 +808,14 @@ fn layer(ctx: Context, prefix_key: String) -> List(Row) {
             Footer,
             [#("n", NextStep)],
           ),
+          // Before +/-, so a narrow status line keeps it.
+          Row(
+            "esc",
+            "leave session",
+            "leave the session: end and save it, or keep going",
+            Footer,
+            [#("esc", LeaveSession)],
+          ),
           Row(
             "+/-",
             "help level",
@@ -794,7 +825,7 @@ fn layer(ctx: Context, prefix_key: String) -> List(Row) {
           ),
         ],
         coach_rows(open),
-        pane_rows(),
+        list.filter(pane_rows(), fn(row) { row.label != "esc" }),
       ])
     }
 
@@ -823,9 +854,27 @@ fn layer(ctx: Context, prefix_key: String) -> List(Row) {
         Footer,
         list.append(digits(RateQuestion), [#("t", RateQuestion(10))]),
       ),
-      Row("esc", "", "back to study (the session waits)", Unlisted, [
-        #("esc", LeaveDrill),
-      ]),
+      Row(
+        "esc",
+        "skip rating",
+        "skip the rating: the question is logged unrated",
+        Footer,
+        [
+          #("esc", SkipRating),
+        ],
+      ),
+      help_row(),
+    ]
+
+    ConceptLeave -> [
+      Row(
+        "↵",
+        "end and save",
+        "end the session: the concept's card is reviewed from the rated questions",
+        Footer,
+        [#("enter", EndSession)],
+      ),
+      Row("esc", "keep going", "keep going", Footer, [#("esc", KeepSession)]),
       help_row(),
     ]
 
@@ -888,7 +937,11 @@ fn list_moves() -> List(Row) {
 /// What every window but the drill has: a digit alone says how windows are
 /// reached, and `?` lists the keys.
 fn page_rows() -> List(Row) {
-  [Row("", "", "", Unlisted, digits(WindowHint)), help_row()]
+  [
+    Row("q", "quit", "quit", Border, [#("q", Quit)]),
+    Row("", "", "", Unlisted, digits(WindowHint)),
+    help_row(),
+  ]
 }
 
 fn help_row() -> Row {

@@ -203,6 +203,8 @@ pub type Session {
     seq: Int,
     /// The question is over and its rating is up.
     asking: Bool,
+    /// `esc` was pressed: end the session, or keep going?
+    leaving: Bool,
     /// The questions finished, newest first.
     finished: List(Finished),
     /// The steps are done: waiting, since then, for the daemon's evidence
@@ -1083,6 +1085,9 @@ fn drill_context(s: Sitting) -> Context {
     Sitting(waiting: True, ..) -> keymap.DrillWaiting
     // A concept's steps are done: how well was it understood?
     Sitting(concept: Some(Session(asking: True, ..)), ..) -> keymap.ConceptRate
+    // Leaving it: end and save, or keep going?
+    Sitting(concept: Some(Session(leaving: True, ..)), ..) ->
+      keymap.ConceptLeave
     // The check for understanding, before the code.
     Sitting(chat: Some(_), ..) -> keymap.DrillChat
     // Everything but the prefix is the editor's. Behind a solution, or with
@@ -1514,6 +1519,19 @@ fn perform(m: Model, ctx: Context, action: Action) -> Step {
     }
     keymap.RateQuestion(rating) -> #(rate_question(m, rating), [])
     keymap.NudgeHelp(delta) -> #(nudge_help(m, delta), [])
+    keymap.SkipRating -> #(skip_rating(m), [])
+    keymap.LeaveSession -> #(
+      with_session(m, fn(session) { Session(..session, leaving: True) }),
+      [],
+    )
+    keymap.KeepSession -> #(
+      with_session(m, fn(session) { Session(..session, leaving: False) }),
+      [],
+    )
+    keymap.EndSession -> {
+      use m <- settled(m)
+      #(end_session(m), [])
+    }
     keymap.ChatSubmit -> #(chat_submit(m), [])
     keymap.ChatEnd -> #(end_chat(m, False), [])
     keymap.ChatSkip -> #(end_chat(m, True), [])
@@ -3075,6 +3093,7 @@ pub fn start_concept(m: Model, c: catalogue.Concept) -> Model {
             },
             seq: 0,
             asking: False,
+            leaving: False,
             finished: [],
             ending: None,
             ended: None,
@@ -3310,6 +3329,51 @@ fn rate_question(m: Model, rating: Int) -> Model {
     Some(Session(asking: True, ..)) ->
       finish_question(m, Some(rating)) |> after_question
     _ -> m
+  }
+}
+
+/// `esc` on the rating screen: the question is logged unrated (it ran, so
+/// it isn't skipped).
+fn skip_rating(m: Model) -> Model {
+  case session_of(m) {
+    Some(Session(asking: True, ..)) ->
+      finish_question(m, None) |> after_question
+    _ -> m
+  }
+}
+
+/// `esc` then `↵` on a concept step: the session ends as it would after
+/// its last step (the card reviewed from the rated questions, once the
+/// daemon has said their evidence, and the summary up). With no question
+/// rated it only leaves: the session waits on the drill window. A question
+/// still open isn't rated.
+fn end_session(m: Model) -> Model {
+  let m = with_session(m, fn(session) { Session(..session, leaving: False) })
+  case session_of(m) {
+    Some(session) ->
+      case list.any(session.finished, fn(f) { f.rating != None }) {
+        False ->
+          Model(..m, screen: screen.Study, last_screen: Some(m.screen))
+          |> say(
+            "nothing rated yet: the session waits ("
+            <> window_keys(m, screen.Drill)
+            <> " goes back)",
+          )
+        True -> {
+          let at = sys.now_ms()
+          with_sitting(m, fn(s) {
+            Sitting(
+              ..s,
+              done: True,
+              chat: None,
+              editing: None,
+              concept: Some(Session(..session, ending: Some(at))),
+            )
+          })
+          |> settle(at)
+        }
+      }
+    None -> m
   }
 }
 
@@ -3646,7 +3710,7 @@ fn coachd_said(m: Model, id: Int, said: coachd.Incoming) -> Model {
             state.in_session
             && result.is_ok(coachd.evidence(
               state,
-              list.map(session.finished, fn(f) { f.stem }),
+              rated_stems(session.finished),
             ))
           with_session(m, fn(session) {
             Session(
@@ -3667,20 +3731,37 @@ fn coachd_said(m: Model, id: Int, said: coachd.Incoming) -> Model {
   }
 }
 
-/// The daemon's evidence for this session's finished questions, where its
-/// newest `recent` entries are them.
+/// This session's rated questions' stems, newest first: what the daemon
+/// keeps in `recent` (a question with no rating isn't there).
+fn rated_stems(finished: List(Finished)) -> List(String) {
+  list.filter_map(finished, fn(f) {
+    case f.rating {
+      Some(_) -> Ok(f.stem)
+      None -> Error(Nil)
+    }
+  })
+}
+
+/// The daemon's evidence for this session's rated questions, where its
+/// newest `recent` entries are them, in order.
 fn with_evidence(
   finished: List(Finished),
   state: coachd.State,
 ) -> List(Finished) {
-  case coachd.evidence(state, list.map(finished, fn(f) { f.stem })) {
-    Ok(recent) ->
-      list.map2(finished, recent, fn(f, r) {
-        case r.e {
-          Some(_) -> Finished(..f, e: r.e)
-          None -> f
-        }
-      })
+  case coachd.evidence(state, rated_stems(finished)) {
+    Ok(recent) -> {
+      let #(_, finished) =
+        list.map_fold(finished, recent, fn(recent, f) {
+          case f.rating, recent {
+            Some(_), [r, ..rest] -> #(rest, case r.e {
+              Some(_) -> Finished(..f, e: r.e)
+              None -> f
+            })
+            _, _ -> #(recent, f)
+          }
+        })
+      finished
+    }
     Error(Nil) -> finished
   }
 }

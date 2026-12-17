@@ -19,6 +19,7 @@ import gleamdrill_tui/coachd
 import gleamdrill_tui/concept
 import gleamdrill_tui/keymap
 import gleamdrill_tui/runtime
+import gleamdrill_tui/screen
 import gleamdrill_tui/store
 import gleamdrill_tui/sys
 
@@ -467,4 +468,142 @@ pub fn a_hint_asked_for_counts_apart_from_the_coach_s_own_test() -> Promise(Nil)
   use _ <- promise.map(sleep(200))
   let _ = runtime.take_posted()
   sys.remove_dir(dir)
+}
+
+// --- evidence, a skipped question in the middle -----------------------------------------
+
+pub fn a_skipped_question_doesn_t_break_the_evidence_test() -> Promise(Nil) {
+  let dir = sys.temp_dir("gleamdrill-fake-coachd-")
+  let _ = runtime.take_posted()
+  let m = with_fake(dir <> "/told", False) |> press(["c"])
+  use _ <- promise.await(sleep(500))
+  let m = deliver(m)
+  let m = press(m, ["enter"])
+  use _ <- promise.await(sleep(300))
+  let m = deliver(m)
+  let assert Some(s) = m.sitting
+  let steps = list.length(s.refs)
+  // Rated 8, skipped with no run, rated 4: the daemon's recent has only
+  // the two rated ones.
+  let m = ran(m, True) |> press(["n", "8"])
+  use _ <- promise.await(sleep(300))
+  let m = deliver(m) |> press(["n"])
+  use _ <- promise.await(sleep(300))
+  let m = deliver(m) |> ran(False) |> press(["n", "4"])
+  use _ <- promise.await(sleep(300))
+  let m = deliver(m)
+  // Three steps: that was the last, and the card was reviewed once the
+  // evidence came. Four: leaving with esc ↵ reviews it at once, as the
+  // evidence is in.
+  let m = case steps {
+    3 -> m
+    _ -> press(m, ["esc", "enter"])
+  }
+  let assert Some(ended) = session(m).ended
+  assert ended.evidence
+  assert ended.rating == fsrs.Good
+  let assert [third, second, first] = session(m).finished
+  assert third.e == Some(0.4) && second.e == None && first.e == Some(0.8)
+  assert app.context(m) == keymap.DrillDone
+  let m = press(m, ["enter", "q"])
+  assert m.quit
+  use _ <- promise.map(sleep(300))
+  let _ = runtime.take_posted()
+  sys.remove_dir(dir)
+}
+
+// --- the ways out ---------------------------------------------------------------------
+
+fn pending_kinds(key: String) -> List(String) {
+  events_of(lines_of(coachd.pending_path()), key) |> list.map(fn(e) { e.kind })
+}
+
+pub fn esc_on_a_step_asks_then_keeps_going_or_ends_test() -> Nil {
+  let m = app.open_guest(fresh(), "NeetCode 150") |> press(["c", "enter"])
+  let key = int.to_string(session(m).started)
+  // esc asks; esc again keeps going.
+  let m = press(m, ["esc"])
+  assert app.context(m) == keymap.ConceptLeave
+  let m = press(m, ["esc"])
+  assert app.context(m) == keymap.DrillStep(revealed: False)
+  // Nothing rated yet: ↵ only leaves, and the session waits.
+  let m = press(m, ["esc", "enter"])
+  assert m.screen == screen.Study
+  assert session(m).ended == None
+  let m = press(m, ["ctrl+a", "6"])
+  assert app.context(m) == keymap.DrillStep(revealed: False)
+  // One question rated: esc ↵ ends it and saves, as finishing does.
+  let m = ran(m, True) |> press(["n", "6"]) |> ran(False) |> press(["esc"])
+  assert app.context(m) == keymap.ConceptLeave
+  let m = press(m, ["enter"])
+  assert app.context(m) == keymap.DrillDone
+  let assert Some(ended) = session(m).ended
+  assert ended.rating == fsrs.Good && ended.mean == 0.6
+  let assert Some(card) = concept.card_for(m.guest.concepts, "binary-search")
+  assert card.last_rating == Some(fsrs.Good)
+  // The open question with a run was left unrated: no question_finished.
+  assert pending_kinds(key)
+    == [
+      "session_started", "question_started", "ran", "question_finished",
+      "question_started", "ran", "session_ended",
+    ]
+}
+
+pub fn esc_on_the_rating_screen_logs_it_unrated_test() -> Nil {
+  let m = app.open_guest(fresh(), "NeetCode 150") |> press(["c", "enter"])
+  let key = int.to_string(session(m).started)
+  let m = ran(m, False) |> press(["n"])
+  assert app.context(m) == keymap.ConceptRate
+  let m = press(m, ["esc"])
+  assert app.context(m) == keymap.DrillStep(revealed: False)
+  let assert [first] = session(m).played
+  assert first.rating == None
+  let assert Ok(done) =
+    events_of(lines_of(coachd.pending_path()), key)
+    |> list.find(fn(e) { e.kind == "question_finished" })
+  assert has(done, "\"rating\":null") && has(done, "\"skipped\":false")
+  assert has(done, "\"runs_total\":1")
+}
+
+pub fn the_prefix_then_d_quits_from_the_editor_s_pane_test() -> Nil {
+  let m = app.open_guest(fresh(), "NeetCode 150") |> press(["c", "enter"])
+  let key = int.to_string(session(m).started)
+  let m = ran(m, True) |> press(["n", "9"])
+  // nvim has the keys (a stand-in: no process runs as this id).
+  let dir = sys.temp_dir("gleamdrill-fake-term-")
+  let m =
+    app.Model(
+      ..m,
+      sitting: option.map(m.sitting, fn(s) {
+        app.Sitting(
+          ..s,
+          pane: app.CodePane,
+          term: Some(app.Term(
+            id: 987_654,
+            dir:,
+            file: dir <> "/solution.ts",
+            name: "nvim",
+            live: "",
+          )),
+        )
+      }),
+    )
+  assert app.context(m) == keymap.DrillTerminal
+  // A key that is the editor's is the editor's: q types.
+  let m = press(m, ["q"])
+  assert !m.quit
+  let m = press(m, ["ctrl+a", "d"])
+  assert m.quit
+  // The editor's folder went with it, and the session was ended and saved.
+  assert !sys.exists(dir)
+  let assert Some(card) = concept.card_for(m.guest.concepts, "binary-search")
+  assert card.last_rating == Some(fsrs.Easy)
+  assert list.last(pending_kinds(key)) == Ok("session_ended")
+}
+
+pub fn q_quits_on_the_study_window_test() -> Nil {
+  let m = app.open_guest(fresh(), "NeetCode 150")
+  assert app.context(m) == keymap.StudyList
+  assert press(m, ["q"]).quit
+  assert press(m, ["ctrl+a", "d"]).quit
 }

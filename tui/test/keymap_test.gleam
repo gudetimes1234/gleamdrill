@@ -113,7 +113,9 @@ pub fn a_question_is_rated_0_to_10_and_steps_are_not_graded_test() -> Nil {
       keymap.hints(keymap.ConceptRate, prefix, keymap.Footer),
       fn(row) { row.label },
     )
-    == ["0-9 t", "?"]
+    == ["0-9 t", "esc", "?", "C-a d"]
+  assert keymap.resolve(keymap.ConceptRate, prefix, "esc")
+    == Ok(keymap.SkipRating)
   assert keymap.resolve(keymap.DrillStep(False), prefix, "3") == Error(Nil)
   // + and - nudge the help level, on the step and through the prefix.
   assert keymap.resolve(keymap.DrillStep(False), prefix, "+")
@@ -277,4 +279,51 @@ pub fn the_status_line_s_windows_are_the_web_s_test() -> Nil {
   assert string.join(names(sitting()), " ")
     == "study browse queue stats tour settings drill"
   assert app.window_keys(sitting(), screen.Drill) == "C-a 6"
+}
+
+// --- the ways out ---------------------------------------------------------------------
+
+pub fn every_screen_says_how_to_quit_test() -> Nil {
+  use ctx <- list.each(keymap.all())
+  let footer =
+    keymap.hints(ctx, prefix, keymap.Footer) |> list.map(fn(row) { row.label })
+  case ctx {
+    keymap.Prompt | keymap.Prefixed -> Nil
+    _ -> {
+      // Last, so it is the one a narrow status line keeps.
+      assert list.last(footer) == Ok("C-a d")
+      Nil
+    }
+  }
+  // And the prefix's d quits, whatever the context.
+  assert keymap.resolve(keymap.Prefixed, prefix, "d")
+    == Ok(keymap.Run(command.DetachClient))
+}
+
+pub fn q_quits_from_every_page_test() -> Nil {
+  use ctx <- list.each([
+    keymap.StudyList,
+    keymap.BrowseList,
+    keymap.QueueList,
+    keymap.StatsPage,
+    keymap.TourPage,
+    keymap.SettingsPage(False),
+    keymap.SettingsPage(True),
+  ])
+  assert keymap.resolve(ctx, prefix, "q") == Ok(keymap.Quit)
+}
+
+pub fn a_concept_step_s_esc_asks_to_leave_test() -> Nil {
+  assert keymap.resolve(keymap.DrillStep(False), prefix, "esc")
+    == Ok(keymap.LeaveSession)
+  assert list.any(
+    keymap.hints(keymap.DrillStep(False), prefix, keymap.Footer),
+    fn(row) { row.label == "esc" && row.hint == "leave session" },
+  )
+  assert keymap.resolve(keymap.ConceptLeave, prefix, "enter")
+    == Ok(keymap.EndSession)
+  assert keymap.resolve(keymap.ConceptLeave, prefix, "esc")
+    == Ok(keymap.KeepSession)
+  // In the editor's pane the prefix arms, and d then quits.
+  assert keymap.resolve(keymap.DrillTerminal, prefix, prefix) == Ok(keymap.Arm)
 }

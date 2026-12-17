@@ -1068,10 +1068,54 @@ fn drill(buf: Buffer, area: Rect, m: Model) -> #(Buffer, Option(Position)) {
             |> list.append(option.values([layout.coach]))
           chat_view(buf, bounds(column, area), m, chat)
         }
-        None -> drawn
+        None ->
+          case s.concept {
+            Some(app.Session(leaving: True, ..) as session) -> {
+              let #(buf, _) = drawn
+              #(leave_view(buf, area, m, session), None)
+            }
+            _ -> drawn
+          }
       }
     }
   }
+}
+
+/// `esc` on a concept step: end the session and save, or keep going.
+fn leave_view(
+  buf: Buffer,
+  area: Rect,
+  m: Model,
+  session: app.Session,
+) -> Buffer {
+  let #(buf, inner) =
+    popup(
+      buf,
+      area,
+      64,
+      6,
+      "leave " <> session.title,
+      // Its two keys, as the footer has them.
+      keymap.hints(keymap.ConceptLeave, m.prefix_key, keymap.Footer)
+        |> list.filter(fn(row) { row.label != "?" && row.keys != [] })
+        |> list.map(hint)
+        |> string.join(" · "),
+    )
+  let rated = list.count(session.finished, fn(f) { f.rating != None })
+  lines(
+    buf,
+    inner,
+    [
+      Line("End this session?", bold(mauve, base)),
+      dim(case rated {
+        0 -> "nothing rated yet: ↵ leaves, and the session waits for you"
+        n ->
+          plural(n, "question") <> " rated: ↵ reviews the card, shows the score"
+      }),
+      dim("an open question with runs is left unrated"),
+    ],
+    0,
+  )
 }
 
 /// The smallest rect holding all of `rects`; `fallback` when there are none.

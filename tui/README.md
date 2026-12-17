@@ -36,7 +36,10 @@ without the outer program taking it. After it come the web app's tmux keys:
 - `C-a :` opens the command line (`selectw -t stats`, `switchc -t neetcode-150-go`).
 - `?` on its own (or `C-a ?`) shows the keys: this window's first, then the prefix's, grouped.
 - A window number without the prefix says which `C-a` key to press.
-- `C-a d` quits.
+- `C-a d` quits, from anywhere, the editor in the code pane included (the
+  status line always says so); `q` also quits on the study, browse, queue,
+  stats, tour and settings windows. A concept session in progress is ended
+  and saved first.
 
 In a drill:
 
@@ -106,7 +109,10 @@ record, each a small "fix this" or "finish this" drill played as any other
 and `n` ends it. With at least one run, a rating comes up: how well do you
 understand this now? `0` to `9`, `t` for 10 (0: I couldn't have solved it,
 5: I knew the idea but needed help with the code, 10: I knew the idea and
-remembered all of it). With no run, `n` skips it, unrated.
+remembered all of it), or `esc` to skip the rating (logged unrated). With
+no run, `n` skips it, unrated. `esc` on a step leaves the session: one line
+asks, `↵` ends and saves it (as finishing does; with nothing rated yet it
+only leaves, and the session waits on window 6), `esc` keeps going.
 
 The coach strip shows the help level during a step (`◆ coach · help 6`);
 `+` and `-` (`C-a +`, `C-a -` while the editor has the keys) move it for
