@@ -24,7 +24,9 @@ in a hive whose logs are files.
   `U·(0.5 + 0.5r)` at session start, a help target of `round(10(1 − U))`
   that help backs off toward by at most 2 a question and returns to fast
   (target + 2) after a slip. At session start help also rises to the target
-  of the decayed score if that is higher.
+  of the decayed score if that is higher. The numbers live in one
+  `understanding.Params` record; `apply` uses `default_params()`, and
+  `coachd tune` replays logs with others.
 - **Memory pages** (`memory/<concept>.md`) are written by a subscriber
   process after every applied event, never by `apply`.
 - **The TUI keeps working without it.** If the daemon is off or dies, the TUI
@@ -218,6 +220,32 @@ O(n) time, O(1) space. Ignores the sorted-rotated structure.",
 use the array's structure to find the minimum with far fewer comparisons,
 say in logarithmic time?", "note": "..."}`.
 
+## Tuning: `coachd tune` (Phase 2)
+
+```sh
+coachd/build/erlang-shipment/entrypoint.sh run tune [--runs-dir DIR] [key=value ...]
+```
+
+Replays every concept's log (`waggle.history` with an `apply` closed over
+the candidate numbers) and prints, per concept, its rated questions and its
+score and help now beside where they would have ended. Read-only: it reads
+the log files and starts no run, so it is safe while a daemon runs. The
+runs folder defaults to the daemon's. Keys, with their defaults: `run_cost`
+0.15, `hint_cost` 0.1, `rating_weight` 0.6, `performance_weight` 0.4, `cap`
+0.3, `alpha_fast` 0.5, `alpha_slow` 0.3, `fast_questions` 3,
+`followup_gain` 0.15, `followup_loss` 0.05, `followup_floor` 0.6,
+`help_max_drop` 2, `fast_return` 2, `slip` 0.2. A bad key or value prints
+the usage on stderr and exits 2.
+
+```
+$ entrypoint.sh run tune alpha_slow=0.5 help_max_drop=3
+candidate: alpha_slow=0.5 (was 0.3), help_max_drop=3 (was 2)
+
+concept        questions  score now  score new   help now   help new
+binary-search          4       0.65       0.57          6          6
+linked-list            1       0.35       0.35          8          7
+```
+
 ## Files
 
 Under `$XDG_DATA_HOME/gleamdrill/` (default `~/.local/share/gleamdrill/`):
@@ -331,9 +359,10 @@ Erlang's crash and supervisor reports included.
 
 | Module | What |
 |---|---|
-| `coachd.gleam` | `main`: stdin reader process, the op loop, exit. |
+| `coachd.gleam` | `main`: `tune`, or the daemon: stdin reader process, the op loop, exit. |
 | `coachd/daemon.gleam` | The hive, the scribe (subscriber: state lines, memory pages, judge replies), ops, the judge as waggle work, pending replay, flush. |
-| `coachd/understanding.gleam` | §3: `p`, `e`, `U`, forgetting, help. Pure. |
+| `coachd/understanding.gleam` | §3: `p`, `e`, `U`, forgetting, help, and `Params`, the formula's numbers. Pure. |
+| `coachd/tune.gleam` | `coachd tune`: replays the logs with candidate numbers. Read-only. |
 | `coachd/state.gleam` | `init`, `apply`, STATE JSON. Pure. |
 | `coachd/event.gleam` | EVENT decoding into a sum type with `Unknown`. |
 | `coachd/protocol.gleam` | Op parsing, the lines the daemon writes. |

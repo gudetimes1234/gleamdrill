@@ -356,3 +356,52 @@ pub fn event_decoder_reads_every_type_test() {
     )
   Nil
 }
+
+/// A log that exercises every number of the formula: runs and hints,
+/// the overconfidence cap, follow-ups passed, failed and met, a slip and
+/// its fast return, forgetting. Its state was taken from the code before the
+/// numbers moved into `understanding.Params` (T418): replaying it with the
+/// defaults must still give exactly this.
+pub fn old_log_replays_to_the_same_state_test() {
+  let q = fn(id, stem, rating, runs, hints) {
+    ev(id, "question_finished", [
+      #("stem", json.string(stem)),
+      #("rating", json.int(rating)),
+      #("runs_to_pass", case runs {
+        0 -> json.null()
+        n -> json.int(n)
+      }),
+      #("runs_total", json.int(runs)),
+      #("asked_hints", json.int(hints)),
+      #("auto_hints", json.int(0)),
+      #("seconds", json.int(30)),
+      #("skipped", json.bool(False)),
+    ])
+  }
+  let outcome = fn(id, stem, followup, outcome) {
+    ev(id, "followup_outcome", [
+      #("stem", json.string(stem)),
+      #("followup", json.string(followup)),
+      #("outcome", json.string(outcome)),
+    ])
+  }
+  let s =
+    fold([
+      started(1, 1.0),
+      q(2, "a", 8, 1, 0),
+      outcome(3, "b", "log-n", "passed"),
+      q(4, "b", 9, 2, 1),
+      outcome(5, "c", "rec", "failed"),
+      q(6, "c", 10, 6, 0),
+      outcome(7, "d", "x", "met_already"),
+      q(8, "d", 7, 1, 2),
+      q(9, "e", 2, 0, 0),
+      ev(10, "session_ended", [#("fsrs_rating", json.int(2))]),
+      started(11, 0.6),
+      q(12, "f", 6, 3, 1),
+      outcome(13, "g", "y", "declined"),
+      q(14, "g", 9, 1, 0),
+    ])
+  assert json.to_string(state.to_json(s))
+    == "{\"score\":0.59687736,\"help\":4,\"questions\":7,\"last_e\":0.9400000000000001,\"sessions\":2,\"in_session\":true,\"session_score_start\":0.38546400000000003,\"recent\":[{\"stem\":\"g\",\"rating\":9,\"e\":0.9400000000000001,\"runs_to_pass\":1,\"asked_hints\":0,\"followups\":[{\"id\":\"y\",\"outcome\":\"declined\"}],\"skipped\":false},{\"stem\":\"f\",\"rating\":6,\"e\":0.6,\"runs_to_pass\":3,\"asked_hints\":1,\"followups\":[],\"skipped\":false},{\"stem\":\"e\",\"rating\":2,\"e\":0.12,\"runs_to_pass\":null,\"asked_hints\":0,\"followups\":[],\"skipped\":false},{\"stem\":\"d\",\"rating\":7,\"e\":0.779,\"runs_to_pass\":1,\"asked_hints\":2,\"followups\":[{\"id\":\"x\",\"outcome\":\"met_already\"}],\"skipped\":false},{\"stem\":\"c\",\"rating\":10,\"e\":0.5,\"runs_to_pass\":6,\"asked_hints\":0,\"followups\":[{\"id\":\"rec\",\"outcome\":\"failed\"}],\"skipped\":false},{\"stem\":\"b\",\"rating\":9,\"e\":0.8640000000000001,\"runs_to_pass\":2,\"asked_hints\":1,\"followups\":[{\"id\":\"log-n\",\"outcome\":\"passed\"}],\"skipped\":false},{\"stem\":\"a\",\"rating\":8,\"e\":0.88,\"runs_to_pass\":1,\"asked_hints\":0,\"followups\":[],\"skipped\":false}]}"
+}
