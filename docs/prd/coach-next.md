@@ -30,7 +30,7 @@ Facts the plan rests on (from two read-only explorations):
   "replay with other numbers" need no `fork`. The formula numbers are hard-coded in
   `coachd/src/coachd/understanding.gleam`.
 - `ran` events carry only a count of failing cases; the TUI has the case labels (`app.gleam:3428`,
-  `model.CaseResult`). `session_ended`'s `due_at` is decoded but dropped by `apply`.
+  `model.CaseResult`). `session_ended`'s `due_at` is decoded but dropped by `apply` (Phase 3 keeps it).
 - TUI rendering: full rebuild each frame, then etui diffs. On Node every `set_string` copies the
   whole cell array (`etui/buffer.gleam:358-397`), so drawing cost grows with writes × screen size.
   etui is a third-party hex package (lupodevelop/etui 2.0.0), not the user's.

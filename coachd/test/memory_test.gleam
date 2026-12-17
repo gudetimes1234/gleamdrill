@@ -2,7 +2,9 @@ import coachd/memory
 import coachd/state
 import coachd/understanding
 import gleam/bit_array
+import gleam/dict
 import gleam/int
+import gleam/list
 import gleam/option.{None, Some}
 import gleam/string
 import simplifile
@@ -116,3 +118,110 @@ fn unique() -> Int
 
 @external(erlang, "os", "system_time")
 fn system_time() -> Int
+
+fn hint(stem: String, text: String) -> state.CoachHint {
+  state.CoachHint(stem:, line: None, text:)
+}
+
+pub fn recurring_mistakes_none_yet_test() {
+  let page = memory.render(state.init("graphs"))
+  assert string.contains(
+    page,
+    "## Recurring mistakes\n\nNone yet.\n\n## Notes from the judge\n",
+  )
+  // One failing run, one coach reply: nothing recurs yet.
+  let s =
+    state.State(
+      ..state.init("graphs"),
+      failing_cases: dict.from_list([#("cycle", state.Failing(1, ["g01"]))]),
+      coach_hints: [hint("g01", "Mark nodes as visited before you recurse.")],
+    )
+  assert memory.recurring(s) == []
+}
+
+pub fn recurring_mistakes_test() {
+  let s =
+    state.State(
+      ..state.init("binary-search"),
+      failing_cases: dict.from_list([
+        // Two questions: recurs.
+        #("empty list", state.Failing(2, ["cbs01", "cbs03"])),
+        // Three runs of one question: recurs.
+        #("one item", state.Failing(3, ["cbs02"])),
+        // Two runs of one question: not yet.
+        #("all equal", state.Failing(2, ["cbs04"])),
+        // Five questions: first, with the stems cut at three.
+        #("target missing", state.Failing(5, ["a", "b", "c", "d", "e"])),
+      ]),
+      // Newest first.
+      coach_hints: [
+        hint("cbs03", "With an EMPTY LIST, hi starts below lo.\nCheck it."),
+        hint("cbs05", "Check   the loop's condition: lo < hi or lo <= hi?"),
+        hint("cbs01", "What does your code do on an empty list?"),
+        hint("cbs04", "check the loop's condition, lo <= hi"),
+        hint("cbs02", "Nice."),
+        hint("cbs02", "Nice."),
+        hint("cbs02", "nice!"),
+        hint("cbs01", "Try a smaller step."),
+      ],
+    )
+  assert memory.recurring(s)
+    == [
+      "- **target missing** failed in 5 runs, 5 questions: a, b, c +2 more\n",
+      "- **empty list** failed in 2 runs, 2 questions: cbs01, cbs03\n"
+        <> "  - The coach said: \"With an EMPTY LIST, hi starts below lo. Check it.\"\n",
+      "- **one item** failed in 3 runs, 1 question: cbs02\n",
+      "- The coach said this 3 times in 1 question (cbs02): \"Nice.\"\n",
+      "- The coach said this twice in 2 questions (cbs05, cbs04): \"Check the loop's condition: lo < hi or lo <= hi?\"\n",
+    ]
+  let page = memory.render(s)
+  let assert Ok(#(_, after)) = string.split_once(page, "## Recurring mistakes")
+  let assert Ok(#(section, _)) =
+    string.split_once(after, "## Notes from the judge")
+  assert string.starts_with(section, "\n\n- **target missing**")
+  // Readable on a phone: no table in the section.
+  assert !string.contains(section, "|")
+}
+
+pub fn recurring_mistakes_are_capped_test() {
+  let labels =
+    int.range(from: 1, to: 13, with: [], run: fn(acc, i) {
+      [
+        #(
+          "case " <> int.to_string(i),
+          state.Failing(3, ["q" <> int.to_string(i)]),
+        ),
+        ..acc
+      ]
+    })
+  let hints =
+    list.flat_map(["alpha", "beta", "gamma", "delta"], fn(word) {
+      [hint("q1", word <> " again"), hint("q2", word <> " again")]
+    })
+  let s =
+    state.State(
+      ..state.init("c"),
+      failing_cases: dict.from_list(labels),
+      coach_hints: hints,
+    )
+  let bullets = memory.recurring(s)
+  assert list.length(bullets) == memory.max_mistakes
+  // Three about the coach's words, the rest labels, by name on a tie.
+  let assert [first, ..] = bullets
+  assert first == "- **case 1** failed in 3 runs, 1 question: q1\n"
+  assert list.count(bullets, string.starts_with(_, "- The coach")) == 3
+  // The same state gives the same bullets.
+  assert memory.recurring(s) == bullets
+}
+
+pub fn long_coach_words_are_shortened_test() {
+  let long = string.repeat("word ", 40)
+  let s =
+    state.State(..state.init("c"), coach_hints: [
+      hint("a", long),
+      hint("b", long),
+    ])
+  let assert [bullet] = memory.recurring(s)
+  assert string.contains(bullet, "word word…\"\n")
+  assert string.length(bullet) < 160
+}

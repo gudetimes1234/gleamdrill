@@ -440,7 +440,11 @@ pub fn failing_cases_and_coach_words_are_kept_test() {
   // Score and help don't move: old logs replay to the same numbers.
   assert s.score == plain.score && s.help == plain.help
   assert s.questions == plain.questions && s.recent == plain.recent
-  assert s.failing_cases == dict.from_list([#("empty", 2), #("one item", 1)])
+  assert s.failing_cases
+    == dict.from_list([
+      #("empty", state.Failing(2, ["cbs01"])),
+      #("one item", state.Failing(1, ["cbs01"])),
+    ])
   // The last 20 of the coach's words, newest first.
   assert list.length(s.coach_hints) == 20
   let assert [newest, second, ..] = s.coach_hints
@@ -452,4 +456,47 @@ pub fn failing_cases_and_coach_words_are_kept_test() {
       "{\"id\":\"a\",\"concept\":\"c\",\"type\":\"ran\",\"stem\":\"x\",\"passed\":true,\"failing_cases\":7}",
     )
   Nil
+}
+
+pub fn due_at_and_last_practised_are_kept_test() {
+  let s = fold(worked_example())
+  assert s.due_at == None
+  assert s.last_practised == Some(1_700_000_000_005)
+  let ended = fn(id, fields) {
+    ev(id, "session_ended", [#("fsrs_rating", json.int(3)), ..fields])
+  }
+  let s =
+    fold(
+      list.append(worked_example(), [
+        ended(50, [#("due_at", json.int(1_766_000_000_000))]),
+      ]),
+    )
+  assert s.due_at == Some(1_766_000_000_000)
+  // One without a due date keeps the last; a question finished unrated
+  // still counts as practice; a repeated label in one run is one run.
+  let s =
+    list.fold(
+      [
+        ended(51, []),
+        ev(52, "question_finished", [
+          #("stem", json.string("x")),
+          #("rating", json.null()),
+        ]),
+        ev(53, "ran", [
+          #("stem", json.string("x")),
+          #("passed", json.bool(False)),
+          #("failing_cases", json.array(["a", "a"], json.string)),
+        ]),
+        ev(54, "ran", [
+          #("stem", json.string("y")),
+          #("passed", json.bool(False)),
+          #("failing_cases", json.array(["a"], json.string)),
+        ]),
+      ],
+      s,
+      state.apply_json,
+    )
+  assert s.due_at == Some(1_766_000_000_000)
+  assert s.last_practised == Some(1_700_000_000_052)
+  assert dict.get(s.failing_cases, "a") == Ok(state.Failing(2, ["x", "y"]))
 }

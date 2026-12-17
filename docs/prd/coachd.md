@@ -27,8 +27,9 @@ in a hive whose logs are files.
   of the decayed score if that is higher. The numbers live in one
   `understanding.Params` record; `apply` uses `default_params()`, and
   `coachd tune` replays logs with others.
-- **Memory pages** (`memory/<concept>.md`) are written by a subscriber
-  process after every applied event, never by `apply`.
+- **Memory pages** (`memory/<concept>.md`) and the index across concepts
+  (`memory/index.md`) are written by a subscriber process after every
+  applied event, never by `apply`.
 - **The TUI keeps working without it.** If the daemon is off or dies, the TUI
   writes events to `coachd/pending.jsonl`, and the daemon appends them on its
   next start.
@@ -141,6 +142,10 @@ for the next question (nudges don't change it). `score` and `help` follow §3 of
   last 20 things the coach said, for the memory page's recurring mistakes
   (Phase 3). STATE doesn't show them. A log from before v1.2 replays to the
   same state.
+- Phase 3: `apply` also keeps, for `memory/index.md`, the `at` of the last
+  `question_finished` (rated or not) and `session_ended`'s `due_at` (one
+  without a `due_at` keeps the last). Neither moves the score or help, and
+  STATE doesn't show them.
 
 ## The judge (M3)
 
@@ -260,7 +265,27 @@ Under `$XDG_DATA_HOME/gleamdrill/` (default `~/.local/share/gleamdrill/`):
 |---|---|---|
 | `coachd/runs/<id>.log` | One waggle log per concept, the file name the id in URL-safe base64. Each frame is a 4-byte length and the `term_to_binary` of the event's JSON text. | the daemon (waggle) |
 | `coachd/pending.jsonl` | Events (one EVENT per line) kept while the daemon was off or dead. | the TUI; emptied by the daemon on start |
-| `memory/<concept>.md` | The memory page: score, help, sessions and questions, the last 10 questions (stem, rating, `e`, runs to pass, asked hints, follow-up outcomes), notes from the judge, then `## My notes`. Rewritten whole (temp file and rename) after every applied event; `## My notes` and everything after it is kept byte for byte, and created empty if missing. | the daemon, and the learner (My notes) |
+| `memory/<concept>.md` | The memory page: score, help, sessions and questions, the last 10 questions (stem, rating, `e`, runs to pass, asked hints, follow-up outcomes), recurring mistakes (below), the last 5 notes from the judge, then `## My notes`. Rewritten whole (temp file and rename) after every applied event; `## My notes` and everything after it is kept byte for byte, and created empty if missing. | the daemon, and the learner (My notes) |
+| `memory/index.md` | One table across every concept with a log: concept, score, help, rated questions, last practised (the local date of the last `question_finished`'s `at`), next due (`session_ended`'s `due_at`, `–` if none). Sorted by next due (none last), then concept. Rewritten (temp file and rename) when a concept's row changes or the file is missing, and built from every log at start-up by replaying them (no run is started). No `## My notes` is created, but one the learner adds at the bottom is kept byte for byte. A concept whose id is `index` would share the file name. | the daemon |
+
+### The memory page's recurring mistakes
+
+At most 8 bullets, deterministic (ties broken by text), no tables:
+
+- **Failing case labels** (from `ran.failing_cases`) that failed in 2 or more
+  questions or 3 or more runs (a label counts once per run), as `**label**
+  failed in N runs, M questions: stem, stem, stem +K more`, most questions
+  first, then most runs.
+- **The coach's words** (the last 20 `coach_said`), grouped by gist: a reply
+  that names a failing case label (3+ characters, case ignored; the longest
+  named wins) goes with that label, any other by its first five words,
+  lowercased, punctuation dropped. A group recurs when it spans 2 or more
+  questions or holds 3 or more replies. One whose label has a bullet adds
+  the newest reply to it as a sub-bullet (`- The coach said: "…"`); the
+  others get bullets of their own (at most 3), `The coach said this N times
+  in M questions (stems): "newest reply"`. Replies are put on one line and
+  cut at 100 characters.
+- `None yet.` when nothing recurs.
 
 ## Env
 
@@ -312,11 +337,16 @@ Erlang's crash and supervisor reports included.
 - `cd coachd && gleam test`: the pure score and help module (the worked
   example, forgetting with no card, slow back-off, fast return, the
   overconfidence cap, follow-up outcomes), `apply` (repeated ids, unknown
-  events, skipped questions, `recent`), the protocol, the memory page (My
-  notes kept byte for byte), and the daemon on a temporary folder: state
+  events, skipped questions, `recent`, due dates), the protocol, the memory
+  page (My notes kept byte for byte, recurring mistakes from crafted states),
+  `memory/index.md` (rendering and order, My notes kept only if added, a
+  replay of several logs on disk, an old log to the same score and help),
+  and the daemon on a temporary folder: state
   lines, a killed run coming back with the same state, a second daemon
   replaying the log, pending events, appends while a killer process kills
-  the run at random. The judge: its command, turn and reply parsing, and
+  the run at random, the index following every concept and written again
+  after it is deleted, the index built from earlier logs at start-up with no
+  run started. The judge: its command, turn and reply parsing, and
   fake judges through the daemon (a good pick, a null pick, a pick that
   isn't eligible, an ask too long, garbage, a non-zero exit, a hang killed
   at a 300 ms limit and a running judge cancelled by `quit` (no process
@@ -325,7 +355,9 @@ Erlang's crash and supervisor reports included.
   rules as the judge receives them, the judge off, no eligible ids).
 - `coachd/test/roundtrip.sh` (by hand, after `make coachd`): the real
   shipment over stdin and stdout in a throwaway `XDG_DATA_HOME`: a scripted
-  session, a restart with `get` and `history`, `kill -9` mid-session, pending events, start-up time.
+  session, a restart with `get` and `history`, `kill -9` mid-session, pending events, recurring
+  mistakes on a page, `memory/index.md` listing every concept (and rebuilt the same at start-up
+  after it is deleted), start-up time.
 
 ## How replay works
 
@@ -359,7 +391,8 @@ Erlang's crash and supervisor reports included.
   so `pending.jsonl` lines that reached the log already, or an event the TUI
   sends twice, change nothing.
 - The memory pages are never read back, except their `## My notes` section:
-  delete one and the next event writes it again from the state.
+  delete one and the next event writes it again from the state. The same
+  goes for `memory/index.md`, which the next start-up also rebuilds.
 
 ## Code
 
@@ -372,8 +405,9 @@ Erlang's crash and supervisor reports included.
 | `coachd/state.gleam` | `init`, `apply`, STATE JSON. Pure. |
 | `coachd/event.gleam` | EVENT decoding into a sum type with `Unknown`. |
 | `coachd/protocol.gleam` | Op parsing, the lines the daemon writes. |
-| `coachd/history.gleam` | Score and help after each rated question, from a log with `waggle.history` (the `history` op, `tune`). Pure. |
-| `coachd/memory.gleam` | The memory page. |
+| `coachd/history.gleam` | Score and help after each rated question, from a log with `waggle.history` (the `history` op, `tune`). Pure. The concepts with a log in the runs folder (file names decoded). |
+| `coachd/memory.gleam` | The memory page, its recurring mistakes, the temp-file-and-rename write. |
+| `coachd/index.gleam` | `memory/index.md`: rows, rendering, order, the start-up replay of every log. |
 | `coachd/followup.gleam` | The `offer_followup` request, the default answer, `accept`. |
 | `coachd/judge.gleam` | The judge: env, prompt, turn, running it, reading and checking its reply, its events. |
 | `coachd_ffi.erl` | stdin and stdout lines, `rescue`, halt, starting a command and killing it with every process under it. Logger reports go to stderr through `waggle.log_to_stderr()`. |

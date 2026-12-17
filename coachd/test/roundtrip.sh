@@ -11,6 +11,8 @@
 # 3. kill -9 in the middle of a second concept's session, started again:
 #    the same state, and the session finishes as if nothing happened.
 # 4. pending.jsonl is appended on start and emptied.
+# 5. Recurring mistakes on a concept's page, and memory/index.md lists every
+#    concept, rebuilt from the logs at start-up after it is deleted.
 #
 # Everything lives in a throwaway XDG_DATA_HOME (kept with KEEP=1).
 set -euo pipefail
@@ -118,6 +120,43 @@ out=$(printf '%s\n' '{"op":"get","req":"p","concept":"graphs"}' '{"op":"quit"}' 
 echo "$out" | grep -F '"req":"p"' | grep -qF '"score":0.44,"help":8,"questions":1' || fail "pending: $out"
 [ ! -s "$pending" ] || fail "pending.jsonl emptied"
 ok "pending.jsonl appended on start and emptied"
+
+# ---- 5. recurring mistakes and memory/index.md
+failing() { # failing <n> <stem> <labels json>
+  ev trees "$1" ran "\"stem\":\"$2\",\"passed\":false,\"failing\":1,\"failing_cases\":$3,\"followup\":null"
+}
+said() { # said <n> <stem> <text>
+  ev trees "$1" coach_said "\"stem\":\"$2\",\"line\":4,\"text\":\"$3\""
+}
+{ ev trees 1 session_started '"r":1'
+  failing 2 t01 '["empty tree"]'; said 3 t01 'What happens on an empty tree?'
+  question trees 10 t01
+  failing 20 t02 '["empty tree","one leaf"]'; said 21 t02 'Your base case misses the empty tree.'
+  question trees 30 t02
+  ev trees 40 session_ended '"fsrs_rating":3,"due_at":1765990000000'
+} | prlimit --core=1:1 -- "$entry" run >/dev/null 2>>"$XDG_DATA_HOME/stderr6"
+tpage="$root/memory/trees.md"
+grep -qF -- '- **empty tree** failed in 2 runs, 2 questions: t01, t02' "$tpage" || fail "recurring mistakes: $(cat "$tpage")"
+grep -qF -- '  - The coach said: "Your base case misses the empty tree."' "$tpage" || fail "coach words with their label"
+ok "recurring mistakes: a label failing in two questions, with the coach's words"
+
+index="$root/memory/index.md"
+check_index() {
+  [ -f "$index" ] || fail "no memory/index.md"
+  for c in binary-search linked-list graphs trees; do
+    grep -q "^| $c | " "$index" || fail "index lacks $c: $(cat "$index")"
+  done
+  # Next due first: trees (1765990000000) before the 1766000000000 ones.
+  [ "$(grep '^| [a-z]' "$index" | grep -v '^| Concept' | head -1 | cut -d' ' -f2)" = trees ] || fail "index order: $(cat "$index")"
+}
+check_index
+ok "memory/index.md lists every concept, next due first"
+cp "$index" "$XDG_DATA_HOME/index-before.md"
+rm "$index"
+printf '{"op":"quit"}\n' | prlimit --core=1:1 -- "$entry" run >/dev/null 2>>"$XDG_DATA_HOME/stderr6"
+check_index
+cmp -s "$index" "$XDG_DATA_HOME/index-before.md" || fail "rebuilt index differs: $(diff "$XDG_DATA_HOME/index-before.md" "$index")"
+ok "memory/index.md rebuilt from the logs at start-up, the same as before"
 
 # ---- start-up time: launch to the ready line
 best=99999

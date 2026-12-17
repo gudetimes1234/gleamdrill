@@ -36,12 +36,18 @@ pub type State {
     recent: List(Recent),
     /// What the judge said (M3), newest first.
     judge_notes: List(JudgeNote),
-    /// v1.2, for the memory page's recurring mistakes (Phase 3): how many
-    /// runs failed each case, by its label.
-    failing_cases: Dict(String, Int),
+    /// v1.2, for the memory page's recurring mistakes (Phase 3): by case
+    /// label, how many runs failed it and in which questions.
+    failing_cases: Dict(String, Failing),
     /// v1.2: what the coach's strip showed, newest first, the last
     /// `keep_hints`.
     coach_hints: List(CoachHint),
+    /// When the last question finished (its `at`, unix ms), for
+    /// `memory/index.md`. `None` before any.
+    last_practised: Option(Int),
+    /// When FSRS next wants the concept (`session_ended`'s `due_at`, unix
+    /// ms). `None` before any session ended with one.
+    due_at: Option(Int),
     /// Follow-up outcomes of the question in progress, oldest first.
     pending: List(#(String, String, Outcome)),
     /// Every event id in the log (unknown events included).
@@ -68,6 +74,12 @@ pub type JudgeNote {
   JudgeNote(stem: String, approach: String, note: String)
 }
 
+/// A failing case label: how many runs failed it, and the questions (stems)
+/// those runs were in, oldest first, each once.
+pub type Failing {
+  Failing(runs: Int, stems: List(String))
+}
+
 pub type CoachHint {
   CoachHint(stem: String, line: Option(Int), text: String)
 }
@@ -87,6 +99,8 @@ pub fn init(concept: String) -> State {
     judge_notes: [],
     failing_cases: dict.new(),
     coach_hints: [],
+    last_practised: None,
+    due_at: None,
     pending: [],
     seen: set.new(),
     applied: 0,
@@ -116,13 +130,16 @@ pub fn apply_with(params: Params, state: State, ev: Event) -> State {
       let state = State(..state, seen: set.insert(state.seen, ev.id))
       case ev.body {
         event.Unknown -> state
-        body -> step(params, State(..state, applied: state.applied + 1), body)
+        body ->
+          step(params, State(..state, applied: state.applied + 1), ev.at, body)
       }
     }
   }
 }
 
-fn step(params: Params, state: State, body: Body) -> State {
+/// `at` is the event's own time (0 when it had none): data like any other
+/// field, so `apply` stays pure.
+fn step(params: Params, state: State, at: Int, body: Body) -> State {
   case body {
     event.SessionStarted(r:) -> {
       let score = understanding.forget(state.score, r)
@@ -148,7 +165,8 @@ fn step(params: Params, state: State, body: Body) -> State {
       )
 
     // Skipped with no rating, or never rated: no evidence, nothing changes.
-    event.QuestionFinished(rating: None, ..) -> State(..state, pending: [])
+    event.QuestionFinished(rating: None, ..) ->
+      State(..state, last_practised: practised(state, at), pending: [])
 
     event.QuestionFinished(
       stem:,
@@ -193,6 +211,7 @@ fn step(params: Params, state: State, body: Body) -> State {
         questions: state.questions + 1,
         last_e: e,
         recent: list.take([recent, ..state.recent], keep),
+        last_practised: practised(state, at),
         pending: [],
       )
     }
@@ -209,14 +228,35 @@ fn step(params: Params, state: State, body: Body) -> State {
         ),
       )
 
-    event.SessionEnded(..) -> State(..state, in_session: False)
+    // A `session_ended` without a `due_at` keeps the one before.
+    event.SessionEnded(due_at:, ..) ->
+      State(..state, in_session: False, due_at: case due_at > 0 {
+        True -> Some(due_at)
+        False -> state.due_at
+      })
 
-    event.Ran(failing_cases: labels, ..) ->
+    event.Ran(stem:, failing_cases: labels, ..) ->
       State(
         ..state,
-        failing_cases: list.fold(labels, state.failing_cases, fn(counts, label) {
-          dict.upsert(counts, label, fn(n) { option.unwrap(n, 0) + 1 })
-        }),
+        failing_cases: list.fold(
+          list.unique(labels),
+          state.failing_cases,
+          fn(counts, label) {
+            dict.upsert(counts, label, fn(old) {
+              case old {
+                None -> Failing(runs: 1, stems: [stem])
+                Some(Failing(runs:, stems:)) ->
+                  Failing(
+                    runs: runs + 1,
+                    stems: case list.contains(stems, stem) {
+                      True -> stems
+                      False -> list.append(stems, [stem])
+                    },
+                  )
+              }
+            })
+          },
+        ),
       )
 
     event.CoachSaid(stem:, line:, text:) ->
@@ -232,6 +272,16 @@ fn step(params: Params, state: State, body: Body) -> State {
     | event.HelpNudged(..)
     | event.FollowupOffered(..)
     | event.Unknown -> state
+  }
+}
+
+/// A question finished at `at`: the newest time seen (an event without a
+/// time leaves it as it was).
+fn practised(state: State, at: Int) -> Option(Int) {
+  case at > 0, state.last_practised {
+    False, last -> last
+    True, Some(last) if last > at -> Some(last)
+    True, _ -> Some(at)
   }
 }
 
