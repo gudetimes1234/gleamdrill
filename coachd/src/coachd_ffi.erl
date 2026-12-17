@@ -1,6 +1,6 @@
 -module(coachd_ffi).
 -export([setup_io/0, get_line/0, put_line/1, log/1, halt/1, rescue/1,
-         encode_dynamic/1, unique/0, my_notes/1]).
+         encode_dynamic/1, unique/0, my_notes/1, run_command/4, now_ms/0]).
 
 %% stdin and stdout carry the protocol as UTF-8 binaries. Logger reports
 %% (a run crashing, the supervisor restarting it) would go to stdout by
@@ -68,3 +68,57 @@ my_notes(Bin) ->
         {Pos, _} -> binary:part(Bin, Pos + 1, byte_size(Bin) - Pos - 1);
         nomatch -> <<"## My notes\n">>
     end.
+
+now_ms() ->
+    erlang:system_time(millisecond).
+
+%% Run Program with Args in Cwd and collect its stdout until it exits, or
+%% until TimeoutMs have passed: then the process (and its direct children)
+%% are killed. stderr is not captured: it goes to the daemon's stderr, which
+%% is a log. The child's stdin is a pipe nothing is written to.
+%% -> {ok, {ExitStatus, Stdout}} | {error, Reason}
+run_command(Program, Args, Cwd, TimeoutMs) ->
+    case os:find_executable(binary_to_list(Program)) of
+        false ->
+            {error, <<"not found: ", Program/binary>>};
+        Exe ->
+            try open_port({spawn_executable, Exe},
+                          [{args, Args}, {cd, Cwd}, binary, exit_status,
+                           stream, use_stdio, hide]) of
+                Port ->
+                    Deadline = erlang:monotonic_time(millisecond) + TimeoutMs,
+                    collect(Port, Deadline, [])
+            catch
+                _:Reason ->
+                    {error, unicode:characters_to_binary(
+                              io_lib:format("couldn't start: ~0p", [Reason]))}
+            end
+    end.
+
+collect(Port, Deadline, Acc) ->
+    Left = max(0, Deadline - erlang:monotonic_time(millisecond)),
+    receive
+        {Port, {data, Data}} ->
+            collect(Port, Deadline, [Data | Acc]);
+        {Port, {exit_status, Status}} ->
+            {ok, {Status, iolist_to_binary(lists:reverse(Acc))}}
+    after Left ->
+        kill_port(Port),
+        {error, <<"timed out">>}
+    end.
+
+kill_port(Port) ->
+    case erlang:port_info(Port, os_pid) of
+        {os_pid, OsPid} ->
+            P = integer_to_list(OsPid),
+            _ = os:cmd("pkill -KILL -P " ++ P ++ " 2>/dev/null; kill -KILL " ++ P ++ " 2>/dev/null"),
+            ok;
+        _ ->
+            ok
+    end,
+    try port_close(Port) catch _:_ -> ok end,
+    drop(Port).
+
+%% Drop anything the port sent before it closed.
+drop(Port) ->
+    receive {Port, _} -> drop(Port) after 0 -> ok end.

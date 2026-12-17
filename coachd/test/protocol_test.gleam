@@ -37,7 +37,7 @@ pub fn parse_offer_followup_test() {
     protocol.parse(
       "{\"op\":\"offer_followup\",\"req\":\"r13\",\"concept\":\"bs\",\"stem\":\"cbs05\",\"eligible\":[\"log-n\",\"rec\"],\"code\":\"x\",\"variants\":[{\"label\":\"a\",\"complexity\":\"O(log n)\"}],\"help\":6,\"score\":1}",
     )
-  assert request.eligible == ["log-n", "rec"]
+  assert followup.ids(request) == ["log-n", "rec"]
   assert request.score == 1.0
   assert request.variants == [followup.Variant("a", "O(log n)")]
   assert protocol.followup_line(followup.default(request))
@@ -47,6 +47,21 @@ pub fn parse_offer_followup_test() {
       "{\"op\":\"offer_followup\",\"req\":\"r14\",\"eligible\":[]}",
     )
   assert followup.default(none).pick == None
+}
+
+pub fn eligible_items_may_be_objects_test() {
+  // Protocol v1.1: {id, kind, ask}, mixed with bare ids.
+  let assert protocol.OfferFollowup(request) =
+    protocol.parse(
+      "{\"op\":\"offer_followup\",\"req\":\"r1\",\"eligible\":[{\"id\":\"log-n\",\"kind\":\"faster\",\"ask\":\"Can you do it in O(log n)?\"},\"rec\",{\"id\":\"x\"}]}",
+    )
+  assert request.eligible
+    == [
+      followup.Eligible("log-n", "faster", "Can you do it in O(log n)?"),
+      followup.Eligible("rec", "", ""),
+      followup.Eligible("x", "", ""),
+    ]
+  assert followup.default(request).pick == Some("log-n")
 }
 
 pub fn parse_quit_blank_and_junk_test() {
@@ -71,7 +86,7 @@ pub fn judge_answer_check_test() {
       req: None,
       concept: "c",
       stem: "s",
-      eligible: ["log-n"],
+      eligible: [followup.Eligible("log-n", "faster", "")],
       code: "",
       variants: [],
       help: 5,

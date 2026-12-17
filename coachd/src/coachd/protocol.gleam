@@ -2,7 +2,9 @@
 //// state lines go out on stdout. See docs/prd/coachd.md.
 
 import coachd/event
-import coachd/followup.{type Reply, type Request, Request, Variant}
+import coachd/followup.{
+  type Eligible, type Reply, type Request, Eligible, Request, Variant,
+}
 import coachd/state.{type State}
 import gleam/dynamic.{type Dynamic}
 import gleam/dynamic/decode.{type Decoder}
@@ -80,7 +82,7 @@ fn op_decoder() -> Decoder(Op) {
       use eligible <- decode.optional_field(
         "eligible",
         [],
-        decode.list(decode.string),
+        decode.list(eligible_decoder()),
       )
       use code <- decode.optional_field("code", "", decode.string)
       use variants <- decode.optional_field(
@@ -125,6 +127,19 @@ pub fn routing_decoder() -> Decoder(#(String, String)) {
     "", _ | _, "" -> decode.failure(#("", ""), "an id and a concept")
     _, _ -> decode.success(#(concept, id))
   }
+}
+
+/// v1: a bare id. v1.1: `{"id", "kind", "ask"}`.
+fn eligible_decoder() -> Decoder(Eligible) {
+  let bare =
+    decode.map(decode.string, fn(id) { Eligible(id:, kind: "", ask: "") })
+  let full = {
+    use id <- decode.field("id", decode.string)
+    use kind <- decode.optional_field("kind", "", decode.string)
+    use ask <- decode.optional_field("ask", "", decode.string)
+    decode.success(Eligible(id:, kind:, ask:))
+  }
+  decode.one_of(bare, [full])
 }
 
 // ---------------------------------------------------------------- replies

@@ -18,7 +18,11 @@ type Input {
 pub fn main() -> Nil {
   setup_io()
   let config = daemon.config_from_env()
-  case daemon.start(config, put_line) {
+  let inputs = process.new_subject()
+  // The judge's notes come back as lines of the daemon's own, queued after
+  // whatever stdin has sent so far.
+  let feed_back = fn(line) { process.send(inputs, Line(line)) }
+  case daemon.start(config, put_line, feed_back) {
     Error(why) -> {
       daemon.log("couldn't start the hive: " <> string.inspect(why))
       halt(1)
@@ -26,7 +30,6 @@ pub fn main() -> Nil {
     Ok(d) -> {
       put_line(protocol.ready())
       let d = daemon.replay_pending(d)
-      let inputs = process.new_subject()
       process.spawn(fn() { read_lines(inputs) })
       loop(d, inputs)
     }

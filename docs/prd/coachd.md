@@ -1,6 +1,6 @@
 # coachd: the coach daemon
 
-Status: M2 built (2026-12-17), tsk T411. The judge (M3) is not built yet.
+Status: M2 built (2026-12-17), tsk T411; the judge (M3) built the same day, tsk T412.
 
 ## What it is
 
@@ -52,6 +52,10 @@ daemon → `{"type":"ready","protocol":1}` once its hive is up.
 3. `{"op":"offer_followup","req":"r13","concept":"…","stem":"cbs05_finish_min_rotated",
    "eligible":["log-n"],"code":"…","variants":[{"label":"…","complexity":"O(log n)"}],
    "help":6,"score":0.52}` → a `followup` line with the same `req`.
+   **v1.1 (M3):** each `eligible` item may be a string id OR an object
+   `{"id":"log-n","kind":"faster","ask":"Can you do it in O(log n)?"}` (the TUI sends
+   objects from M3 on; the daemon accepts both). Optional extra field `"memory"` is not
+   sent: the daemon reads `memory/<concept>.md` itself.
    v1 (M2): answers at once with the first eligible id, `"source":"default"`.
    M3: may ask the judge (Sonnet, ≤15 s), `"source":"judge"`; falls back to default.
 4. `{"op":"quit"}`: flush and exit 0. (EOF on stdin means the same.)
@@ -116,6 +120,70 @@ for the next question (nudges don't change it). `score` and `help` follow §3 of
   `stem` that follows them; `question_started` clears any left over.
 - Floats may arrive as integers (`"r":1`), as JavaScript writes them.
 
+## The judge (M3)
+
+On `offer_followup` with at least one eligible follow-up, and the judge on,
+the daemon starts a process of its own for the judge and goes back to
+reading stdin. That process:
+
+1. Reads `memory/<concept>.md` (empty if missing).
+2. Makes a fresh folder under `$TMPDIR` (default `/tmp`), writes the turn to
+   `turn.txt` there and runs the judge in it, its stdin from that file
+   (never the daemon's stdin). The turn holds the stem, the concept, the
+   score and help level, the learner's code with line numbers, the
+   reference variants and their complexities, the eligible follow-ups (id,
+   kind, authored ask) and the memory page.
+3. Waits up to 15 s (`GLEAMDRILL_JUDGE_TIMEOUT_MS`), then kills it (and its
+   direct children).
+4. Reads its stdout: `claude --output-format json`'s envelope with the
+   answer in `result`, or the answer object on its own (a fake judge). The
+   answer may sit in a code fence; the outermost `{…}` is read. It must be
+   `{"pick": id|null, "approach": "...", "already_optimal": bool, "ask":
+   "...", "note": "..."}`.
+5. Accepts it only if the judge exited 0, the object parses, `pick` is null
+   or one of the eligible ids, and `ask` is at most 200 characters. Then the
+   reply is `source: "judge"` with its pick (a null pick is a valid answer:
+   `pick: null`) and its ask (null when empty or with no pick). Anything
+   else, the default: the first eligible id, `ask: null`, `source:
+   "default"`.
+6. On accept, first feeds the daemon an `append` of its own: a `judge_said`
+   event (id `judge-<req>-<unix ms>`, the time because a later TUI session
+   may reuse a req id; `stem`, `approach` and `note`, each cut to 200
+   characters; written only when there is a note or an approach). It goes
+   through the same confirmed path as the TUI's events, and the memory
+   page's "Notes from the judge" shows the last 5. A failed judge writes
+   nothing to the log.
+7. Logs the raw reply (cut to 4000 characters), the outcome and the time
+   taken to stderr.
+
+The command, run as `/bin/sh -c 'exec 0<turn.txt; exec "$@"' sh claude …`:
+
+```sh
+claude -p --model sonnet --effort low --output-format json --tools "" \
+  --strict-mcp-config --setting-sources "" --no-session-persistence \
+  --disable-slash-commands --system-prompt "<judge prompt>"
+```
+
+The judge prompt (`judge.system_prompt()`) makes it an interview coach
+deciding whether to grow the problem: work out the approach and complexity
+of the code; never pick `faster` for code that is already optimal (nor
+`recursion` / `tail-recursion` / `no-extra-space` for code that already is);
+prefer basic review (null) when the memory page shows recent struggles; pick
+at most one eligible id; reword the ask in an interviewer's voice in at most
+200 characters without giving the method away; reply with only the JSON
+object.
+
+It only picks among follow-ups the TUI found eligible and words the ask.
+Pass or fail is always decided by the tests.
+
+A smoke run (2026-12-17, linear-scan code for `cbs05_finish_min_rotated`,
+`log-n` eligible) answered in 2.8 s (1.7 s in the API):
+`{"pick": "log-n", "approach": "Linear scan tracking the running minimum;
+O(n) time, O(1) space. Ignores the sorted-rotated structure.",
+"already_optimal": false, "ask": "Your scan visits every element. Can you
+use the array's structure to find the minimum with far fewer comparisons,
+say in logarithmic time?", "note": "..."}`.
+
 ## Files
 
 Under `$XDG_DATA_HOME/gleamdrill/` (default `~/.local/share/gleamdrill/`):
@@ -133,7 +201,10 @@ Under `$XDG_DATA_HOME/gleamdrill/` (default `~/.local/share/gleamdrill/`):
 | `XDG_DATA_HOME` | Where the files above live (default `~/.local/share`). |
 | `GLEAMDRILL_COACHD=0\|off\|false` | The TUI doesn't start the daemon. |
 | `GLEAMDRILL_COACHD_CMD` | Shell command the TUI runs instead (tests: a fake). |
-| `GLEAMDRILL_JUDGE_CMD` | M3: the command the daemon runs instead of `claude -p --model sonnet …`. |
+| `GLEAMDRILL_JUDGE=0\|off\|false` | The judge is off: every `offer_followup` gets the default answer at once. |
+| `GLEAMDRILL_JUDGE_CMD` | The command the daemon runs instead of `claude -p --model sonnet …`, with `/bin/sh -c`, in the judge's temp folder, the turn on stdin. It prints the answer object, or claude's JSON envelope. |
+| `GLEAMDRILL_JUDGE_TIMEOUT_MS` | The judge's time limit (default 15000). |
+| `TMPDIR` | Where the judge's temp folders go (default `/tmp`); each is removed after. |
 
 ## Building and running
 
@@ -176,7 +247,11 @@ Erlang's crash and supervisor reports included.
   events, skipped questions, `recent`), the protocol, the memory page (My
   notes kept byte for byte), and the daemon on a temporary folder: state
   lines, a killed run coming back with the same state, a second daemon
-  replaying the log, pending events.
+  replaying the log, pending events, appends while a killer process kills
+  the run at random. The judge: its command, turn and reply parsing, and
+  fake judges through the daemon (a good pick, a null pick, a pick that
+  isn't eligible, an ask too long, garbage, a non-zero exit, a hang killed
+  at a 300 ms limit, the judge off, no eligible ids).
 - `coachd/test/roundtrip.sh` (by hand, after `make coachd`): the real
   shipment over stdin and stdout in a throwaway `XDG_DATA_HOME`: a scripted
   session, a restart, `kill -9` mid-session, pending events, start-up time.
@@ -229,5 +304,6 @@ Erlang's crash and supervisor reports included.
 | `coachd/event.gleam` | EVENT decoding into a sum type with `Unknown`. |
 | `coachd/protocol.gleam` | Op parsing, the lines the daemon writes. |
 | `coachd/memory.gleam` | The memory page. |
-| `coachd/followup.gleam` | `offer_followup`: v1's default pick, and where M3's judge goes (`waggle.background`, 15 s, `accept`). |
-| `coachd_ffi.erl` | stdin and stdout lines, logger to stderr, `rescue`, halt. |
+| `coachd/followup.gleam` | The `offer_followup` request, the default answer, `accept`. |
+| `coachd/judge.gleam` | The judge: env, prompt, turn, running it, reading and checking its reply. |
+| `coachd_ffi.erl` | stdin and stdout lines, logger to stderr, `rescue`, halt, running a command with a time limit. |
