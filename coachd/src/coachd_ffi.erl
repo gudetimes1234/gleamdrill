@@ -1,6 +1,7 @@
 -module(coachd_ffi).
 -export([setup_io/0, get_line/0, put_line/1, log/1, halt/1, rescue/1,
-         encode_dynamic/1, unique/0, my_notes/1, run_command/4, now_ms/0]).
+         encode_dynamic/1, unique/0, my_notes/1, run_command/4, now_ms/0,
+         stop_judge/2]).
 
 %% stdin and stdout carry the protocol as UTF-8 binaries. Logger reports
 %% (a run crashing, the supervisor restarting it) would go to stdout by
@@ -101,7 +102,12 @@ collect(Port, Deadline, Acc) ->
         {Port, {data, Data}} ->
             collect(Port, Deadline, [Data | Acc]);
         {Port, {exit_status, Status}} ->
-            {ok, {Status, iolist_to_binary(lists:reverse(Acc))}}
+            {ok, {Status, iolist_to_binary(lists:reverse(Acc))}};
+        %% stop_judge/2: the daemon is quitting.
+        {coachd_stop, From, Ref} ->
+            kill_port(Port),
+            From ! {coachd_stopped, Ref},
+            {error, <<"stopped">>}
     after Left ->
         kill_port(Port),
         {error, <<"timed out">>}
@@ -122,3 +128,19 @@ kill_port(Port) ->
 %% Drop anything the port sent before it closed.
 drop(Port) ->
     receive {Port, _} -> drop(Port) after 0 -> ok end.
+
+%% Stop a judge process running run_command (its child and the child's
+%% children are killed) and wait until it has exited, up to TimeoutMs; then
+%% kill it outright. A judge that hasn't reached run_command yet finds the
+%% stop message waiting there.
+stop_judge(Pid, TimeoutMs) ->
+    Ref = erlang:monitor(process, Pid),
+    Pid ! {coachd_stop, self(), Ref},
+    receive
+        {'DOWN', Ref, process, Pid, _} -> ok
+    after TimeoutMs ->
+        exit(Pid, kill),
+        receive {'DOWN', Ref, process, Pid, _} -> ok after 1000 -> ok end
+    end,
+    receive {coachd_stopped, Ref} -> ok after 0 -> ok end,
+    nil.

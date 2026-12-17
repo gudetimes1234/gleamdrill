@@ -96,6 +96,8 @@ pub opaque type Daemon {
     watched: Dict(String, Pid),
     emit: fn(String) -> Nil,
     feed_back: fn(String) -> Nil,
+    /// Judges asked and maybe still running, with their folders.
+    judges: List(#(Pid, String)),
   )
 }
 
@@ -112,7 +114,15 @@ pub fn start(
     |> hive.start,
   )
   let scribe = start_scribe(config.memory_dir, emit)
-  Daemon(config:, hive: coach, scribe:, watched: dict.new(), emit:, feed_back:)
+  Daemon(
+    config:,
+    hive: coach,
+    scribe:,
+    watched: dict.new(),
+    emit:,
+    feed_back:,
+    judges: [],
+  )
 }
 
 /// The hive, for tests that kill a run.
@@ -148,20 +158,40 @@ pub fn handle_line(daemon: Daemon, line: String) -> #(Daemon, Bool) {
     }
     protocol.OfferFollowup(request) -> {
       case daemon.config.judge, request.eligible {
-        judge.Off, _ | _, [] ->
+        judge.Off, _ | _, [] -> {
           daemon.emit(protocol.followup_line(followup.default(request)))
+          #(daemon, True)
+        }
         _, _ -> {
-          process.spawn_unlinked(fn() { judge_offer(daemon, request) })
-          Nil
+          let dir = judge.folder(daemon.config.tmp_dir)
+          let pid =
+            process.spawn_unlinked(fn() { judge_offer(daemon, request, dir) })
+          let judges = [
+            #(pid, dir),
+            ..list.filter(daemon.judges, fn(j) { process.is_alive(j.0) })
+          ]
+          #(Daemon(..daemon, judges:), True)
         }
       }
-      #(daemon, True)
     }
     protocol.Quit -> {
-      flush(daemon)
+      shutdown(daemon)
       #(daemon, False)
     }
   }
+}
+
+/// Before exiting (`quit` or EOF): stop every judge still running (its
+/// child and their children are killed, its folder removed; the offer gets
+/// no reply), then `flush`.
+pub fn shutdown(daemon: Daemon) -> Nil {
+  list.each(daemon.judges, fn(j) {
+    let #(pid, dir) = j
+    stop_judge(pid, 2000)
+    let _ = simplifile.delete(dir)
+    Nil
+  })
+  flush(daemon)
 }
 
 /// Every applied event has had its state line written and its memory page
@@ -348,7 +378,7 @@ fn run_for(
 /// time, else the default. An accepted answer's note goes into the log as a
 /// `judge_said` event first (fed back as an `append` line), then the reply
 /// is written. A failed judge writes nothing to the log.
-fn judge_offer(daemon: Daemon, request: followup.Request) -> Nil {
+fn judge_offer(daemon: Daemon, request: followup.Request, dir: String) -> Nil {
   let config = daemon.config
   let page = case
     simplifile.read(memory.path(config.memory_dir, request.concept))
@@ -357,15 +387,7 @@ fn judge_offer(daemon: Daemon, request: followup.Request) -> Nil {
     Error(_) -> ""
   }
   let started = now_ms()
-  case
-    judge.ask(
-      config.judge,
-      request,
-      page,
-      config.tmp_dir,
-      config.judge_timeout_ms,
-    )
-  {
+  case judge.ask(config.judge, request, page, dir, config.judge_timeout_ms) {
     Ok(verdict) -> {
       log(
         "judge answered "
@@ -381,6 +403,10 @@ fn judge_offer(daemon: Daemon, request: followup.Request) -> Nil {
       }
       daemon.emit(protocol.followup_line(judge.reply(request, verdict)))
     }
+    Error(why) if why == judge.stopped ->
+      log(
+        "judge for " <> option.unwrap(request.req, "-") <> " stopped: quitting",
+      )
     Error(why) -> {
       log(
         "judge failed for "
@@ -425,6 +451,9 @@ fn judge_said_line(
 
 @external(erlang, "coachd_ffi", "now_ms")
 fn now_ms() -> Int
+
+@external(erlang, "coachd_ffi", "stop_judge")
+fn stop_judge(pid: Pid, timeout_ms: Int) -> Nil
 
 // ---------------------------------------------------------------- scribe
 

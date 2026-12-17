@@ -557,3 +557,80 @@ fn run_command(
   cwd: String,
   timeout_ms: Int,
 ) -> Result(#(Int, String), String)
+
+pub fn quit_kills_a_running_judge_test() {
+  // A judge that hangs in a child process of its own shell.
+  let marker = "31." <> int.to_string(unique())
+  let j = judged("judge-quit", "sleep " <> marker <> " &\nwait", 60_000)
+  let pgrep = fn() {
+    run_command(
+      "/bin/sh",
+      ["-c", "pgrep -f 'sleep " <> marker <> "'"],
+      ".",
+      2000,
+    )
+  }
+  let d = feed(j.d, [offer])
+  // Wait (up to 5 s) until its sleep is running.
+  let running =
+    until(now_ms() + 5000, fn() {
+      case pgrep() {
+        Ok(#(0, _)) -> True
+        _ -> False
+      }
+    })
+  assert running
+  assert list.any(folders(j.root), string.starts_with(_, "coachd-judge-"))
+
+  let #(_, go_on) = daemon.handle_line(d, "{\"op\":\"quit\"}")
+  assert !go_on
+  // Gone: the sleep, the judge's folder; and no reply for the dropped offer.
+  let assert Ok(#(1, "")) = pgrep()
+  assert !list.any(folders(j.root), string.starts_with(_, "coachd-judge-"))
+  assert !list.any(take(j.out, []), string.contains(_, "\"type\":\"followup\""))
+}
+
+pub fn judge_gets_the_prompt_rules_test() {
+  // A fake judge that keeps the system prompt it was given.
+  let j =
+    judged(
+      "judge-prompt",
+      "cp system.txt \"$ROOT/system-seen.txt\"\necho '{\"pick\": null, \"note\": \"n\"}'",
+      5000,
+    )
+  let _ = ask_judge(j)
+  let assert Ok(prompt) = simplifile.read(j.root <> "/system-seen.txt")
+  // It may state the target, never the technique.
+  assert string.contains(prompt, "You may state the target")
+  assert string.contains(prompt, "\"in O(log n) time\"")
+  assert string.contains(prompt, "Never name or hint at the technique")
+  assert string.contains(prompt, "\"binary search\"")
+  assert string.contains(prompt, "\"use the array's structure\"")
+  assert string.contains(
+    prompt,
+    "Good: \"That works. Can you find the minimum in O(log n) time?\"",
+  )
+  assert string.contains(prompt, "(it hints at the method)")
+}
+
+fn folders(dir: String) -> List(String) {
+  case simplifile.read_directory(dir) {
+    Ok(names) -> names
+    Error(_) -> []
+  }
+}
+
+/// Poll `check` every 20 ms until it holds or the deadline passes.
+fn until(deadline: Int, check: fn() -> Bool) -> Bool {
+  case check() {
+    True -> True
+    False ->
+      case now_ms() > deadline {
+        True -> False
+        False -> {
+          process.sleep(20)
+          until(deadline, check)
+        }
+      }
+  }
+}

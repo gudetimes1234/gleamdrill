@@ -128,8 +128,9 @@ reading stdin. That process:
 
 1. Reads `memory/<concept>.md` (empty if missing).
 2. Makes a fresh folder under `$TMPDIR` (default `/tmp`), writes the turn to
-   `turn.txt` there and runs the judge in it, its stdin from that file
-   (never the daemon's stdin). The turn holds the stem, the concept, the
+   `turn.txt` and the system prompt to `system.txt` there, and runs the judge
+   in it, its stdin from `turn.txt` (never the daemon's stdin). A
+   `GLEAMDRILL_JUDGE_CMD` can read `system.txt` if it wants the prompt. The turn holds the stem, the concept, the
    score and help level, the learner's code with line numbers, the
    reference variants and their complexities, the eligible follow-ups (id,
    kind, authored ask) and the memory page.
@@ -156,6 +157,10 @@ reading stdin. That process:
 7. Logs the raw reply (cut to 4000 characters), the outcome and the time
    taken to stderr.
 
+On `quit` or EOF, every judge still running is stopped first: its child and
+the child's own children are killed, its folder is removed, and its offer
+gets no reply. Then the daemon flushes and exits.
+
 The command, run as `/bin/sh -c 'exec 0<turn.txt; exec "$@"' sh claude …`:
 
 ```sh
@@ -170,8 +175,13 @@ of the code; never pick `faster` for code that is already optimal (nor
 `recursion` / `tail-recursion` / `no-extra-space` for code that already is);
 prefer basic review (null) when the memory page shows recent struggles; pick
 at most one eligible id; reword the ask in an interviewer's voice in at most
-200 characters without giving the method away; reply with only the JSON
-object.
+200 characters; reply with only the JSON object. The ask may state the
+target the follow-up requires ("in O(log n) time", "without extra space",
+"recursively") but never name or hint at the technique ("binary search",
+"two pointers", "halve", "use the sorted structure", "use the array's
+structure"); the prompt has a good and a bad example. (The smoke reply
+below, written before that rule, says "use the array's structure": the
+kind of hint it now forbids.)
 
 It only picks among follow-ups the TUI found eligible and words the ask.
 Pass or fail is always decided by the tests.
@@ -251,7 +261,9 @@ Erlang's crash and supervisor reports included.
   the run at random. The judge: its command, turn and reply parsing, and
   fake judges through the daemon (a good pick, a null pick, a pick that
   isn't eligible, an ask too long, garbage, a non-zero exit, a hang killed
-  at a 300 ms limit, the judge off, no eligible ids).
+  at a 300 ms limit, a running judge killed by `quit` (no `sleep` left, the
+  folder gone), the prompt's rules as the judge receives them, the judge
+  off, no eligible ids).
 - `coachd/test/roundtrip.sh` (by hand, after `make coachd`): the real
   shipment over stdin and stdout in a throwaway `XDG_DATA_HOME`: a scripted
   session, a restart, `kill -9` mid-session, pending events, start-up time.

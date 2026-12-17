@@ -71,7 +71,9 @@ Do this:
 2. Compare it with the reference variants. If the code is already optimal, do not pick a follow-up of kind \"faster\". If it is already recursive, do not pick \"recursion\"; if it is already tail-recursive, do not pick \"tail-recursion\". If it already uses no extra space, do not pick \"no-extra-space\".
 3. Read the memory page. If it shows recent struggles with this concept (low ratings, many runs, failed follow-ups, asked hints), prefer basic review: pick null.
 4. Pick at most one of the eligible follow-up ids, or null. Never invent an id.
-5. If you pick one, reword its ask in an interviewer's voice, at most 200 characters, without giving away the method (no algorithm names, no hints at how).
+5. If you pick one, reword its ask in an interviewer's voice, at most 200 characters. You may state the target the follow-up asks for, such as \"in O(log n) time\", \"without extra space\" or \"recursively\": that is the requirement. Never name or hint at the technique that gets there: no \"binary search\", \"two pointers\", \"halve\", \"use the sorted structure\" or \"use the array's structure\".
+   Good: \"That works. Can you find the minimum in O(log n) time?\"
+   Bad: \"Your scan visits every element. Can you use the array's structure to find the minimum in logarithmic time?\" (it hints at the method)
 6. Write one line for the learner's memory page: what you noticed about their approach.
 
 Reply with ONLY this JSON object, no prose and no code fence:
@@ -167,19 +169,28 @@ pub fn claude_args() -> List(String) {
   ]
 }
 
-/// Ask the judge, in a fresh temporary folder under `tmp`, within
-/// `timeout_ms`. `Error` says why its answer can't be used.
+/// A fresh folder for one judge under `tmp`.
+pub fn folder(tmp: String) -> String {
+  tmp <> "/coachd-judge-" <> int.to_string(unique())
+}
+
+/// What `ask` returns when the daemon stopped the judge (it is quitting).
+pub const stopped = "stopped"
+
+/// Ask the judge in `dir` (made here, removed after), within `timeout_ms`.
+/// The folder holds `turn.txt` (the judge's stdin) and `system.txt` (the
+/// system prompt, for a `GLEAMDRILL_JUDGE_CMD` that wants it). `Error` says
+/// why its answer can't be used.
 pub fn ask(
   judge: Judge,
   request: Request,
   memory_page: String,
-  tmp: String,
+  dir: String,
   timeout_ms: Int,
 ) -> Result(Verdict, String) {
   case judge {
     Off -> Error("the judge is off")
     _ -> {
-      let dir = tmp <> "/coachd-judge-" <> int.to_string(unique())
       let outcome = {
         use _ <- result.try(
           simplifile.create_directory_all(dir)
@@ -187,6 +198,10 @@ pub fn ask(
         )
         use _ <- result.try(
           simplifile.write(dir <> "/turn.txt", turn(request, memory_page))
+          |> result.map_error(simplifile.describe_error),
+        )
+        use _ <- result.try(
+          simplifile.write(dir <> "/system.txt", system_prompt())
           |> result.map_error(simplifile.describe_error),
         )
         let #(program, args) = command_line(judge)

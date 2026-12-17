@@ -45,7 +45,7 @@ fn loop(d: daemon.Daemon, inputs: Subject(Input)) -> Nil {
       }
     // EOF on stdin means the same as quit.
     Eof -> {
-      daemon.flush(d)
+      daemon.shutdown(d)
       halt(0)
     }
   }
