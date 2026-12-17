@@ -8,7 +8,6 @@ import gleam/list
 import gleam/option.{None, Some}
 import gleam/string
 import gleamdrill/content/problem
-import gleamdrill/domain/guest
 import gleamdrill/model as web
 import gleamdrill_tui/app
 import gleamdrill_tui/coach
@@ -16,7 +15,6 @@ import gleamdrill_tui/keymap
 import gleamdrill_tui/runtime
 import gleamdrill_tui/store
 import gleamdrill_tui/sys
-import wire
 
 const prefix = "ctrl+a"
 
@@ -77,6 +75,7 @@ fn turn(first: Bool, previous: String, code: String) -> String {
     previous:,
     run: None,
     record: "",
+    concept: None,
   ))
 }
 
@@ -124,6 +123,7 @@ pub fn a_run_and_the_record_go_in_the_turn_test() -> Nil {
       previous: "",
       run: Some("0/2 passed"),
       record: "3 hints",
+      concept: None,
     ))
   assert string.contains(text, "EVENT: the learner ran the tests")
   assert string.contains(text, "LAST RUN: 0/2 passed")
@@ -365,7 +365,7 @@ pub fn the_coach_s_keys_test() -> Nil {
 // --- a whole round trip, with a fake coach ------------------------------------------
 
 fn fresh() -> app.Model {
-  app.new(store.Guest(guest.empty(), wire.default_account(), []), False, prefix)
+  app.new(store.empty_guest(), False, prefix)
 }
 
 fn press(m: app.Model, keys: List(String)) -> app.Model {

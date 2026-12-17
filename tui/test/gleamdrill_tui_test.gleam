@@ -57,11 +57,7 @@ pub fn send_keys_spellings_read_as_etui_test() -> Nil {
 // --- the prefix and the command line, on a model ------------------------------------
 
 fn fresh() -> app.Model {
-  app.new(
-    store.Guest(guest.empty(), wire.default_account(), []),
-    False,
-    "ctrl+b",
-  )
+  app.new(store.empty_guest(), False, "ctrl+b")
 }
 
 fn press(m: app.Model, keys: List(String)) -> app.Model {
@@ -100,11 +96,7 @@ pub fn the_prefix_is_not_tmux_s_test() -> Nil {
 
 pub fn the_prefix_twice_reaches_the_editor_test() -> Nil {
   let m =
-    app.new(
-      store.Guest(guest.empty(), wire.default_account(), []),
-      False,
-      "ctrl+a",
-    )
+    app.new(store.empty_guest(), False, "ctrl+a")
     |> app.open_guest("NeetCode 150")
     |> press(["s", "enter", "E", "end", "ctrl+a", "ctrl+a", "z"])
   let assert Some(s) = m.sitting
@@ -118,12 +110,7 @@ pub fn escape_disarms_the_prefix_test() -> Nil {
 }
 
 pub fn the_prefix_key_can_be_moved_test() -> Nil {
-  let m =
-    app.new(
-      store.Guest(guest.empty(), wire.default_account(), []),
-      False,
-      "ctrl+a",
-    )
+  let m = app.new(store.empty_guest(), False, "ctrl+a")
   assert press(m, ["ctrl+b", "2"]).screen == screen.Study
   assert press(m, ["ctrl+a", "2"]).screen == screen.Queue
 }
@@ -402,7 +389,7 @@ pub fn the_guest_file_round_trips_test() -> Nil {
   let #(local, card) =
     guest.record(local, wire.default_settings(), review, now, 20_000, 0.5)
   let local = guest.put_draft(local, ref, "def twoSum(): pass")
-  let saved = store.Guest(local, wire.default_account(), [])
+  let saved = store.Guest(..store.empty_guest(), local:)
   let assert Ok(loaded) = store.decode_guest(store.encode_guest(saved, now))
   assert dict.get(loaded.local.cards, ref) == Ok(card)
   assert loaded.local.drafts == [#(ref, "def twoSum(): pass")]

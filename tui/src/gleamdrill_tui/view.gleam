@@ -10,6 +10,7 @@ import etui/geometry.{
 }
 import etui/style.{type Style}
 import etui/text
+import etui/widgets/input
 import fsrs
 import gleam/int
 import gleam/list
@@ -27,6 +28,7 @@ import gleamdrill_tui/app.{
   type Model, type Pane, type Sitting, CodePane, OutputPane, PromptPane,
 }
 import gleamdrill_tui/coach
+import gleamdrill_tui/concept
 import gleamdrill_tui/editor.{type Editor}
 import gleamdrill_tui/highlight
 import gleamdrill_tui/keymap
@@ -514,12 +516,16 @@ pub fn draw(m: Model, screen: Rect) -> #(Buffer, Option(Position)) {
     Drill -> drill(buf, body, m)
   }
   // An overlay over the editor has the keys, so the cursor goes with them.
-  let editor_cursor = case m.chooser, m.help {
-    None, None -> editor_cursor
-    _, _ -> None
+  let editor_cursor = case m.chooser, m.help, m.concepts {
+    None, None, None -> editor_cursor
+    _, _, _ -> None
   }
   let buf = case m.chooser {
     Some(chooser) -> chooser_view(buf, screen, m, chooser)
+    None -> buf
+  }
+  let buf = case m.concepts {
+    Some(cursor) -> concepts_view(buf, screen, m, cursor)
     None -> buf
   }
   let buf = case m.help {
@@ -895,7 +901,91 @@ fn settings(buf: Buffer, area: Rect, m: Model) -> Buffer {
           web.Account(_) ->
             dim("change these on the web; the terminal schedules with them")
         },
+        plain(""),
+        Line("concepts", bold(mauve, base)),
+        plain(concept_scheduler_text(m.guest.concepts.settings)),
+        plain(app.chat_text(m.guest.concepts.settings)),
+        dim(
+          "one card per concept, on this machine; the steps and the cap are set in "
+          <> store.guest_file()
+          <> " under \"concepts\".\"settings\" (learningSteps, relearningSteps in minutes, maximumDays)",
+        ),
       ],
+    ]),
+    0,
+  )
+}
+
+fn concept_scheduler_text(s: concept.Settings) -> String {
+  "learning "
+  <> concept.minutes_text(s.learning_steps)
+  <> " · relearning "
+  <> concept.minutes_text(s.relearning_steps)
+  <> " · at most "
+  <> plural(s.maximum_days, "day")
+}
+
+/// The concepts, each with when it is due and how it was last rated.
+fn concepts_view(buf: Buffer, screen: Rect, m: Model, cursor: Int) -> Buffer {
+  let moment = timestamp.system_time()
+  let entries = app.concept_rows(m)
+  let #(buf, inner) =
+    popup(
+      buf,
+      screen,
+      72,
+      list.length(entries) + 6,
+      "concepts",
+      border(m, keymap.ConceptList),
+    )
+  let buf =
+    rows(
+      buf,
+      geometry.rect_new(
+        inner.position.x,
+        inner.position.y,
+        inner.size.width,
+        list.length(entries),
+      ),
+      entries,
+      fn(entry) {
+        let #(c, card) = entry
+        let #(due, colour) = case card {
+          None -> #("new", blue)
+          Some(card) ->
+            case fsrs.interval_seconds(card.card, moment) {
+              seconds if seconds <= 0 -> #("due now", green)
+              seconds -> #("due " <> concept.due_text(seconds), subtext)
+            }
+        }
+        let last = case card {
+          Some(concept.Card(last_rating: Some(rating), ..)) ->
+            "last: " <> concept.rating_name(rating)
+          _ -> ""
+        }
+        [
+          #(pad(c.title, 26), ink),
+          #(pad(plural(list.length(c.steps), "step"), 10), overlay),
+          #(pad(due, 16), colour),
+          #(last, overlay),
+        ]
+      },
+      cursor,
+    )
+  let summary = case list.drop(entries, cursor) |> list.first {
+    Ok(#(c, _)) -> [plain(""), dim(c.summary)]
+    Error(Nil) -> []
+  }
+  lines(
+    buf,
+    geometry.rect_new(
+      inner.position.x,
+      inner.position.y + list.length(entries),
+      inner.size.width,
+      int.max(0, inner.size.height - list.length(entries)),
+    ),
+    list.append(summary, [
+      dim("a session: 3-4 steps, weakest first, then one rating"),
     ]),
     0,
   )
@@ -920,8 +1010,16 @@ fn drill(buf: Buffer, area: Rect, m: Model) -> #(Buffer, Option(Position)) {
       ),
       None,
     )
+    Some(app.Sitting(done: True, concept: Some(session), ..)) -> #(
+      concept_summary(buf, area, m, session),
+      None,
+    )
     Some(s) if s.done -> #(summary(buf, area, m, s), None)
     Some(s) if s.waiting -> #(waiting(buf, area, m, s), None)
+    Some(app.Sitting(
+      concept: Some(app.Session(asking: True, ..) as session),
+      ..,
+    )) -> #(concept_rating(buf, area, m, session), None)
     Some(s) -> {
       let up = app.panes(s)
       let layout = app.layout(m, s, area)
@@ -937,18 +1035,254 @@ fn drill(buf: Buffer, area: Rect, m: Model) -> #(Buffer, Option(Position)) {
         Some(rect) -> coach_strip(buf, rect, m, s)
         None -> buf
       }
-      list.fold(layout.panes, #(buf, None), fn(acc, pair) {
-        let #(buf, cursor) = acc
-        let #(pane, rect) = pair
-        let number =
-          list.index_map(up, fn(p, i) { #(p, i) })
-          |> list.key_find(pane)
-          |> option.from_result
-        let #(buf, here) = pane_view(buf, rect, m, s, pane, number)
-        #(buf, option.or(cursor, here))
-      })
+      let drawn =
+        list.fold(layout.panes, #(buf, None), fn(acc, pair) {
+          let #(buf, cursor) = acc
+          let #(pane, rect) = pair
+          let number =
+            list.index_map(up, fn(p, i) { #(p, i) })
+            |> list.key_find(pane)
+            |> option.from_result
+          let #(buf, here) = pane_view(buf, rect, m, s, pane, number)
+          #(buf, option.or(cursor, here))
+        })
+      // The check for understanding stands where the code will be.
+      case s.chat {
+        Some(chat) -> {
+          let #(buf, _) = drawn
+          let column =
+            list.filter_map(layout.panes, fn(pair) {
+              case pair.0 {
+                PromptPane -> Error(Nil)
+                _ -> Ok(pair.1)
+              }
+            })
+            |> list.append(option.values([layout.coach]))
+          chat_view(buf, bounds(column, area), m, chat)
+        }
+        None -> drawn
+      }
     }
   }
+}
+
+/// The smallest rect holding all of `rects`; `fallback` when there are none.
+fn bounds(rects: List(Rect), fallback: Rect) -> Rect {
+  case rects {
+    [] -> fallback
+    [first, ..] -> {
+      let edge = fn(r: Rect) {
+        #(
+          r.position.x,
+          r.position.y,
+          r.position.x + r.size.width,
+          r.position.y + r.size.height,
+        )
+      }
+      let #(x0, y0, x1, y1) =
+        list.fold(rects, edge(first), fn(acc, r) {
+          let #(x0, y0, x1, y1) = edge(r)
+          #(
+            int.min(acc.0, x0),
+            int.min(acc.1, y0),
+            int.max(acc.2, x1),
+            int.max(acc.3, y1),
+          )
+        })
+      geometry.rect_new(x0, y0, x1 - x0, y1 - y0)
+    }
+  }
+}
+
+/// The check for understanding: what was said, newest at the bottom, and
+/// the line being typed under it.
+fn chat_view(
+  buf: Buffer,
+  area: Rect,
+  m: Model,
+  chat: app.Chat,
+) -> #(Buffer, Option(Position)) {
+  let #(buf, inner) =
+    framed(
+      fill(buf, area),
+      area,
+      "check for understanding",
+      border(m, keymap.DrillChat),
+      True,
+    )
+  let w = inner.size.width
+  let intro = [
+    Line(
+      "Before the code: say the problem back in your own words, and ask what you would ask an interviewer.",
+      bold(ink, base),
+    ),
+    dim(
+      "The coach answers from the prompt and the tests, never with the approach.",
+    ),
+    plain(""),
+  ]
+  let said =
+    list.map(chat.said, fn(entry) {
+      case entry {
+        #(True, text) -> Line("you · " <> text, look(ink, base))
+        #(False, text) -> Line("coach · " <> text, look(sky, base))
+      }
+    })
+  let status = case app.chat_waiting(m), m.coach.process {
+    True, _ -> [
+      Line(spinner(m) <> " the coach is answering…", look(mauve, base)),
+    ]
+    False, coach.Failed(_, reason) -> [dim("coach: " <> reason)]
+    False, _ -> []
+  }
+  let room = int.max(0, inner.size.height - 2)
+  let body = wrapped(list.flatten([intro, said, status]), w)
+  // Newest at the bottom: the intro scrolls away first.
+  let body = list.drop(body, int.max(0, list.length(body) - room))
+  let buf =
+    lines(
+      buf,
+      geometry.rect_new(inner.position.x, inner.position.y, w, room),
+      body,
+      0,
+    )
+  let y = inner.position.y + inner.size.height - 1
+  let widget =
+    app.chat_widget()
+    |> input.with_colors(ink, base)
+  let buf =
+    input.render(
+      buf,
+      geometry.rect_new(inner.position.x, y, w, 1),
+      widget,
+      chat.input,
+    )
+  let x =
+    inner.position.x
+    + width_of(widget.prompt)
+    + int.min(chat.input.cursor, int.max(0, w - width_of(widget.prompt) - 1))
+  #(buf, Some(geometry.Position(x, y)))
+}
+
+/// A concept session's steps are done: how they went, and the one question.
+fn concept_rating(
+  buf: Buffer,
+  area: Rect,
+  m: Model,
+  session: app.Session,
+) -> Buffer {
+  let #(buf, inner) =
+    framed(buf, area, "concept · " <> session.title, page_hints(m), True)
+  let moment = timestamp.system_time()
+  let choices =
+    [fsrs.Again, fsrs.Hard, fsrs.Good, fsrs.Easy]
+    |> list.map(fn(rating) {
+      int.to_string(fsrs.rating_to_int(rating))
+      <> " "
+      <> concept.rating_name(rating)
+      <> " · "
+      <> concept.due_text(concept.preview(
+        m.guest.concepts,
+        session.id,
+        rating,
+        moment,
+      ))
+    })
+    |> string.join("    ")
+  let content =
+    list.flatten([
+      [
+        Line(
+          session.title
+            <> ": "
+            <> plural(list.length(session.played), "step")
+            <> " done",
+          bold(green, base),
+        ),
+        plain(""),
+      ],
+      step_lines(session),
+      [
+        plain(""),
+        Line(
+          "How well did you understand " <> session.title <> "?",
+          bold(mauve, base),
+        ),
+        plain(""),
+        plain(choices),
+        dim("(the concept comes back then; one card per concept)"),
+      ],
+    ])
+  lines(buf, inner, content, 0)
+}
+
+fn step_lines(session: app.Session) -> List(Line) {
+  list.reverse(session.played)
+  |> list.map(fn(r) {
+    let mark = case r.passed {
+      True -> "✓ "
+      False -> "✗ "
+    }
+    let notes =
+      [
+        Some(plural(r.runs, "run")),
+        case r.hints {
+          0 -> None
+          n -> Some(plural(n, "hint"))
+        },
+        case r.asked {
+          0 -> None
+          n -> Some(plural(n, "question"))
+        },
+        case r.peeked {
+          True -> Some("solution shown")
+          False -> None
+        },
+      ]
+      |> option.values
+      |> string.join(" · ")
+    coloured(pad(mark <> r.title, 58) <> notes, case r.passed {
+      True -> ink
+      False -> peach
+    })
+  })
+}
+
+/// A concept session is over: the rating, when the concept is due again,
+/// and how the steps went.
+fn concept_summary(
+  buf: Buffer,
+  area: Rect,
+  m: Model,
+  session: app.Session,
+) -> Buffer {
+  let #(buf, inner) =
+    framed(buf, area, "concept · " <> session.title, page_hints(m), True)
+  let head = case session.rated {
+    Some(#(rating, seconds)) ->
+      session.title
+      <> ": rated "
+      <> concept.rating_name(rating)
+      <> " · due "
+      <> concept.due_text(seconds)
+    None -> session.title
+  }
+  lines(
+    buf,
+    inner,
+    list.flatten([
+      [Line(head, bold(green, base)), plain("")],
+      step_lines(session),
+      [
+        plain(""),
+        dim(
+          "The steps weren't graded one by one: the concept's card is the unit. "
+          <> "The next session picks its steps from how these went.",
+        ),
+      ],
+    ]),
+    0,
+  )
 }
 
 /// Narrower than this, the drill shows one pane at a time and the status
@@ -991,9 +1325,10 @@ fn prompt_strip(buf: Buffer, area: Rect, m: Model, s: Sitting) -> Buffer {
 /// The context whose `p` folds the prompt: the drill's own, whatever has
 /// the keys now.
 fn open_drill_hint(s: Sitting) -> keymap.Context {
-  case s.problem.quiz {
-    Some(_) -> keymap.DrillQuiz
-    None -> keymap.DrillCode(has_check: True, revealed: False)
+  case s.problem.quiz, s.concept {
+    _, Some(_) -> keymap.DrillStep(revealed: False)
+    Some(_), None -> keymap.DrillQuiz
+    None, None -> keymap.DrillCode(has_check: True, revealed: False)
   }
 }
 
@@ -1847,6 +2182,15 @@ fn footer_rows(m: Model, room: Int) -> String {
       let full =
         list.map(rows, fn(row) {
           case grade_of(row), m.sitting {
+            Ok(rating), Some(app.Sitting(concept: Some(session), ..)) ->
+              hint(row)
+              <> " "
+              <> concept.due_text(concept.preview(
+                m.guest.concepts,
+                session.id,
+                rating,
+                timestamp.system_time(),
+              ))
             Ok(rating), Some(s) ->
               hint(row) <> " " <> format.interval(app.grade_hint(m, s, rating))
             _, _ -> hint(row)
@@ -1872,6 +2216,7 @@ fn footer_rows(m: Model, room: Int) -> String {
 fn grade_of(row: keymap.Row) -> Result(fsrs.Rating, Nil) {
   case row.keys {
     [#(_, keymap.Grade(rating)), ..] -> Ok(rating)
+    [#(_, keymap.RateConcept(rating)), ..] -> Ok(rating)
     _ -> Error(Nil)
   }
 }

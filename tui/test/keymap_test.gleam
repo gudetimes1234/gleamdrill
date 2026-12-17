@@ -6,7 +6,6 @@ import fsrs
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/string
-import gleamdrill/domain/guest
 import gleamdrill/model as web
 import gleamdrill/ui/tmux/command
 import gleamdrill/ui/tmux/windows
@@ -14,7 +13,6 @@ import gleamdrill_tui/app
 import gleamdrill_tui/keymap
 import gleamdrill_tui/screen
 import gleamdrill_tui/store
-import wire
 
 const prefix = "ctrl+a"
 
@@ -103,6 +101,16 @@ pub fn a_digit_grades_in_a_drill_and_nowhere_else_test() -> Nil {
   assert keymap.resolve(ctx, prefix, key) == Ok(keymap.WindowHint(n))
 }
 
+pub fn a_concept_is_rated_once_and_its_steps_are_not_graded_test() -> Nil {
+  assert keymap.resolve(keymap.ConceptRate, prefix, "3")
+    == Ok(keymap.RateConcept(fsrs.Good))
+  assert keymap.resolve(keymap.DrillStep(False), prefix, "3") == Error(Nil)
+  assert keymap.resolve(keymap.DrillStep(False), prefix, "n")
+    == Ok(keymap.NextStep)
+  assert keymap.resolve(keymap.StudyList, prefix, "c")
+    == Ok(keymap.OpenConcepts)
+}
+
 pub fn the_prefix_table_is_the_web_s_test() -> Nil {
   assert keymap.resolve(keymap.Prefixed, prefix, "2")
     == Ok(keymap.Run(command.SelectWindow(command.Index(2))))
@@ -125,6 +133,7 @@ pub fn a_text_field_types_the_keys_screens_use_test() -> Nil {
     keymap.LoginForm,
     keymap.BrowseFilter,
     keymap.DrillEditor,
+    keymap.DrillChat,
   ])
   assert keymap.fallback(ctx) == keymap.TypeText
   use key <- list.each(["?", "q", "1", "a", "j", "s", "n"])
@@ -134,7 +143,7 @@ pub fn a_text_field_types_the_keys_screens_use_test() -> Nil {
 // --- the model's contexts -----------------------------------------------------------
 
 fn fresh() -> app.Model {
-  app.new(store.Guest(guest.empty(), wire.default_account(), []), False, prefix)
+  app.new(store.empty_guest(), False, prefix)
 }
 
 fn press(m: app.Model, keys: List(String)) -> app.Model {

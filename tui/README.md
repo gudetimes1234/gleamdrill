@@ -95,6 +95,31 @@ Each drill's record is kept in `$XDG_DATA_HOME/gleamdrill/coach/<drill>.jsonl`
 (the turns, by a hash of the code, the replies and the runs); the coach is
 given a summary of it on the drill's first turn.
 
+## Concept sessions
+
+`c` on the study window lists the concepts (linked-list pointers, binary
+search, tree traversal, Snake), each with when it is due and its last
+rating. `↵` starts a session: three or four of its steps, weakest first by
+the record, each a small "fix this" or "finish this" drill played as any
+other (`e`, `r`, the coach). There are no grades per step: `n` goes on to
+the next. After the last, one question: how well did you understand it?
+`1` again, `2` hard, `3` good, `4` easy, each with when the concept would
+come back. The concept's card is scheduled at 30 minutes, then 2 hours,
+then a day or two (never more than 2 days), and 30 minutes after a lapse.
+
+Before a step's code, the coach asks you to say the problem back and ask
+what you'd ask an interviewer: type a line and `↵`, and it answers from the
+prompt and the tests, never with the approach. `↵` on an empty line (or
+`^d`) opens the code; `esc` skips. It is on in concept sessions and off
+elsewhere; `k` and `K` in settings turn it on or off for each. With the
+coach off there is no chat.
+
+The cards live in the guest file under `concepts` (the web's import ignores
+it), with the scheduler's values: `learningSteps` and `relearningSteps` in
+minutes and `maximumDays`, editable there while the app is closed. Each
+concept's sessions are recorded in `coach/<concept>.concept.jsonl`, and its
+steps' coach events carry the concept's id.
+
 `GLEAMDRILL_COACH=0` turns the coach off. `GLEAMDRILL_COACH_CMD` runs another
 command in its place (through `sh -c`), speaking Claude Code's stream-json.
 
@@ -105,6 +130,8 @@ command in its place (through `sh -c`), speaking Claude Code's stream-json.
 | What | Where |
 |---|---|
 | Guest progress | `$XDG_DATA_HOME/gleamdrill/guest.json`, a web-app export (each opens in the other's import) |
+| Concept cards and their scheduler | the same file, under `concepts` |
+| The coach's record | `$XDG_DATA_HOME/gleamdrill/coach/<drill>.jsonl`, and `<concept>.concept.jsonl` per concept |
 | Sign-in token, last track | `$XDG_CONFIG_HOME/gleamdrill/` |
 | Gleam run project | `$XDG_CACHE_HOME/gleamdrill/gleam-run` (the first run fetches the stdlib) |
 | Server | `GLEAMDRILL_API`, default `https://gleamdrill.com` |
@@ -123,6 +150,8 @@ src/gleamdrill_tui/
   keymap.gleam   every key, by context, with its hint and its help
   view.gleam     drawing: screens, panes, overlays, the status line
   store.gleam    the guest file and the server's API
+  coach.gleam    the coach: its state, turns, replies, record (coach_ffi.mjs keeps the process)
+  concept.gleam  concept cards, their scheduler, the step picker, the concept's record
   run.gleam      the local runners (python3, Node, gleam) and /api/run
   editor.gleam   the built-in editor: lines, a cursor, auto-indent, paste
   keys.gleam     etui's key names to the browser's and back

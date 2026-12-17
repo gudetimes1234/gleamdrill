@@ -9,7 +9,6 @@ import gleam/list
 import gleam/option.{None, Some}
 import gleam/string
 import gleamdrill/content/problem
-import gleamdrill/domain/guest
 import gleamdrill_tui/app
 import gleamdrill_tui/highlight
 import gleamdrill_tui/keymap
@@ -17,12 +16,11 @@ import gleamdrill_tui/pty
 import gleamdrill_tui/store
 import gleamdrill_tui/sys
 import gleamdrill_tui/term_keys
-import wire
 
 const prefix = "ctrl+a"
 
 fn fresh() -> app.Model {
-  app.new(store.Guest(guest.empty(), wire.default_account(), []), False, prefix)
+  app.new(store.empty_guest(), False, prefix)
 }
 
 fn press(m: app.Model, keys: List(String)) -> app.Model {

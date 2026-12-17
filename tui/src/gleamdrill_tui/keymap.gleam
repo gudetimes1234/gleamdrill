@@ -104,6 +104,24 @@ pub type Action {
   CoachMute
   /// The coach's strip shows an earlier hint.
   CoachBack
+
+  /// The concepts list: open, start the one under the cursor, close.
+  OpenConcepts
+  StartConcept
+  CloseConcepts
+  /// A concept session: on to the next step (no grade: the concept is rated
+  /// at the end).
+  NextStep
+  /// The rating that ends a concept session: how well it was understood.
+  RateConcept(fsrs.Rating)
+  /// The check for understanding: send what was typed (empty: done), end it
+  /// and open the code, or skip it.
+  ChatSubmit
+  ChatEnd
+  ChatSkip
+  /// The chat before the code: on or off in concept sessions (True) or on
+  /// every other drill (False).
+  ToggleChat(concepts: Bool)
 }
 
 /// Where a row's hint is drawn. Its help is in the `?` overlay whenever it
@@ -148,6 +166,8 @@ pub type Context {
   StatsPage
   TourPage
   SettingsPage(signed_in: Bool)
+  /// The concepts list over the page.
+  ConceptList
   /// The drill window with no sitting in it.
   DrillEmpty
   DrillDone
@@ -165,6 +185,12 @@ pub type Context {
   DrillNumbered
   DrillCode(has_check: Bool, revealed: Bool)
   DrillQuiz
+  /// A step of a concept session: a drill with code, no grades.
+  DrillStep(revealed: Bool)
+  /// The check for understanding before a drill's code: a line to type.
+  DrillChat
+  /// A concept session's steps are done: how well was it understood?
+  ConceptRate
 }
 
 /// What a key outside the layer does.
@@ -211,6 +237,11 @@ pub fn all() -> List(Context) {
     DrillCode(True, True),
     DrillCode(False, False),
     DrillQuiz,
+    ConceptList,
+    DrillStep(False),
+    DrillStep(True),
+    DrillChat,
+    ConceptRate,
   ]
 }
 
@@ -248,7 +279,12 @@ fn find(from: List(Row), raw: String) -> Result(Action, Nil) {
 
 pub fn fallback(ctx: Context) -> Fallback {
   case ctx {
-    Prompt | LoginForm | BrowseFilter | DrillEditor | DrillTerminal -> TypeText
+    Prompt
+    | LoginForm
+    | BrowseFilter
+    | DrillEditor
+    | DrillTerminal
+    | DrillChat -> TypeText
     HelpOverlay -> Dismiss
     Prefixed -> ToPage
     DrillSolutionOverEditor(_) | DrillEditorAside -> CloseEditorFirst
@@ -265,7 +301,10 @@ pub fn fallback(ctx: Context) -> Fallback {
     | DrillDone
     | DrillWaiting
     | DrillCode(_, _)
-    | DrillQuiz -> Ignore
+    | DrillQuiz
+    | ConceptList
+    | DrillStep(_)
+    | ConceptRate -> Ignore
   }
 }
 
@@ -329,6 +368,10 @@ pub fn name(ctx: Context) -> String {
     DrillEditor -> "editor"
     DrillTerminal -> "editor in the pane"
     DrillSolutionOverEditor(_) -> "solution"
+    ConceptList -> "concepts"
+    DrillStep(_) -> "concept step"
+    DrillChat -> "check for understanding"
+    ConceptRate -> "rate the concept"
     DrillEmpty
     | DrillEditorAside
     | DrillNumbered
@@ -430,6 +473,15 @@ fn layer(ctx: Context, prefix_key: String) -> List(Row) {
           Row("m", "more", "study more past today's limit", Border, [
             #("m", StudyMore),
           ]),
+          Row(
+            "c",
+            "concepts",
+            "concept sessions: 3-4 steps, then a rating",
+            Border,
+            [
+              #("c", OpenConcepts),
+            ],
+          ),
           Row("q", "quit", "quit", Border, [#("q", Quit)]),
         ],
         page_rows(),
@@ -506,6 +558,13 @@ fn layer(ctx: Context, prefix_key: String) -> List(Row) {
             #("r", ReviewsPerDay(50)),
             #("R", ReviewsPerDay(-50)),
           ]),
+          Row(
+            "k/K",
+            "check first",
+            "the chat before the code: on / off in concept sessions (k), on every other drill (K)",
+            Border,
+            [#("k", ToggleChat(True)), #("K", ToggleChat(False))],
+          ),
         ],
         page_rows(),
       ])
@@ -661,6 +720,103 @@ fn layer(ctx: Context, prefix_key: String) -> List(Row) {
       ])
     }
 
+    ConceptList -> [
+      Row("j/k", "move", "move", Border, [
+        #("j", Move(Down)),
+        #("down", Move(Down)),
+        #("k", Move(Up)),
+        #("up", Move(Up)),
+      ]),
+      Row("↵", "start", "start a session of this concept", Border, [
+        #("enter", StartConcept),
+      ]),
+      Row("esc", "close", "close", Border, [
+        #("esc", CloseConcepts),
+        #("q", CloseConcepts),
+      ]),
+    ]
+
+    DrillStep(revealed:) -> {
+      let open = case revealed {
+        True -> Unlisted
+        False -> Border
+      }
+      let stepping = case revealed {
+        True -> Border
+        False -> Unlisted
+      }
+      list.flatten([
+        [
+          Row("e", "edit", "edit in $EDITOR, in the code pane", open, [
+            #("e", EditExternal),
+          ]),
+          Row("E", "", "edit in the built-in editor", Unlisted, [
+            #("E", EditBuiltIn),
+          ]),
+          Row("r", "run", "run the check", open, [#("r", RunCheck)]),
+          Row(
+            "s",
+            case revealed {
+              True -> "your code"
+              False -> "solution"
+            },
+            "solution / your code",
+            Border,
+            [#("s", ToggleSolution)],
+          ),
+          Row("[ ]", "other solutions", "previous / next solution", stepping, [
+            #("[", StepSolution(-1)),
+            #("]", StepSolution(1)),
+          ]),
+          Row(
+            "n",
+            "next step",
+            "on to the next step; after the last, rate the concept",
+            Footer,
+            [#("n", NextStep)],
+          ),
+        ],
+        coach_rows(open),
+        pane_rows(),
+      ])
+    }
+
+    DrillChat -> [
+      Row(
+        "↵",
+        "ask",
+        "send it to the coach; on an empty line, open the code",
+        Border,
+        [
+          #("enter", ChatSubmit),
+        ],
+      ),
+      Row("^d", "code", "done: open the code", Border, [#("ctrl+d", ChatEnd)]),
+      Row("esc", "skip", "skip the check and open the code", Border, [
+        #("esc", ChatSkip),
+      ]),
+      Row("", "", "← → home end backspace edit the line", Unlisted, []),
+    ]
+
+    ConceptRate -> [
+      Row("1", "again", "understood: not yet", Footer, [
+        #("1", RateConcept(fsrs.Again)),
+      ]),
+      Row("2", "hard", "understood: with trouble", Footer, [
+        #("2", RateConcept(fsrs.Hard)),
+      ]),
+      Row("3", "good", "understood: well", Footer, [
+        #("3", RateConcept(fsrs.Good)),
+      ]),
+      Row("4", "easy", "understood: easily", Footer, [
+        #("4", RateConcept(fsrs.Easy)),
+      ]),
+      Row("esc", "", "back to study (the session waits)", Unlisted, [
+        #("esc", LeaveDrill),
+      ]),
+      help_row(),
+    ]
+
     DrillQuiz ->
       list.flatten([
         [
@@ -735,6 +891,13 @@ fn drill_rows() -> List(Row) {
     Row("2", "hard", "grade: hard", Footer, [#("2", Grade(fsrs.Hard))]),
     Row("3", "good", "grade: good", Footer, [#("3", Grade(fsrs.Good))]),
     Row("4", "easy", "grade: easy", Footer, [#("4", Grade(fsrs.Easy))]),
+    ..pane_rows()
+  ]
+}
+
+/// Scrolling, the panes, the prompt, leaving: every drill with panes.
+fn pane_rows() -> List(Row) {
+  [
     Row("j/k", "", "scroll the pane", Unlisted, [
       #("j", Move(Down)),
       #("down", Move(Down)),

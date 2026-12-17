@@ -4,6 +4,9 @@
 ////
 //// The guest file is an export archive (`wire.archive_to_json`), so it opens
 //// in the web app's import as it is, and a web export drops in as the file.
+//// The terminal's own concept cards ride along under a `concepts` key,
+//// which the web's import ignores; a file without one reads as having no
+//// concept cards and the default concept settings.
 
 import gleam/dynamic/decode.{type Decoder}
 import gleam/int
@@ -16,6 +19,7 @@ import gleam/string
 import gleam/time/timestamp.{type Timestamp}
 import gleamdrill/domain/guest
 import gleamdrill/platform/browser
+import gleamdrill_tui/concept
 import gleamdrill_tui/sys
 import wire.{type ProblemRef, type Settings}
 
@@ -27,7 +31,14 @@ pub type Guest {
     local: guest.Local,
     account: wire.AccountSettings,
     tracks: List(#(String, Settings)),
+    /// The concept cards and how they are scheduled: the terminal's own.
+    concepts: concept.Store,
   )
+}
+
+/// Nothing studied yet.
+pub fn empty_guest() -> Guest {
+  Guest(guest.empty(), wire.default_account(), [], concept.empty())
 }
 
 pub fn guest_file() -> String {
@@ -38,7 +49,7 @@ pub fn guest_file() -> String {
 /// doesn't read, so a bad file is never silently replaced by an empty one.
 pub fn load_guest() -> Result(Guest, String) {
   case sys.read_file(guest_file()) {
-    Error(Nil) -> Ok(Guest(guest.empty(), wire.default_account(), []))
+    Error(Nil) -> Ok(empty_guest())
     Ok(text) ->
       decode_guest(text)
       |> result.replace_error(
@@ -52,20 +63,31 @@ pub fn save_guest(store: Guest, now: Timestamp) -> Result(Nil, String) {
 }
 
 pub fn encode_guest(store: Guest, now: Timestamp) -> String {
-  guest.archive(store.local, store.account, store.tracks, now)
-  |> wire.archive_to_json
-  |> json.to_string
+  let archive =
+    guest.archive(store.local, store.account, store.tracks, now)
+    |> wire.archive_to_json
+    |> json.to_string
+  // The archive is one JSON object: the concepts go in as its last key.
+  string.drop_end(archive, 1)
+  <> ",\"concepts\":"
+  <> json.to_string(concept.to_json(store.concepts))
+  <> "}"
 }
 
 pub fn decode_guest(text: String) -> Result(Guest, Nil) {
-  case json.parse(text, wire.archive_decoder()) {
-    Ok(archive) ->
+  let concepts =
+    decode.optional_field("concepts", concept.empty(), concept.decoder(), fn(c) {
+      decode.success(c)
+    })
+  case json.parse(text, wire.archive_decoder()), json.parse(text, concepts) {
+    Ok(archive), Ok(concepts) ->
       Ok(Guest(
         guest.restore(archive),
         archive.account,
         guest.archive_tracks(archive),
+        concepts,
       ))
-    Error(_) -> Error(Nil)
+    _, _ -> Error(Nil)
   }
 }
 

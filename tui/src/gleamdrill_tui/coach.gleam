@@ -51,6 +51,23 @@ pub type Reason {
   AfterRun
   /// The learner pressed the ask key.
   Asked
+  /// Before the code: the learner restated the problem or asked a
+  /// clarifying question, as they would an interviewer.
+  Clarify(question: String)
+}
+
+/// The concept a session is about, for the coach's turns: its title and
+/// summary, where the drill is in the session, and the record's summary of
+/// the concept (how the earlier sessions went).
+pub type Brief {
+  Brief(
+    id: String,
+    title: String,
+    summary: String,
+    step: Int,
+    of: Int,
+    record: String,
+  )
 }
 
 pub type Process {
@@ -105,6 +122,8 @@ pub type Coach {
     failures: Int,
     /// What runs: `command()` as it was when the coach was made.
     command: #(String, List(String)),
+    /// The concept session the drill is a step of, if it is one.
+    concept: Option(Brief),
   )
 }
 
@@ -159,6 +178,7 @@ pub fn blank(process: Process) -> Coach {
     turns: 0,
     failures: 0,
     command: #("", []),
+    concept: None,
   )
 }
 
@@ -200,7 +220,13 @@ fn slug(text: String) -> String {
 
 /// Starts on a drill: what was said about the last one goes, and the
 /// process, which knows the last drill, is to be restarted fresh.
-pub fn for_drill(c: Coach, id: String, code: String, now: Int) -> Coach {
+pub fn for_drill(
+  c: Coach,
+  id: String,
+  code: String,
+  now: Int,
+  concept: Option(Brief),
+) -> Coach {
   Coach(
     ..blank(c.process),
     cwd: c.cwd,
@@ -212,6 +238,7 @@ pub fn for_drill(c: Coach, id: String, code: String, now: Int) -> Coach {
     sent_code: code,
     changed_at: now,
     record: summarize(read_record(id)),
+    concept:,
   )
 }
 
@@ -255,8 +282,9 @@ pub fn due(c: Coach, now: Int) -> Option(Reason) {
   }
 }
 
-/// A turn is wanted now (a run came back, or the ask key): it waits if
-/// another is out. A run's turn is automatic, so muting skips it.
+/// A turn is wanted now (a run came back, the ask key, a question before the
+/// code): it waits if another is out. A run's turn is automatic, so muting
+/// skips it.
 pub fn want(c: Coach, reason: Reason) -> Coach {
   case reason, c.muted {
     AfterRun, True -> c
@@ -275,7 +303,7 @@ pub fn sent(c: Coach, reason: Reason, now: Int) -> Coach {
     primed: True,
     turns: c.turns + 1,
     last_auto: case reason {
-      Asked -> c.last_auto
+      Asked | Clarify(_) -> c.last_auto
       _ -> now
     },
   )
@@ -360,6 +388,8 @@ pub type Turn {
     previous: String,
     run: Option(String),
     record: String,
+    /// The concept session this drill is a step of.
+    concept: Option(Brief),
   )
 }
 
@@ -390,12 +420,39 @@ pub fn turn_text(t: Turn) -> String {
           "" -> []
           text -> ["LEARNER'S RECORD ON THIS DRILL: " <> text]
         },
+        case t.concept {
+          Some(Brief(record: "", ..)) | None -> []
+          Some(brief) -> [
+            "LEARNER'S RECORD ON THIS CONCEPT (use it to see what they keep "
+            <> "getting wrong): "
+            <> brief.record,
+          ]
+        },
       ])
+  }
+  // Every turn of a session says which concept, so the coach keeps the
+  // idea in view rather than only the drill.
+  let session = case t.concept {
+    Some(brief) -> [
+      "CONCEPT SESSION: "
+      <> brief.title
+      <> " ("
+      <> brief.summary
+      <> "), step "
+      <> int.to_string(brief.step)
+      <> " of "
+      <> int.to_string(brief.of),
+    ]
+    None -> []
   }
   let event = case t.reason {
     Idle -> "EVENT: the learner paused typing"
     AfterRun -> "EVENT: the learner ran the tests"
     Asked -> "EVENT: the learner asked for a hint (answer, don't be silent)"
+    Clarify(question) ->
+      "EVENT: CLARIFY. Before coding, the learner says, as to an interviewer: \""
+      <> clip(question, 600)
+      <> "\""
   }
   let run = case t.run {
     Some(text) -> ["LAST RUN: " <> text]
@@ -405,13 +462,20 @@ pub fn turn_text(t: Turn) -> String {
     True, _ | _, "" -> []
     False, text -> ["CHANGED SINCE LAST TURN:\n" <> text]
   }
+  let ask = case t.reason {
+    Clarify(_) ->
+      "Answer as the interviewer, in the CLARIFY form: "
+      <> "{\"kind\":\"answer\",\"text\":\"...\"}"
+    _ -> "Reply with the JSON object only."
+  }
   list.flatten([
     intro,
+    session,
     [event],
     run,
     change,
     ["CODE:\n" <> numbered(t.code)],
-    ["Reply with the JSON object only."],
+    [ask],
   ])
   |> string.join("\n\n")
 }
@@ -435,7 +499,24 @@ pub fn system_prompt() -> String {
   <> "Reply with ONLY one JSON object and nothing else, no code fences:\n"
   <> "{\"kind\":\"silent\"|\"hint\"|\"error\"|\"ok\",\"line\":<line number or null>,\"text\":\"...\"}\n"
   <> "error: a bug that will fail a test. hint: a nudge toward the next step. "
-  <> "ok: on track or passing. silent: nothing worth saying (text \"\")."
+  <> "ok: on track or passing. silent: nothing worth saying (text \"\").\n"
+  <> clarify_prompt()
+}
+
+/// The system prompt's part for a CLARIFY turn: the check for understanding
+/// before the code, where the coach is the interviewer.
+pub fn clarify_prompt() -> String {
+  "CLARIFY turns come before the learner writes code: they restate the "
+  <> "problem or ask what they would ask an interviewer. Answer as the "
+  <> "interviewer would:\n"
+  <> "- Answer from the prompt and the test cases (\"Can the list be empty?\" "
+  <> "-> say whether a case has an empty list and what it expects).\n"
+  <> "- If their restatement is right, say so briefly; if it misses something "
+  <> "(an edge case, the return value), say what.\n"
+  <> "- Never reveal the approach, the algorithm, the bug or any code, even "
+  <> "if asked; say that is for them to work out.\n"
+  <> "- One or two short sentences.\n"
+  <> "Reply with ONLY {\"kind\":\"answer\",\"text\":\"...\"}."
 }
 
 /// The code, numbered as the learner sees it.
@@ -795,6 +876,33 @@ pub fn reason_name(reason: Reason) -> String {
     Idle -> "idle"
     AfterRun -> "run"
     Asked -> "asked"
+    Clarify(_) -> "clarify"
+  }
+}
+
+/// The interviewer's answer in what the coach wrote: the text of the first
+/// JSON object with a `text` field, or else the reply itself, fences and
+/// blank lines trimmed. Error when there is nothing to show.
+pub fn parse_answer(raw: String) -> Result(String, Nil) {
+  let text_field = {
+    use text <- decode.field("text", decode.string)
+    decode.success(text)
+  }
+  let found =
+    objects(string.to_graphemes(raw), [])
+    |> list.find_map(fn(candidate) {
+      json.parse(candidate, text_field) |> result.replace_error(Nil)
+    })
+  let text = case found {
+    Ok(text) -> text
+    Error(Nil) ->
+      string.split(raw, "\n")
+      |> list.filter(fn(row) { !string.starts_with(string.trim(row), "```") })
+      |> string.join("\n")
+  }
+  case string.trim(text) {
+    "" -> Error(Nil)
+    text -> Ok(text)
   }
 }
 
@@ -805,7 +913,8 @@ pub fn record_path(id: String) -> String {
   sys.data_dir() <> "/coach/" <> id <> ".jsonl"
 }
 
-fn read_record(id: String) -> List(String) {
+/// The record's lines, oldest first; [] when there is none.
+pub fn read_record(id: String) -> List(String) {
   case sys.read_file(record_path(id)) {
     Ok(text) -> string.split(text, "\n") |> list.filter(fn(l) { l != "" })
     Error(Nil) -> []
@@ -829,16 +938,34 @@ pub fn log(
   )
 }
 
-pub fn log_turn(id: String, reason: Reason, code: String) -> Nil {
-  log(id, "turn", [
+/// Adds an event to the record of the drill the coach is on, with the
+/// concept it is a step of, so a concept's steps can be found across the
+/// drills' records. Nothing when it is on no drill.
+pub fn log_here(
+  c: Coach,
+  event: String,
+  fields: List(#(String, json.Json)),
+) -> Nil {
+  case c.drill {
+    Some(id) ->
+      log(id, event, case c.concept {
+        Some(brief) -> [#("concept", json.string(brief.id)), ..fields]
+        None -> fields
+      })
+    None -> Nil
+  }
+}
+
+pub fn log_turn(c: Coach, reason: Reason, code: String) -> Nil {
+  log_here(c, "turn", [
     #("reason", json.string(reason_name(reason))),
     #("hash", json.string(hash(code))),
     #("lines", json.int(list.length(string.split(code, "\n")))),
   ])
 }
 
-pub fn log_reply(id: String, reply: Reply, ms: Int, stale: Bool) -> Nil {
-  log(id, "reply", [
+pub fn log_reply(c: Coach, reply: Reply, ms: Int, stale: Bool) -> Nil {
+  log_here(c, "reply", [
     #("kind", json.string(kind_name(reply.kind))),
     #("line", json.nullable(reply.line, json.int)),
     #("text", json.string(reply.text)),
@@ -847,10 +974,10 @@ pub fn log_reply(id: String, reply: Reply, ms: Int, stale: Bool) -> Nil {
   ])
 }
 
-pub fn log_run(id: String, run: web.RunState) -> Nil {
+pub fn log_run(c: Coach, run: web.RunState) -> Nil {
   case run {
     web.Ran(web.Cases(results), _) ->
-      log(id, "run", [
+      log_here(c, "run", [
         #("passed", json.int(list.count(results, fn(c) { c.passed }))),
         #("total", json.int(list.length(results))),
         #(
@@ -863,13 +990,13 @@ pub fn log_run(id: String, run: web.RunState) -> Nil {
         ),
       ])
     web.Ran(web.Errored(error), _) ->
-      log(id, "run", [
+      log_here(c, "run", [
         #("error", json.string(error.phase)),
         #("line", json.nullable(error.line, json.int)),
         #("message", json.string(clip(error.message, 200))),
       ])
     web.Ran(web.TimedOut, _) ->
-      log(id, "run", [#("error", json.string("timeout"))])
+      log_here(c, "run", [#("error", json.string("timeout"))])
     _ -> Nil
   }
 }

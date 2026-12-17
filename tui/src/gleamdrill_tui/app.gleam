@@ -8,6 +8,7 @@
 //// grades, and `wire` speaks to the server, with nothing re-derived here.
 
 import etui/geometry.{type Rect, Fill, Horizontal, Length, Percentage, Vertical}
+import etui/widgets/input
 import fsrs
 import gleam/dict
 import gleam/int
@@ -19,6 +20,8 @@ import gleam/string
 import gleam/time/timestamp.{type Timestamp}
 import gleamdrill/content/problem.{type Problem}
 import gleamdrill/content/problems
+import gleamdrill/content/problems/concepts as concept_track
+import gleamdrill/content/problems/generated/concepts as catalogue
 import gleamdrill/domain/guest
 import gleamdrill/domain/queue
 import gleamdrill/domain/track
@@ -27,6 +30,7 @@ import gleamdrill/shared/common
 import gleamdrill/ui/tmux/command.{type Command}
 import gleamdrill/ui/tmux/windows
 import gleamdrill_tui/coach
+import gleamdrill_tui/concept
 import gleamdrill_tui/editor.{type Editor}
 import gleamdrill_tui/keymap.{type Action, type Context, type Motion}
 import gleamdrill_tui/keys
@@ -75,6 +79,8 @@ pub type Model {
     clock: Int,
     /// Claude watching the drill: `coach.gleam`.
     coach: coach.Coach,
+    /// The concepts list, open, with its cursor.
+    concepts: Option(Int),
     quit: Bool,
   )
 }
@@ -144,7 +150,67 @@ pub type Sitting {
     /// The list is done but a card is still to come back: the drill window
     /// counts down to it instead of ending.
     waiting: Bool,
+    /// A concept session: the sitting's drills are its steps.
+    concept: Option(Session),
+    /// The check for understanding before this drill's code, while it is up.
+    chat: Option(Chat),
   )
+}
+
+/// A concept session riding on a sitting: which concept, its steps, how
+/// each went, and, at the end, the rating. Its steps aren't graded one by
+/// one: the concept's card is the unit.
+pub type Session {
+  Session(
+    id: String,
+    title: String,
+    summary: String,
+    /// The concept record's summary, for the coach's turns.
+    record: String,
+    /// When it started, in ms: its id in the record.
+    started: Int,
+    /// The steps' stems, in the order served: the sitting's refs, by name.
+    steps: List(String),
+    /// How the steps went, newest first.
+    played: List(StepResult),
+    /// The step being played: its runs, whether one passed, and the
+    /// questions asked before its code.
+    runs: Int,
+    passed: Bool,
+    asked: Int,
+    /// The steps are done and the rating question is up.
+    asking: Bool,
+    /// The rating given, and the seconds until the concept is due again.
+    rated: Option(#(fsrs.Rating, Int)),
+  )
+}
+
+pub type StepResult {
+  StepResult(
+    step: String,
+    title: String,
+    passed: Bool,
+    runs: Int,
+    /// Hints and errors the coach pointed out.
+    hints: Int,
+    /// A solution was shown.
+    peeked: Bool,
+    /// Questions asked in the check for understanding.
+    asked: Int,
+  )
+}
+
+/// The check for understanding: the line being typed, and what was said,
+/// oldest first (True: the learner).
+pub type Chat {
+  Chat(input: input.InputState, said: List(#(Bool, String)))
+}
+
+/// The chat's line: how long it may get.
+pub fn chat_widget() -> input.InputWidget {
+  input.input_new("restate the problem, or ask what you'd ask an interviewer")
+  |> input.with_prompt("› ")
+  |> input.with_max_length(600)
 }
 
 /// The editor in the code pane: its terminal session, and the file it edits
@@ -184,11 +250,7 @@ pub const default_prefix = "ctrl+a"
 pub fn load() -> Step {
   let #(guest_store, writable, message) = case store.load_guest() {
     Ok(loaded) -> #(loaded, True, None)
-    Error(reason) -> #(
-      store.Guest(guest.empty(), wire.default_account(), []),
-      False,
-      Some(reason),
-    )
+    Error(reason) -> #(store.empty_guest(), False, Some(reason))
   }
   let active =
     store.load_track()
@@ -240,6 +302,7 @@ pub fn new(guest: store.Guest, writable: Bool, prefix_key: String) -> Model {
     login: None,
     clock: 0,
     coach: coach.new(),
+    concepts: None,
     quit: False,
   )
 }
@@ -522,7 +585,8 @@ pub fn received(m: Model, message: Msg) -> Step {
   let #(after, effects) = receive(m, message)
   // A run of this drill's came back: the coach hears how it went.
   let after = case message, m.sitting {
-    RunFinished(id, state), Some(s) if s.run_id == id -> coach_ran(after, state)
+    RunFinished(id, state), Some(s) if s.run_id == id ->
+      coach_ran(after, state) |> step_ran(state)
     _, _ -> after
   }
   reap(m, #(after, effects))
@@ -679,6 +743,22 @@ pub fn pasted(m: Model, text: String) -> Step {
           False -> Login(..login, email: login.email <> string.trim(line))
         }),
       ),
+      [],
+    )
+    None, None, Some(Sitting(chat: Some(chat), ..))
+      if m.screen == screen.Drill && m.help == None && m.chooser == None
+    -> #(
+      with_sitting(m, fn(s) {
+        Sitting(
+          ..s,
+          chat: Some(
+            Chat(
+              ..chat,
+              input: input.insert_char(chat_widget(), chat.input, line),
+            ),
+          ),
+        )
+      }),
       [],
     )
     None,
@@ -899,7 +979,11 @@ pub fn context(m: Model) -> Context {
     None, False, Some(_), _, _ -> keymap.LoginForm
     None, False, None, Some(_), _ -> keymap.ChooserList
     None, False, None, None, Some(_) -> keymap.HelpOverlay
-    None, False, None, None, None -> page_context(m)
+    None, False, None, None, None ->
+      case m.concepts {
+        Some(_) -> keymap.ConceptList
+        None -> page_context(m)
+      }
   }
 }
 
@@ -933,6 +1017,10 @@ fn drill_context(s: Sitting) -> Context {
     Sitting(done: True, ..) -> keymap.DrillDone
     // Counting down to a card coming back.
     Sitting(waiting: True, ..) -> keymap.DrillWaiting
+    // A concept's steps are done: how well was it understood?
+    Sitting(concept: Some(Session(asking: True, ..)), ..) -> keymap.ConceptRate
+    // The check for understanding, before the code.
+    Sitting(chat: Some(_), ..) -> keymap.DrillChat
     // Everything but the prefix is the editor's. Behind a solution, or with
     // another pane up, the drill's keys work as ever.
     Sitting(term: Some(_), pane: CodePane, revealed: False, ..) ->
@@ -951,9 +1039,10 @@ fn drill_context(s: Sitting) -> Context {
 
 /// A drill with nothing between it and its keys.
 fn open_drill(s: Sitting) -> Context {
-  case s.problem.quiz {
-    Some(_) -> keymap.DrillQuiz
-    None ->
+  case s.problem.quiz, s.concept {
+    _, Some(_) -> keymap.DrillStep(revealed: s.revealed)
+    Some(_), None -> keymap.DrillQuiz
+    None, None ->
       keymap.DrillCode(
         has_check: option.is_some(s.problem.check),
         revealed: s.revealed,
@@ -1012,6 +1101,16 @@ fn typed(m: Model, ctx: Context, raw: String) -> Model {
       pty.send_key(t.id, term_keys.encode(raw))
       m
     }
+    keymap.DrillChat, _, Some(Sitting(chat: Some(chat), ..) as s) ->
+      Model(
+        ..m,
+        sitting: Some(
+          Sitting(
+            ..s,
+            chat: Some(Chat(..chat, input: chat_key(chat.input, raw))),
+          ),
+        ),
+      )
     keymap.Prompt, Ok(char), _ ->
       Model(..m, prompt: option.map(m.prompt, fn(text) { text <> char }))
     keymap.LoginForm, Ok(char), _ ->
@@ -1321,7 +1420,70 @@ fn perform(m: Model, ctx: Context, action: Action) -> Step {
         [] -> #(say(m, "the coach hasn't said anything on this drill yet"), [])
         _ -> #(Model(..m, coach: coach.step_back(m.coach)), [])
       }
+
+    keymap.OpenConcepts -> #(Model(..m, concepts: Some(0)), [])
+    keymap.CloseConcepts -> #(Model(..m, concepts: None), [])
+    keymap.StartConcept ->
+      case m.concepts {
+        Some(cursor) ->
+          case list.drop(concept.all(), cursor) |> list.first {
+            Ok(c) ->
+              settled(Model(..m, concepts: None), fn(m) {
+                #(start_concept(m, c), [])
+              })
+            Error(Nil) -> #(Model(..m, concepts: None), [])
+          }
+        None -> #(m, [])
+      }
+    keymap.NextStep -> {
+      use m <- settled(m)
+      #(next_step(m), [])
+    }
+    keymap.RateConcept(rating) -> #(rate_concept(m, rating), [])
+    keymap.ChatSubmit -> #(chat_submit(m), [])
+    keymap.ChatEnd -> #(end_chat(m, False), [])
+    keymap.ChatSkip -> #(end_chat(m, True), [])
+    keymap.ToggleChat(in_concepts) -> {
+      let store = m.guest.concepts
+      let settings = case in_concepts {
+        True ->
+          concept.Settings(
+            ..store.settings,
+            chat_concepts: !store.settings.chat_concepts,
+          )
+        False ->
+          concept.Settings(
+            ..store.settings,
+            chat_drills: !store.settings.chat_drills,
+          )
+      }
+      let m =
+        Model(
+          ..m,
+          guest: store.Guest(
+            ..m.guest,
+            concepts: concept.Store(..store, settings:),
+          ),
+        )
+        |> save_guest
+      #(say(m, chat_text(settings)), [])
+    }
   }
+}
+
+/// Whether the check for understanding comes before the code, as a line.
+pub fn chat_text(s: concept.Settings) -> String {
+  let on = fn(b) {
+    case b {
+      True -> "on"
+      False -> "off"
+    }
+  }
+  "check for understanding: "
+  <> on(s.chat_concepts)
+  <> " in concept sessions, "
+  <> on(s.chat_drills)
+  <> " on other drills"
 }
 
 fn in_sitting(m: Model, then: fn(Sitting) -> Step) -> Step {
@@ -1369,7 +1531,15 @@ fn move(m: Model, ctx: Context, motion: Motion) -> Model {
         ..m,
         help: option.map(m.help, fn(at) { int.max(0, at + rows_of(motion)) }),
       )
+    keymap.ConceptList ->
+      Model(
+        ..m,
+        concepts: option.map(m.concepts, fn(cursor) {
+          moved(cursor, list.length(concept.all()), motion)
+        }),
+      )
     keymap.DrillCode(_, _)
+    | keymap.DrillStep(_)
     | keymap.DrillQuiz
     | keymap.DrillSolutionOverEditor(_) -> scroll(m, rows_of(motion))
     _ -> m
@@ -1613,6 +1783,16 @@ fn plural(n: Int, noun: String) -> String {
 // --- a sitting --------------------------------------------------------------------
 
 fn start_sitting(m: Model, refs: List(ProblemRef), studying: Bool) -> Model {
+  begin(m, refs, studying, None)
+}
+
+/// A sitting over `refs`, as a concept session when `session` is one.
+fn begin(
+  m: Model,
+  refs: List(ProblemRef),
+  studying: Bool,
+  session: Option(Session),
+) -> Model {
   case refs {
     [] -> m
     [first, ..] ->
@@ -1620,33 +1800,38 @@ fn start_sitting(m: Model, refs: List(ProblemRef), studying: Bool) -> Model {
         Ok(#(p, draft)) ->
           Model(
             ..m,
-            sitting: Some(Sitting(
-              refs:,
-              index: 0,
-              studying:,
-              ref: first,
-              problem: p,
-              draft:,
-              run: web.RunIdle,
-              run_id: 0,
-              pane: CodePane,
-              last_pane: PromptPane,
-              zoomed: False,
-              numbered: False,
-              revealed: False,
-              solution: best_solution(p),
-              peeked: False,
-              chosen: None,
-              scroll: #(0, 0, 0),
-              started_ms: sys.now_ms(),
-              editing: None,
-              term: None,
-              collapsed: False,
-              graded: [],
-              grading: False,
-              done: False,
-              returning: [],
-              waiting: False,
+            sitting: Some(opened(
+              m,
+              Sitting(
+                refs:,
+                index: 0,
+                studying:,
+                ref: first,
+                problem: p,
+                draft:,
+                run: web.RunIdle,
+                run_id: 0,
+                pane: CodePane,
+                last_pane: PromptPane,
+                zoomed: False,
+                numbered: False,
+                revealed: False,
+                solution: best_solution(p),
+                peeked: False,
+                chosen: None,
+                scroll: #(0, 0, 0),
+                started_ms: sys.now_ms(),
+                editing: None,
+                term: None,
+                collapsed: False,
+                graded: [],
+                grading: False,
+                done: False,
+                returning: [],
+                waiting: False,
+                concept: session,
+                chat: None,
+              ),
             )),
             last_screen: Some(m.screen),
             screen: screen.Drill,
@@ -1715,7 +1900,8 @@ fn advance_at(
             Ok(#(p, draft)) ->
               Model(
                 ..m,
-                sitting: Some(
+                sitting: Some(opened(
+                  m,
                   Sitting(
                     ..s,
                     refs:,
@@ -1737,7 +1923,7 @@ fn advance_at(
                     returning: later,
                     waiting: False,
                   ),
-                ),
+                )),
               )
             Error(Nil) -> m
           }
@@ -2410,6 +2596,7 @@ fn grade(m: Model, s: Sitting, rating: fsrs.Rating) -> Step {
 /// with code to run, up and not over.
 fn watched(m: Model) -> Option(Sitting) {
   case m.sitting {
+    Some(Sitting(concept: Some(Session(asking: True, ..)), ..)) -> None
     Some(s) if !s.done && !s.waiting ->
       case coached(m, s) {
         True -> Some(s)
@@ -2450,7 +2637,8 @@ fn shows(c: coach.Coach) -> #(Bool, Int, Int, Bool, Bool) {
 /// A new drill: the coach starts over on it, in a fresh process.
 fn on_drill_coach(c: coach.Coach, s: Sitting, now: Int) -> coach.Coach {
   let id = coach.drill_id(s.problem.title, s.problem.language)
-  case c.drill == Some(id) {
+  let concept = brief(s)
+  case c.drill == Some(id) && c.concept == concept {
     True -> c
     False -> {
       let c = case c.process {
@@ -2460,9 +2648,23 @@ fn on_drill_coach(c: coach.Coach, s: Sitting, now: Int) -> coach.Coach {
         }
         _ -> c
       }
-      coach.for_drill(c, id, current_code(s), now)
+      coach.for_drill(c, id, current_code(s), now, concept)
     }
   }
+}
+
+/// The concept session the drill is a step of, as the coach is told it.
+fn brief(s: Sitting) -> Option(coach.Brief) {
+  option.map(s.concept, fn(session) {
+    coach.Brief(
+      id: session.id,
+      title: session.title,
+      summary: session.summary,
+      step: s.index + 1,
+      of: list.length(s.refs),
+      record: session.record,
+    )
+  })
 }
 
 /// The code as the learner has it now: nvim's live buffer, another editor's
@@ -2551,10 +2753,11 @@ fn coach_step(m: Model, s: Sitting, now: Int) -> Model {
             None, True -> None
           },
           record: c.record,
+          concept: c.concept,
         )
       case coach.send(id, coach.turn_text(turn)) {
         True -> {
-          option.map(c.drill, coach.log_turn(_, reason, c.code))
+          coach.log_turn(c, reason, c.code)
           Model(..m, coach: coach.sent(c, reason, now))
         }
         False -> Model(..m, coach: coach.failed(c, "its input closed", now))
@@ -2599,33 +2802,29 @@ fn coach_replied(m: Model, id: Int, text: String, is_error: Bool) -> Model {
         Some(flight) -> now - flight.sent_at
         None -> 0
       }
-      let m = case is_error, coach.parse_reply(text) {
-        False, Ok(reply) -> {
+      let m = case c.in_flight, is_error, coach.parse_reply(text) {
+        Some(coach.InFlight(reason: coach.Clarify(_), ..)), _, _ ->
+          chat_answered(m, text, is_error, took)
+        _, False, Ok(reply) -> {
           let c = coach.answered(c, reply, now)
           let stale = case coach.shown(c) {
             Some(said) if said.at == now -> said.stale
             _ -> False
           }
-          option.map(c.drill, coach.log_reply(_, reply, took, stale))
+          coach.log_reply(c, reply, took, stale)
           Model(..m, coach: c)
         }
-        True, _ -> {
-          option.map(
-            c.drill,
-            coach.log(_, "failed", [
-              #("text", json.string(string.slice(text, 0, 300))),
-            ]),
-          )
+        _, True, _ -> {
+          coach.log_here(c, "failed", [
+            #("text", json.string(string.slice(text, 0, 300))),
+          ])
           Model(..m, coach: coach.lost(c))
           |> say("coach: " <> string.slice(text, 0, 120))
         }
-        False, Error(Nil) -> {
-          option.map(
-            c.drill,
-            coach.log(_, "unreadable", [
-              #("text", json.string(string.slice(text, 0, 300))),
-            ]),
-          )
+        _, False, Error(Nil) -> {
+          coach.log_here(c, "unreadable", [
+            #("text", json.string(string.slice(text, 0, 300))),
+          ])
           Model(..m, coach: coach.lost(c))
         }
       }
@@ -2660,7 +2859,7 @@ fn coach_ran(m: Model, state: web.RunState) -> Model {
     False, Some(s) -> {
       let now = sys.now_ms()
       let c = on_drill_coach(m.coach, s, now)
-      option.map(c.drill, coach.log_run(_, state))
+      coach.log_run(c, state)
       let c = coach.Coach(..c, run_news: coach.run_text(state))
       let c = coach.saw(c, current_code(s), now)
       coach_step(Model(..m, coach: coach.want(c, coach.AfterRun)), s, now)
@@ -2689,10 +2888,354 @@ fn stop_coach(m: Model) -> Model {
 /// The key that does a coach action in the drill as it is now.
 pub fn coach_key(m: Model, action: Action) -> String {
   case context(m) {
-    keymap.DrillCode(..) as ctx -> keymap.key_for(ctx, m.prefix_key, action)
+    keymap.DrillCode(..) as ctx | keymap.DrillStep(..) as ctx ->
+      keymap.key_for(ctx, m.prefix_key, action)
     _ ->
       keys.tmux_name(m.prefix_key)
       <> " "
       <> keymap.key_for(keymap.Prefixed, m.prefix_key, action)
   }
+}
+
+// --- concept sessions -------------------------------------------------------------
+//
+// A concept session is a sitting whose drills are three or four steps of one
+// concept, picked from the record (`concept.pick`), with no grade per step:
+// `n` moves on, and after the last the concept's card is rated once.
+
+/// A drill just opened in the sitting: a concept's step starts from its
+/// starter, and the check for understanding comes first where it is wanted.
+fn opened(m: Model, s: Sitting) -> Sitting {
+  let s = case s.concept {
+    Some(_) -> Sitting(..s, draft: starter(s.problem))
+    None -> s
+  }
+  case chat_wanted(m, s) {
+    True -> Sitting(..s, chat: Some(Chat(input.state_new(), [])))
+    False -> Sitting(..s, chat: None)
+  }
+}
+
+/// The chat before the code: only with the coach on and watching the
+/// drill, in a concept session or (if turned on) any drill.
+pub fn chat_wanted(m: Model, s: Sitting) -> Bool {
+  let settings = m.guest.concepts.settings
+  coached(m, s)
+  && case s.concept {
+    Some(_) -> settings.chat_concepts
+    None -> settings.chat_drills
+  }
+}
+
+fn starter(p: Problem) -> String {
+  option.map(p.check, fn(c) { c.starter }) |> option.unwrap("")
+}
+
+/// A key typed into the chat's line.
+fn chat_key(state: input.InputState, raw: String) -> input.InputState {
+  case raw, keys.printable(raw) {
+    "backspace", _ -> input.backspace(state)
+    "left", _ -> input.move_cursor_left(state)
+    "right", _ -> input.move_cursor_right(state)
+    "home", _ -> input.move_to_start(state)
+    "end", _ | "ctrl+e", _ -> input.move_to_end(state)
+    "ctrl+k", _ -> input.delete_to_end(state)
+    "ctrl+u", _ -> input.clear_state(state)
+    _, Ok(char) -> input.insert_char(chat_widget(), state, char)
+    _, Error(Nil) -> state
+  }
+}
+
+/// A session of `c`: the steps the record says are weakest, in the
+/// concept's order.
+pub fn start_concept(m: Model, c: catalogue.Concept) -> Model {
+  let lines = concept.read_record(c.id)
+  let steps =
+    concept.pick(c.steps, concept.history(lines))
+    |> list.filter(fn(stem) { result.is_ok(concept_track.ref_for(stem)) })
+  case list.filter_map(steps, concept_track.ref_for) {
+    [] -> say(m, "no steps to play for " <> c.title)
+    refs ->
+      begin(
+        m,
+        refs,
+        False,
+        Some(Session(
+          id: c.id,
+          title: c.title,
+          summary: c.summary,
+          record: concept.summarize(lines),
+          started: sys.now_ms(),
+          steps:,
+          played: [],
+          runs: 0,
+          passed: False,
+          asked: 0,
+          asking: False,
+          rated: None,
+        )),
+      )
+  }
+}
+
+/// Every concept with its card, if it has one: for the concepts list.
+pub fn concept_rows(
+  m: Model,
+) -> List(#(catalogue.Concept, Option(concept.Card))) {
+  list.map(concept.all(), fn(c) {
+    #(c, concept.card_for(m.guest.concepts, c.id))
+  })
+}
+
+/// A run of a concept's step came back: it counts, and a pass is kept.
+fn step_ran(m: Model, state: web.RunState) -> Model {
+  with_sitting(m, fn(s) {
+    case s.concept {
+      Some(session) ->
+        Sitting(
+          ..s,
+          concept: Some(
+            Session(
+              ..session,
+              runs: session.runs + 1,
+              passed: session.passed || web.run_passed(state),
+            ),
+          ),
+        )
+      None -> s
+    }
+  })
+}
+
+/// The step is over: the record keeps how it went, its draft goes (the next
+/// session starts it fresh), and the next step opens, or after the last
+/// the rating question.
+fn next_step(m: Model) -> Model {
+  case m.sitting {
+    Some(Sitting(concept: Some(session), ..) as s) -> {
+      let step =
+        list.drop(session.steps, s.index) |> list.first |> result.unwrap("")
+      let on_this =
+        m.coach.drill
+        == Some(coach.drill_id(s.problem.title, s.problem.language))
+      let hints = case on_this {
+        True ->
+          list.count(m.coach.said, fn(said) {
+            said.reply.kind == coach.Hint || said.reply.kind == coach.Mistake
+          })
+        False -> 0
+      }
+      let result =
+        StepResult(
+          step:,
+          title: s.problem.title,
+          passed: session.passed,
+          runs: session.runs,
+          hints:,
+          peeked: s.peeked,
+          asked: session.asked,
+        )
+      concept.log(session.id, "step", [
+        #("session", json.int(session.started)),
+        #("step", json.string(step)),
+        #("title", json.string(s.problem.title)),
+        #("passed", json.bool(result.passed)),
+        #("runs", json.int(result.runs)),
+        #("hints", json.int(hints)),
+        #("peeked", json.bool(result.peeked)),
+        #("questions", json.int(result.asked)),
+      ])
+      let session =
+        Session(
+          ..session,
+          played: [result, ..session.played],
+          runs: 0,
+          passed: False,
+          asked: 0,
+        )
+      let m =
+        drop_draft(m, s.ref)
+        |> with_sitting(fn(s) {
+          Sitting(..s, concept: Some(session), chat: None, editing: None)
+        })
+      case s.index + 1 < list.length(s.refs) {
+        True -> advance_at(m, None, sys.now_ms())
+        False ->
+          with_sitting(m, fn(s) {
+            Sitting(..s, concept: Some(Session(..session, asking: True)))
+          })
+      }
+    }
+    _ -> m
+  }
+}
+
+/// A step's draft goes when the step is over, as a grade takes a drill's.
+fn drop_draft(m: Model, ref: ProblemRef) -> Model {
+  let m =
+    Model(
+      ..m,
+      shared: web.Model(
+        ..m.shared,
+        drafts: guest.drop_draft(m.shared.drafts, ref),
+      ),
+    )
+  case m.shared.mode {
+    web.Guest -> {
+      let local =
+        guest.Local(
+          ..m.guest.local,
+          drafts: guest.drop_draft(m.guest.local.drafts, ref),
+        )
+      Model(..m, guest: store.Guest(..m.guest, local:)) |> save_guest
+    }
+    web.Account(_) -> m
+  }
+}
+
+/// The one question at the end of a concept session: the rating reviews
+/// the concept's card on the concept scheduler, and the session goes in
+/// the record.
+fn rate_concept(m: Model, rating: fsrs.Rating) -> Model {
+  case m.sitting {
+    Some(Sitting(concept: Some(Session(asking: True, ..) as session), ..)) -> {
+      let moment = now()
+      let #(concepts, card) =
+        concept.review(m.guest.concepts, session.id, rating, moment)
+      let seconds = fsrs.interval_seconds(card.card, moment)
+      let played = list.reverse(session.played)
+      concept.log(session.id, "session", [
+        #("session", json.int(session.started)),
+        #("steps", json.array(played, fn(r) { json.string(r.step) })),
+        #("passes", json.int(list.count(played, fn(r) { r.passed }))),
+        #("hints", json.int(list.fold(played, 0, fn(n, r) { n + r.hints }))),
+        #("questions", json.int(list.fold(played, 0, fn(n, r) { n + r.asked }))),
+        #("rating", json.string(concept.rating_name(rating))),
+        #("due_s", json.int(seconds)),
+      ])
+      Model(..m, guest: store.Guest(..m.guest, concepts:))
+      |> save_guest
+      |> with_sitting(fn(s) {
+        Sitting(
+          ..s,
+          done: True,
+          concept: Some(
+            Session(..session, asking: False, rated: Some(#(rating, seconds))),
+          ),
+        )
+      })
+    }
+    _ -> m
+  }
+}
+
+// --- the check for understanding ----------------------------------------------------
+
+/// A question for the coach is out, or waiting to go.
+pub fn chat_waiting(m: Model) -> Bool {
+  case m.coach.in_flight, m.coach.pending {
+    Some(coach.InFlight(reason: coach.Clarify(_), ..)), _ -> True
+    _, Some(coach.Clarify(_)) -> True
+    _, _ -> False
+  }
+}
+
+/// ↵ in the chat: what was typed goes to the coach; an empty line ends the
+/// chat and opens the code.
+fn chat_submit(m: Model) -> Model {
+  case m.sitting {
+    Some(Sitting(chat: Some(chat), ..) as s) ->
+      case string.trim(chat.input.value), chat_waiting(m) {
+        "", _ -> end_chat(m, False)
+        _, True -> say(m, "the coach is still answering")
+        text, False -> {
+          let now = sys.now_ms()
+          let c = on_drill_coach(m.coach, s, now)
+          // Asking is a reason to try a coach that gave up again.
+          let c = case c.process {
+            coach.Failed(_, reason) ->
+              coach.Coach(..c, failures: 0, process: coach.Failed(0, reason))
+            _ -> c
+          }
+          coach.log_here(c, "ask", [#("text", json.string(text))])
+          let m =
+            Model(..m, coach: coach.want(c, coach.Clarify(text)))
+            |> with_sitting(fn(s) {
+              Sitting(
+                ..s,
+                chat: Some(Chat(
+                  input: input.state_new(),
+                  said: list.append(chat.said, [#(True, text)]),
+                )),
+                concept: option.map(s.concept, fn(session) {
+                  Session(..session, asked: session.asked + 1)
+                }),
+              )
+            })
+          coach_step(m, s, now)
+        }
+      }
+    _ -> m
+  }
+}
+
+/// The chat ends (or is skipped) and the code pane opens.
+fn end_chat(m: Model, skipped: Bool) -> Model {
+  case m.sitting {
+    Some(Sitting(chat: Some(chat), ..) as s) -> {
+      let c = on_drill_coach(m.coach, s, sys.now_ms())
+      coach.log_here(c, "chat", [
+        #("skipped", json.bool(skipped)),
+        #("questions", json.int(list.count(chat.said, fn(said) { said.0 }))),
+      ])
+      Model(..m, coach: c)
+      |> with_sitting(fn(s) {
+        Sitting(..s, chat: None, pane: CodePane, last_pane: s.pane)
+      })
+    }
+    _ -> m
+  }
+}
+
+/// The coach's answer to a question in the chat: shown there and logged.
+/// The chat may have ended while it was out: then it is only logged.
+fn chat_answered(m: Model, text: String, is_error: Bool, took: Int) -> Model {
+  let c = m.coach
+  let answer = case is_error {
+    True -> Error(Nil)
+    False -> coach.parse_answer(text)
+  }
+  let #(c, line) = case answer {
+    Ok(answer) -> {
+      coach.log_here(c, "answer", [
+        #("text", json.string(answer)),
+        #("ms", json.int(took)),
+      ])
+      #(coach.Coach(..c, in_flight: None, failures: 0), answer)
+    }
+    Error(Nil) -> {
+      coach.log_here(
+        c,
+        case is_error {
+          True -> "failed"
+          False -> "unreadable"
+        },
+        [#("text", json.string(string.slice(text, 0, 300)))],
+      )
+      #(coach.lost(c), "(no answer came: ask again, or start coding)")
+    }
+  }
+  Model(..m, coach: c)
+  |> with_sitting(fn(s) {
+    case s.chat {
+      Some(chat) ->
+        Sitting(
+          ..s,
+          chat: Some(
+            Chat(..chat, said: list.append(chat.said, [#(False, line)])),
+          ),
+        )
+      None -> s
+    }
+  })
 }
