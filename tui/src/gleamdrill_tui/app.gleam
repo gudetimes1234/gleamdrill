@@ -46,6 +46,7 @@ import gleamdrill_tui/screen.{type Screen}
 import gleamdrill_tui/store
 import gleamdrill_tui/sys
 import gleamdrill_tui/term_keys
+import gleamdrill_tui/theme.{type Theme}
 import wire.{type ProblemRef}
 
 // --- the model ------------------------------------------------------------------
@@ -90,6 +91,8 @@ pub type Model {
     concepts: Option(Int),
     /// The concepts list's group: the last one chosen, while the app runs.
     concept_group: String,
+    /// The colours, at the terminal's depth (`theme.detect`).
+    theme: Theme,
     quit: Bool,
   )
 }
@@ -404,6 +407,7 @@ pub fn new(guest: store.Guest, writable: Bool, prefix_key: String) -> Model {
     coachd: coachd.new(),
     concepts: None,
     concept_group: concept.groups() |> list.first |> result.unwrap(""),
+    theme: theme.detect(),
     quit: False,
   )
 }

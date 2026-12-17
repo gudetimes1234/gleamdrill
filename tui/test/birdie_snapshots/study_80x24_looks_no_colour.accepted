@@ -1,0 +1,36 @@
+---
+version: 2.0.3
+title: study 80x24 looks no colour
+---
+aabbbbbbbbbbbbbbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+a.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb..............................a
+a.ccccccccccccccccccccccccccccccccccccccccccccccc..............................a
+a..............................................................................a
+a.ddeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee.a
+a.bbaaa......aaaaaa.a.aaaaaaa........aaaaa.aaaaaaa...........................a.a
+a.bbaaa......aaaaaa.a.aaaaaaa........aaa.aaa.................................a.a
+a.bbaaa......aaa.aaaaaaaa............aaaaa.aaaaaaaaaa........................a.a
+a.bbaaa......aaaaaaa.aaaaaa..........aaaa.aaaa.aa.aaa.aaa.aaaa.aaaaa.........a.a
+a..............................................................................a
+a..............................................................................a
+a..............................................................................a
+a..............................................................................a
+a..............................................................................a
+a..............................................................................a
+a..............................................................................a
+a..............................................................................a
+a..............................................................................a
+a..............................................................................a
+a..............................................................................a
+a..............................................................................a
+a..............................................................................a
+aaaaaaaaaaa.a.aaaaa.a.aaa.aaaa.a.a.aaaaaaa.aaa.a.a.aaaa.a.a.aaaaaaaa.a.a.aaaa.aa
+.aaa.a.ddddddddd..bbbbbbbbbbbbbbbb
+
+a  fg default bg default
+b  fg default bg default bold
+c  fg default bg default dim
+d  fg default bg default bold reverse
+e  fg default bg default reverse
+
+cursor: none

@@ -41,11 +41,11 @@ a.bb.........jjjjjj.jjjjjj...........kkkk.kkkkk.kkkkkkkkk.kkkkk.................
 a.bb.........jjjjjj.jjjjjj...........kkkkkk.kk.kkk.kkkkkk.kkkkkk...................nnnn................................a
 a.bbiii......jjjjjj.jjjj.............kkkkkkk.kkkkkk.kkkk...........................llll................................a
 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.j.jjjjjj.j.j.jjj.j.j.jjj.jjj.j.j.jjjjjjjj.j.jjj.jjjjj.j.jjj.jjjj.j.j.jjjj.aa
-oooooooooooooopfffffffqqrrrrrrrssssssssssqqrrrrrrrqqrrrrrrrqqrrrrrrqqrrrrrrrrrrppttttttttttttttttppppppppppppppppppppppp
+oooooooooooooo..jjj.j..c.jjjjj.pppppppppp.c.jjjjj..c.jjjjj..c.jjjj..c.jjjjjjjj...qqqqqqqqqqqqqqqq
 
 a  fg #cba6f7 bg default
 b  fg #cba6f7 bg default bold
-c  fg #6c7086 bg default
+c  fg #7f849c bg default
 d  fg #cba6f7 bg #313244 bold
 e  fg #89b4fa bg #313244
 f  fg #a6adc8 bg #313244
@@ -57,11 +57,8 @@ k  fg #cdd6f4 bg default
 l  fg #a6e3a1 bg default
 m  fg #f9e2af bg default
 n  fg #f38ba8 bg default
-o  fg #181825 bg #a6e3a1 bold
-p  fg #cdd6f4 bg #181825
-q  fg #6c7086 bg #181825
-r  fg #a6adc8 bg #181825
-s  fg #181825 bg #cba6f7 bold
-t  fg #f9e2af bg #181825 bold
+o  fg #a6e3a1 bg default bold reverse
+p  fg #cba6f7 bg default bold reverse
+q  fg #f9e2af bg default bold
 
 cursor: none

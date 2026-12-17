@@ -39,46 +39,17 @@ import gleamdrill_tui/screen.{Browse, Drill, Queue, Settings, Stats, Study, Tour
 import gleamdrill_tui/store
 import gleamdrill_tui/sys
 import gleamdrill_tui/term_view
+import gleamdrill_tui/theme.{type Theme}
 import wire.{type ProblemRef}
 
-// --- the palette ----------------------------------------------------------------
+// --- looks -----------------------------------------------------------------------
 
-/// The terminal's own background: it respects the user's theme, and an empty
-/// cell costs nothing to draw.
-const base = style.Default
-
-const mantle = style.Rgb(0x18, 0x18, 0x25)
-
-const surface = style.Rgb(0x31, 0x32, 0x44)
-
-const overlay = style.Rgb(0x6c, 0x70, 0x86)
-
-const subtext = style.Rgb(0xa6, 0xad, 0xc8)
-
-const ink = style.Rgb(0xcd, 0xd6, 0xf4)
-
-const mauve = style.Rgb(0xcb, 0xa6, 0xf7)
-
-const green = style.Rgb(0xa6, 0xe3, 0xa1)
-
-const red = style.Rgb(0xf3, 0x8b, 0xa8)
-
-const peach = style.Rgb(0xfa, 0xb3, 0x87)
-
-const yellow = style.Rgb(0xf9, 0xe2, 0xaf)
-
-const blue = style.Rgb(0x89, 0xb4, 0xfa)
-
-const sky = style.Rgb(0x89, 0xdc, 0xeb)
-
-const overlay2 = style.Rgb(0x93, 0x99, 0xb2)
-
-fn look(fg: style.Color, bg: style.Color) -> Style {
-  style.new(fg, bg, style.none())
+fn look(t: Theme, token: theme.Token) -> Style {
+  theme.fg(t, token)
 }
 
-fn bold(fg: style.Color, bg: style.Color) -> Style {
-  style.new(fg, bg, style.bold())
+fn bold(t: Theme, token: theme.Token) -> Style {
+  theme.bold(t, token)
 }
 
 /// A paragraph of a pane, in one style, or a line of code in runs of
@@ -89,16 +60,16 @@ type Line {
   Spans(text: String, runs: List(#(String, Style)))
 }
 
-fn plain(text: String) -> Line {
-  Line(text, look(ink, base))
+fn plain(t: Theme, text: String) -> Line {
+  Line(text, look(t, theme.Text))
 }
 
-fn dim(text: String) -> Line {
-  Line(text, look(overlay, base))
+fn dim(t: Theme, text: String) -> Line {
+  Line(text, look(t, theme.Dim))
 }
 
-fn coloured(text: String, colour: style.Color) -> Line {
-  Line(text, look(colour, base))
+fn coloured(t: Theme, text: String, token: theme.Token) -> Line {
+  Line(text, look(t, token))
 }
 
 // --- primitives -----------------------------------------------------------------
@@ -201,7 +172,7 @@ fn take_row(
       take_row(row_rest, cells_rest, [#(g, st), ..acc])
     [_, ..], [_, ..cells_rest] -> take_row(row, cells_rest, acc)
     [g, ..row_rest], [] ->
-      take_row(row_rest, [], [#(g, look(ink, base)), ..acc])
+      take_row(row_rest, [], [#(g, style.default_style()), ..acc])
   }
 }
 
@@ -281,29 +252,31 @@ fn drop_runs(runs: List(#(String, Style)), n: Int) -> List(#(String, Style)) {
 }
 
 /// A token's colour: the web editor's Catppuccin Mocha highlight style.
-fn token_look(kind: highlight.Kind) -> Style {
+fn token_look(t: Theme, kind: highlight.Kind) -> Style {
   case kind {
-    highlight.Plain | highlight.Variable | highlight.Property -> look(ink, base)
-    highlight.Keyword -> look(mauve, base)
-    highlight.Str -> look(green, base)
-    highlight.Comment -> style.new(overlay, base, style.italic())
-    highlight.Number | highlight.Atom -> look(peach, base)
-    highlight.TypeName | highlight.Meta -> look(yellow, base)
-    highlight.Def -> look(blue, base)
-    highlight.Builtin -> look(red, base)
-    highlight.Operator -> look(sky, base)
-    highlight.Bracket -> look(overlay2, base)
+    highlight.Plain | highlight.Variable | highlight.Property ->
+      look(t, theme.Text)
+    highlight.Keyword -> look(t, theme.Accent)
+    highlight.Str -> look(t, theme.Success)
+    highlight.Comment -> theme.italic(t, theme.Comment)
+    highlight.Number | highlight.Atom -> look(t, theme.Attention)
+    highlight.TypeName | highlight.Meta -> look(t, theme.Warning)
+    highlight.Def -> look(t, theme.Info)
+    highlight.Builtin -> look(t, theme.Error)
+    highlight.Operator -> look(t, theme.Info)
+    highlight.Bracket -> look(t, theme.Bracket)
   }
 }
 
 /// `code`'s lines in their colours.
 fn coloured_code(
+  t: Theme,
   language: problem.Language,
   code: String,
 ) -> List(List(#(String, Style))) {
   highlight.lines(language, code)
   |> list.map(fn(runs) {
-    list.map(runs, fn(run) { #(run.0, token_look(run.1)) })
+    list.map(runs, fn(run) { #(run.0, token_look(t, run.1)) })
   })
 }
 
@@ -341,6 +314,7 @@ fn lines(buf: Buffer, area: Rect, content: List(Line), offset: Int) -> Buffer {
 /// Drawn a row at a time: etui's `block` sets each border cell on its own,
 /// which costs a copy of the whole frame per cell.
 fn framed(
+  t: Theme,
   buf: Buffer,
   area: Rect,
   title: String,
@@ -355,13 +329,10 @@ fn framed(
     True -> #(buf, geometry.rect_new(x, y, 0, 0))
     False -> {
       let edge =
-        look(
-          case active {
-            True -> mauve
-            False -> surface
-          },
-          base,
-        )
+        look(t, case active {
+          True -> theme.Accent
+          False -> theme.Border
+        })
       let label = clip(" " <> title <> " ", w - 4)
       let top =
         "╭─" <> label <> string.repeat("─", w - 3 - width_of(label)) <> "╮"
@@ -371,8 +342,8 @@ fn framed(
         |> buffer.set_string(geometry.Position(x, y), top, edge)
         |> buffer.set_string(geometry.Position(x, y + h - 1), bottom, edge)
         |> buffer.set_string(geometry.Position(x + 2, y), label, case active {
-          True -> bold(mauve, base)
-          False -> look(subtext, base)
+          True -> bold(t, theme.Accent)
+          False -> look(t, theme.Subtle)
         })
       let buf = case foot {
         "" -> buf
@@ -382,7 +353,7 @@ fn framed(
             buf,
             geometry.Position(x + w - 2 - width_of(note), y + h - 1),
             note,
-            look(subtext, base),
+            look(t, theme.Subtle),
           )
         }
       }
@@ -414,10 +385,11 @@ fn spinner(m: Model) -> String {
 /// A selectable list, scrolled to keep the cursor on screen. Each row is
 /// its columns, already padded.
 fn rows(
+  t: Theme,
   buf: Buffer,
   area: Rect,
   items: List(a),
-  row: fn(a) -> List(#(String, style.Color)),
+  row: fn(a) -> List(#(String, theme.Token)),
   cursor: Int,
 ) -> Buffer {
   let height = area.size.height
@@ -429,9 +401,11 @@ fn rows(
     let columns = row(item)
     let y = area.position.y + i
     let selected = i + offset == cursor
-    let bg = case selected {
-      True -> surface
-      False -> base
+    let in_row = fn(token) {
+      case selected {
+        True -> theme.selected(t, token)
+        False -> look(t, token)
+      }
     }
     let buf = case selected {
       True ->
@@ -441,7 +415,7 @@ fn rows(
           y,
           area.size.width,
           string.repeat(" ", area.size.width),
-          look(ink, bg),
+          in_row(theme.Text),
         )
       False -> buf
     }
@@ -449,13 +423,17 @@ fn rows(
       True -> "▶ "
       False -> "  "
     }
-    let buf = print(buf, area.position.x, y, 2, marker, bold(mauve, bg))
+    let buf =
+      print(buf, area.position.x, y, 2, marker, case selected {
+        True -> theme.selected_bold(t, theme.Accent)
+        False -> bold(t, theme.Accent)
+      })
     let #(buf, _) =
       list.fold(columns, #(buf, area.position.x + 2), fn(acc, column) {
         let #(buf, x) = acc
         let #(cell, colour) = column
         let room = area.position.x + area.size.width - x
-        #(print(buf, x, y, room, cell, look(colour, bg)), x + width_of(cell))
+        #(print(buf, x, y, room, cell, in_row(colour)), x + width_of(cell))
       })
     buf
   })
@@ -469,35 +447,35 @@ fn pad(s: String, width: Int) -> String {
   }
 }
 
-fn difficulty(ref: ProblemRef) -> #(String, style.Color) {
+fn difficulty(ref: ProblemRef) -> #(String, theme.Token) {
   case problems.difficulty_of(ref) {
-    Some(problem.Easy) -> #("Easy", green)
-    Some(problem.Medium) -> #("Medium", yellow)
-    Some(problem.Hard) -> #("Hard", red)
-    None -> #("", overlay)
+    Some(problem.Easy) -> #("Easy", theme.Success)
+    Some(problem.Medium) -> #("Medium", theme.Warning)
+    Some(problem.Hard) -> #("Hard", theme.Error)
+    None -> #("", theme.Dim)
   }
 }
 
-fn card_state(m: Model, ref: ProblemRef) -> #(String, style.Color) {
+fn card_state(m: Model, ref: ProblemRef) -> #(String, theme.Token) {
   case web.card_for(m.shared, ref) {
-    None -> #("", overlay)
-    Some(card) if card.suspended -> #("parked", overlay)
-    Some(card) if card.reps == 0 -> #("new", blue)
+    None -> #("", theme.Dim)
+    Some(card) if card.suspended -> #("parked", theme.Dim)
+    Some(card) if card.reps == 0 -> #("new", theme.Info)
     Some(card) ->
       case fsrs.interval_seconds(card.card, timestamp.system_time()) {
-        seconds if seconds <= 0 -> #("due", peach)
-        seconds -> #("in " <> format.interval(seconds), green)
+        seconds if seconds <= 0 -> #("due", theme.Attention)
+        seconds -> #("in " <> format.interval(seconds), theme.Success)
       }
   }
 }
 
-fn ref_row(m: Model, ref: ProblemRef) -> List(#(String, style.Color)) {
+fn ref_row(m: Model, ref: ProblemRef) -> List(#(String, theme.Token)) {
   let #(state, state_colour) = card_state(m, ref)
   let #(level, level_colour) = difficulty(ref)
   [
     #(pad(state, 9), state_colour),
-    #(pad(ref.subcategory, 24), subtext),
-    #(pad(ref.title, 46), ink),
+    #(pad(ref.subcategory, 24), theme.Subtle),
+    #(pad(ref.title, 46), theme.Text),
     #(level, level_colour),
   ]
 }
@@ -606,9 +584,11 @@ fn next_due(m: Model) -> String {
 }
 
 fn study(buf: Buffer, area: Rect, m: Model) -> Buffer {
-  let #(buf, inner) = framed(buf, area, title(m, "study"), page_hints(m), True)
+  let t = m.theme
+  let #(buf, inner) =
+    framed(t, buf, area, title(m, "study"), page_hints(m), True)
   case m.loading {
-    True -> lines(buf, inner, [dim(spinner(m) <> " loading your cards…")], 0)
+    True -> lines(buf, inner, [dim(t, spinner(m) <> " loading your cards…")], 0)
     False -> {
       let refs = app.today(m)
       let today = m.shared.today
@@ -634,10 +614,10 @@ fn study(buf: Buffer, area: Rect, m: Model) -> Buffer {
             <> " reviewed, "
             <> int.to_string(today.new_introduced)
             <> " new seen",
-          bold(ink, base),
+          bold(t, theme.Text),
         ),
-        dim(more),
-        plain(""),
+        dim(t, more),
+        plain(t, ""),
       ]
       let buf = lines(buf, inner, header, 0)
       let list_area =
@@ -653,21 +633,24 @@ fn study(buf: Buffer, area: Rect, m: Model) -> Buffer {
             buf,
             list_area,
             [
-              plain("Nothing to study right now." <> next_due(m)),
-              plain(""),
+              plain(t, "Nothing to study right now." <> next_due(m)),
+              plain(t, ""),
               dim(
+                t,
                 pad(key(m, keymap.StudyList, keymap.StarterSet), 9)
-                <> "queue a starter set of easy drills",
+                  <> "queue a starter set of easy drills",
               ),
               dim(
+                t,
                 pad(app.window_keys(m, Browse), 9)
-                <> "browse every drill; "
-                <> key(m, keymap.BrowseList, keymap.Add)
-                <> " adds one, "
-                <> key(m, keymap.BrowseList, keymap.AddAll)
-                <> " all shown",
+                  <> "browse every drill; "
+                  <> key(m, keymap.BrowseList, keymap.Add)
+                  <> " adds one, "
+                  <> key(m, keymap.BrowseList, keymap.AddAll)
+                  <> " all shown",
               ),
               dim(
+                t,
                 pad(
                   prefix_name(m)
                     <> " "
@@ -678,13 +661,14 @@ fn study(buf: Buffer, area: Rect, m: Model) -> Buffer {
                   ),
                   9,
                 )
-                <> "pick another track",
+                  <> "pick another track",
               ),
             ],
             0,
           )
         _ ->
           rows(
+            t,
             buf,
             list_area,
             refs,
@@ -697,19 +681,22 @@ fn study(buf: Buffer, area: Rect, m: Model) -> Buffer {
 }
 
 fn browse(buf: Buffer, area: Rect, m: Model) -> Buffer {
-  let #(buf, inner) = framed(buf, area, title(m, "browse"), page_hints(m), True)
+  let t = m.theme
+  let #(buf, inner) =
+    framed(t, buf, area, title(m, "browse"), page_hints(m), True)
   let refs = app.browse_refs(m)
   let filter = case m.browse.typing, m.browse.filter {
-    True, text -> Line("/" <> text <> "▏", bold(mauve, base))
-    False, "" -> dim(plural(list.length(refs), "drill"))
+    True, text -> Line("/" <> text <> "▏", bold(t, theme.Accent))
+    False, "" -> dim(t, plural(list.length(refs), "drill"))
     False, text ->
       Line(
         "/" <> text <> "  (" <> int.to_string(list.length(refs)) <> ")",
-        look(mauve, base),
+        look(t, theme.Accent),
       )
   }
   let buf = lines(buf, inner, [filter], 0)
   rows(
+    t,
     buf,
     geometry.rect_new(
       inner.position.x,
@@ -724,7 +711,9 @@ fn browse(buf: Buffer, area: Rect, m: Model) -> Buffer {
 }
 
 fn queue_window(buf: Buffer, area: Rect, m: Model) -> Buffer {
-  let #(buf, inner) = framed(buf, area, title(m, "queue"), page_hints(m), True)
+  let t = m.theme
+  let #(buf, inner) =
+    framed(t, buf, area, title(m, "queue"), page_hints(m), True)
   let cards = app.queued(m)
   case cards {
     [] ->
@@ -732,21 +721,24 @@ fn queue_window(buf: Buffer, area: Rect, m: Model) -> Buffer {
         buf,
         inner,
         [
-          plain("The queue is empty."),
+          plain(t, "The queue is empty."),
           dim(
+            t,
             app.window_keys(m, Browse)
-            <> " to browse and "
-            <> key(m, keymap.BrowseList, keymap.Add)
-            <> " to add, or "
-            <> key(m, keymap.StudyList, keymap.StarterSet)
-            <> " on the study window.",
+              <> " to browse and "
+              <> key(m, keymap.BrowseList, keymap.Add)
+              <> " to add, or "
+              <> key(m, keymap.StudyList, keymap.StarterSet)
+              <> " on the study window.",
           ),
         ],
         0,
       )
     _ -> {
-      let buf = lines(buf, inner, [dim(plural(list.length(cards), "card"))], 0)
+      let buf =
+        lines(buf, inner, [dim(t, plural(list.length(cards), "card"))], 0)
       rows(
+        t,
         buf,
         geometry.rect_new(
           inner.position.x,
@@ -764,7 +756,7 @@ fn queue_window(buf: Buffer, area: Rect, m: Model) -> Buffer {
                 0 -> ""
                 n -> ", " <> plural(n, "lapse")
               },
-              overlay,
+              theme.Dim,
             ),
           ])
         },
@@ -785,10 +777,12 @@ fn plural(n: Int, noun: String) -> String {
 }
 
 fn stats(buf: Buffer, area: Rect, m: Model) -> Buffer {
-  let #(buf, inner) = framed(buf, area, title(m, "stats"), page_hints(m), True)
+  let t = m.theme
+  let #(buf, inner) =
+    framed(t, buf, area, title(m, "stats"), page_hints(m), True)
   let content = case m.stats {
-    None -> [dim(spinner(m) <> " loading…")]
-    Some(Error(reason)) -> [coloured(reason, red)]
+    None -> [dim(t, spinner(m) <> " loading…")]
+    Some(Error(reason)) -> [coloured(t, reason, theme.Error)]
     Some(Ok(s)) -> {
       let retention = case s.mature_reviews {
         0 -> "—"
@@ -825,15 +819,15 @@ fn stats(buf: Buffer, area: Rect, m: Model) -> Buffer {
         })
         |> string.concat
       [
-        Line("streak " <> plural(s.streak_days, "day"), bold(ink, base)),
-        plain(""),
-        plain("reviews       " <> int.to_string(s.total_reviews)),
-        plain("retention     " <> retention <> "  (graduated cards)"),
-        plain("cards         " <> counts),
-        plain("due this week " <> week),
-        plain("last 14 days  " <> recent),
-        plain(""),
-        dim("the full charts are on the web"),
+        Line("streak " <> plural(s.streak_days, "day"), bold(t, theme.Text)),
+        plain(t, ""),
+        plain(t, "reviews       " <> int.to_string(s.total_reviews)),
+        plain(t, "retention     " <> retention <> "  (graduated cards)"),
+        plain(t, "cards         " <> counts),
+        plain(t, "due this week " <> week),
+        plain(t, "last 14 days  " <> recent),
+        plain(t, ""),
+        dim(t, "the full charts are on the web"),
       ]
     }
   }
@@ -851,32 +845,35 @@ fn state_name(code: Int) -> String {
 }
 
 fn tour(buf: Buffer, area: Rect, m: Model) -> Buffer {
-  let #(buf, inner) = framed(buf, area, title(m, "tour"), page_hints(m), True)
+  let t = m.theme
+  let #(buf, inner) =
+    framed(t, buf, area, title(m, "tour"), page_hints(m), True)
   lines(
     buf,
     inner,
     [
-      plain("The Gleam language tour lives in the browser:"),
-      coloured(store.api_base() <> "/tour", blue),
-      plain(""),
-      dim("Its lessons compile Gleam in the page as you type."),
+      plain(t, "The Gleam language tour lives in the browser:"),
+      coloured(t, store.api_base() <> "/tour", theme.Info),
+      plain(t, ""),
+      dim(t, "Its lessons compile Gleam in the page as you type."),
     ],
     0,
   )
 }
 
 fn settings(buf: Buffer, area: Rect, m: Model) -> Buffer {
-  let #(buf, inner) = framed(buf, area, "settings", page_hints(m), True)
+  let t = m.theme
+  let #(buf, inner) = framed(t, buf, area, "settings", page_hints(m), True)
   let account = case m.shared.mode, m.shared.user {
     web.Account(_), Some(user) -> [
-      plain("signed in as " <> user.email),
-      dim("your progress stays on the server"),
+      plain(t, "signed in as " <> user.email),
+      dim(t, "your progress stays on the server"),
     ]
-    web.Account(_), None -> [plain("signed in")]
+    web.Account(_), None -> [plain(t, "signed in")]
     web.Guest, _ -> [
-      plain("guest: progress lives on this machine"),
-      dim(store.guest_file()),
-      dim("sign in to sync with the web app"),
+      plain(t, "guest: progress lives on this machine"),
+      dim(t, store.guest_file()),
+      dim(t, "sign in to sync with the web app"),
     ]
   }
   let editor = case app.editor() {
@@ -887,38 +884,41 @@ fn settings(buf: Buffer, area: Rect, m: Model) -> Buffer {
     buf,
     inner,
     list.flatten([
-      [Line("account", bold(mauve, base))],
+      [Line("account", bold(t, theme.Accent))],
       account,
       [
-        plain(""),
-        Line("this machine", bold(mauve, base)),
-        plain("server     " <> store.api_base() <> "   (GLEAMDRILL_API)"),
-        plain("editor     " <> editor <> "   ($VISUAL, $EDITOR)"),
+        plain(t, ""),
+        Line("this machine", bold(t, theme.Accent)),
+        plain(t, "server     " <> store.api_base() <> "   (GLEAMDRILL_API)"),
+        plain(t, "editor     " <> editor <> "   ($VISUAL, $EDITOR)"),
         plain(
+          t,
           "prefix     "
-          <> keys.tmux_name(m.prefix_key)
-          <> "   (GLEAMDRILL_PREFIX)",
+            <> keys.tmux_name(m.prefix_key)
+            <> "   (GLEAMDRILL_PREFIX)",
         ),
-        plain(""),
-        Line("scheduler", bold(mauve, base)),
+        plain(t, ""),
+        Line("scheduler", bold(t, theme.Accent)),
         plain(
+          t,
           app.limits_text(m.shared.settings)
-          <> " in "
-          <> track.label(m.shared.active_track),
+            <> " in "
+            <> track.label(m.shared.active_track),
         ),
         case m.shared.mode {
-          web.Guest -> dim("in steps of 5 new and 50 reviews")
+          web.Guest -> dim(t, "in steps of 5 new and 50 reviews")
           web.Account(_) ->
-            dim("change these on the web; the terminal schedules with them")
+            dim(t, "change these on the web; the terminal schedules with them")
         },
-        plain(""),
-        Line("concepts", bold(mauve, base)),
-        plain(concept_scheduler_text(m.guest.concepts.settings)),
-        plain(app.chat_text(m.guest.concepts.settings)),
+        plain(t, ""),
+        Line("concepts", bold(t, theme.Accent)),
+        plain(t, concept_scheduler_text(m.guest.concepts.settings)),
+        plain(t, app.chat_text(m.guest.concepts.settings)),
         dim(
+          t,
           "one card per concept, on this machine; the steps and the cap are set in "
-          <> store.guest_file()
-          <> " under \"concepts\".\"settings\" (learningSteps, relearningSteps in minutes, maximumDays)",
+            <> store.guest_file()
+            <> " under \"concepts\".\"settings\" (learningSteps, relearningSteps in minutes, maximumDays)",
         ),
       ],
     ]),
@@ -938,10 +938,12 @@ fn concept_scheduler_text(s: concept.Settings) -> String {
 /// The concepts, each with its score and help level (the daemon's), and
 /// when it is due.
 fn concepts_view(buf: Buffer, screen: Rect, m: Model, cursor: Int) -> Buffer {
+  let t = m.theme
   let moment = timestamp.system_time()
   let entries = app.concept_rows(m)
   let #(buf, inner) =
     popup(
+      t,
       buf,
       screen,
       76,
@@ -972,7 +974,7 @@ fn concepts_view(buf: Buffer, screen: Rect, m: Model, cursor: Int) -> Buffer {
       inner.position.y,
       inner.size.width,
       m.concept_group,
-      bold(mauve, base),
+      bold(t, theme.Accent),
     )
   let buf =
     print(
@@ -981,11 +983,12 @@ fn concepts_view(buf: Buffer, screen: Rect, m: Model, cursor: Int) -> Buffer {
       inner.position.y,
       inner.size.width - width_of(m.concept_group),
       others,
-      look(overlay, base),
+      look(t, theme.Dim),
     )
   let top = inner.position.y + 2
   let buf =
     rows(
+      t,
       buf,
       geometry.rect_new(
         inner.position.x,
@@ -997,28 +1000,28 @@ fn concepts_view(buf: Buffer, screen: Rect, m: Model, cursor: Int) -> Buffer {
       fn(entry) {
         let #(c, card) = entry
         let #(due, colour) = case card {
-          None -> #("new", blue)
+          None -> #("new", theme.Info)
           Some(card) ->
             case fsrs.interval_seconds(card.card, moment) {
-              seconds if seconds <= 0 -> #("due now", green)
-              seconds -> #("due " <> concept.due_text(seconds), subtext)
+              seconds if seconds <= 0 -> #("due now", theme.Success)
+              seconds -> #("due " <> concept.due_text(seconds), theme.Subtle)
             }
         }
         let state = app.concept_state(m, c.id)
         [
-          #(pad(c.title, 26), ink),
+          #(pad(c.title, 26), theme.Text),
           #(pad("· " <> coachd.row_text(state), 18), case state {
-            Some(_) -> mauve
-            None -> overlay
+            Some(_) -> theme.Accent
+            None -> theme.Dim
           }),
-          #(pad(plural(list.length(c.steps), "step"), 10), overlay),
+          #(pad(plural(list.length(c.steps), "step"), 10), theme.Dim),
           #(due, colour),
         ]
       },
       cursor,
     )
   let summary = case list.drop(entries, cursor) |> list.first {
-    Ok(#(c, _)) -> [plain(""), dim(c.summary)]
+    Ok(#(c, _)) -> [plain(t, ""), dim(t, c.summary)]
     Error(Nil) -> []
   }
   lines(
@@ -1031,10 +1034,15 @@ fn concepts_view(buf: Buffer, screen: Rect, m: Model, cursor: Int) -> Buffer {
     ),
     list.flatten([
       summary,
-      [dim("a session: 3-4 steps, weakest first, each rated 0-10 as it ends")],
+      [
+        dim(
+          t,
+          "a session: 3-4 steps, weakest first, each rated 0-10 as it ends",
+        ),
+      ],
       case coachd.is_off(m.coachd) {
         True -> [
-          dim("coach daemon off: no scores (events kept for its next start)"),
+          dim(t, "coach daemon off: no scores (events kept for its next start)"),
         ]
         False -> []
       },
@@ -1046,6 +1054,7 @@ fn concepts_view(buf: Buffer, screen: Rect, m: Model, cursor: Int) -> Buffer {
 // --- the drill ------------------------------------------------------------------
 
 fn drill(buf: Buffer, area: Rect, m: Model) -> #(Buffer, Option(Position)) {
+  let t = m.theme
   case m.sitting {
     None -> #(
       lines(
@@ -1053,9 +1062,10 @@ fn drill(buf: Buffer, area: Rect, m: Model) -> #(Buffer, Option(Position)) {
         area,
         [
           dim(
+            t,
             "No sitting. "
-            <> key(m, keymap.StudyList, keymap.StartSitting)
-            <> " on the study window starts one.",
+              <> key(m, keymap.StudyList, keymap.StartSitting)
+              <> " on the study window starts one.",
           ),
         ],
         0,
@@ -1131,8 +1141,10 @@ fn leave_view(
   m: Model,
   session: app.Session,
 ) -> Buffer {
+  let t = m.theme
   let #(buf, inner) =
     popup(
+      t,
       buf,
       area,
       64,
@@ -1149,13 +1161,13 @@ fn leave_view(
     buf,
     inner,
     [
-      Line("End this session?", bold(mauve, base)),
-      dim(case rated {
+      Line("End this session?", bold(t, theme.Accent)),
+      dim(t, case rated {
         0 -> "nothing rated yet: ↵ leaves, and the session waits for you"
         n ->
           plural(n, "question") <> " rated: ↵ reviews the card, shows the score"
       }),
-      dim("an open question with runs is left unrated"),
+      dim(t, "an open question with runs is left unrated"),
     ],
     0,
   )
@@ -1197,8 +1209,10 @@ fn chat_view(
   m: Model,
   chat: app.Chat,
 ) -> #(Buffer, Option(Position)) {
+  let t = m.theme
   let #(buf, inner) =
     framed(
+      t,
       fill(buf, area),
       area,
       "check for understanding",
@@ -1209,25 +1223,26 @@ fn chat_view(
   let intro = [
     Line(
       "Before the code: say the problem back in your own words, and ask what you would ask an interviewer.",
-      bold(ink, base),
+      bold(t, theme.Text),
     ),
     dim(
+      t,
       "The coach answers from the prompt and the tests, never with the approach.",
     ),
-    plain(""),
+    plain(t, ""),
   ]
   let said =
     list.map(chat.said, fn(entry) {
       case entry {
-        #(True, text) -> Line("you · " <> text, look(ink, base))
-        #(False, text) -> Line("coach · " <> text, look(sky, base))
+        #(True, text) -> Line("you · " <> text, look(t, theme.Text))
+        #(False, text) -> Line("coach · " <> text, look(t, theme.Info))
       }
     })
   let status = case app.chat_waiting(m), m.coach.process {
     True, _ -> [
-      Line(spinner(m) <> " the coach is answering…", look(mauve, base)),
+      Line(spinner(m) <> " the coach is answering…", look(t, theme.Accent)),
     ]
-    False, coach.Failed(_, reason) -> [dim("coach: " <> reason)]
+    False, coach.Failed(_, reason) -> [dim(t, "coach: " <> reason)]
     False, _ -> []
   }
   let room = int.max(0, inner.size.height - 2)
@@ -1244,7 +1259,7 @@ fn chat_view(
   let y = inner.position.y + inner.size.height - 1
   let widget =
     app.chat_widget()
-    |> input.with_colors(ink, base)
+    |> input.with_colors(theme.colour(t, theme.Text), style.Default)
   let buf =
     input.render(
       buf,
@@ -1267,8 +1282,10 @@ fn concept_rating(
   s: Sitting,
   session: app.Session,
 ) -> Buffer {
+  let t = m.theme
   let #(buf, inner) =
     framed(
+      t,
       buf,
       area,
       "concept · "
@@ -1307,48 +1324,49 @@ fn concept_rating(
       [
         Line(
           mark <> s.problem.title,
-          bold(
-            case session.passed {
-              True -> green
-              False -> peach
-            },
-            base,
-          ),
+          bold(t, case session.passed {
+            True -> theme.Success
+            False -> theme.Attention
+          }),
         ),
-        dim(how),
+        dim(t, how),
       ],
       // How its follow-ups went.
       list.map(app.follow_up_outcomes(m), fn(pair) {
         let #(mark, colour, said) = case pair.1 {
-          "met_already" -> #("✓", green, "already met")
-          "passed" -> #("✓", green, "passed")
-          "failed" -> #("✗", peach, "not passed")
-          _ -> #("·", overlay, "declined")
+          "met_already" -> #("✓", theme.Success, "already met")
+          "passed" -> #("✓", theme.Success, "passed")
+          "failed" -> #("✗", theme.Attention, "not passed")
+          _ -> #("·", theme.Dim, "declined")
         }
         Line(
           "  " <> mark <> " follow-up, " <> pair.0 <> ": " <> said,
-          look(colour, base),
+          look(t, colour),
         )
       }),
       [
-        plain(""),
-        Line("How well do you understand this now?", bold(mauve, base)),
-        plain(""),
-        plain("  0   I couldn't have solved it."),
-        plain("  5   I knew the idea but needed help with the code."),
-        plain("  10  I knew the idea and remembered all of it."),
-        plain(""),
-        dim("0-9, or t for 10"),
+        plain(t, ""),
+        Line("How well do you understand this now?", bold(t, theme.Accent)),
+        plain(t, ""),
+        plain(t, "  0   I couldn't have solved it."),
+        plain(t, "  5   I knew the idea but needed help with the code."),
+        plain(t, "  10  I knew the idea and remembered all of it."),
+        plain(t, ""),
+        dim(t, "0-9, or t for 10"),
       ],
       case session.played {
         [] -> []
-        _ -> [plain(""), dim("earlier in this session:"), ..step_lines(session)]
+        _ -> [
+          plain(t, ""),
+          dim(t, "earlier in this session:"),
+          ..step_lines(t, session)
+        ]
       },
     ])
   lines(buf, inner, content, 0)
 }
 
-fn step_lines(session: app.Session) -> List(Line) {
+fn step_lines(t: Theme, session: app.Session) -> List(Line) {
   list.reverse(session.played)
   |> list.map(fn(r) {
     let mark = case r.passed {
@@ -1377,9 +1395,9 @@ fn step_lines(session: app.Session) -> List(Line) {
       ]
       |> option.values
       |> string.join(" · ")
-    coloured(pad(mark <> r.title, 52) <> notes, case r.passed {
-      True -> ink
-      False -> peach
+    coloured(t, pad(mark <> r.title, 52) <> notes, case r.passed {
+      True -> theme.Text
+      False -> theme.Attention
     })
   })
 }
@@ -1393,8 +1411,9 @@ fn concept_summary(
   m: Model,
   session: app.Session,
 ) -> Buffer {
+  let t = m.theme
   let #(buf, inner) =
-    framed(buf, area, "concept · " <> session.title, page_hints(m), True)
+    framed(t, buf, area, "concept · " <> session.title, page_hints(m), True)
   let head = case session.ended, session.ending {
     Some(ended), _ ->
       session.title
@@ -1416,18 +1435,19 @@ fn concept_summary(
               <> coachd.percent(after)
               <> " · help now "
               <> int.to_string(help),
-            bold(mauve, base),
+            bold(t, theme.Accent),
           )
-        None -> dim("score — (coach daemon off)")
+        None -> dim(t, "score — (coach daemon off)")
       },
       dim(
+        t,
         "graded by the mean "
-        <> case ended.evidence {
+          <> case ended.evidence {
           True -> "evidence "
           False -> "rating / 10 "
         }
-        <> float_text(ended.mean)
-        <> ": below .4 again, .6 hard, .85 good, else easy",
+          <> float_text(ended.mean)
+          <> ": below .4 again, .6 hard, .85 good, else easy",
       ),
     ]
     None -> []
@@ -1436,15 +1456,16 @@ fn concept_summary(
     buf,
     inner,
     list.flatten([
-      [Line(head, bold(green, base))],
+      [Line(head, bold(t, theme.Success))],
       detail,
-      [plain("")],
-      step_lines(session),
+      [plain(t, "")],
+      step_lines(t, session),
       [
-        plain(""),
+        plain(t, ""),
         dim(
+          t,
           "Each question was rated as it ended; the concept's card is the unit. "
-          <> "The next session picks its steps from how these went.",
+            <> "The next session picks its steps from how these went.",
         ),
       ],
     ]),
@@ -1472,6 +1493,7 @@ const narrow_width = app.narrow_width
 /// The prompt folded away: the drill's title and place on one row, and the
 /// key that opens it again.
 fn prompt_strip(buf: Buffer, area: Rect, m: Model, s: Sitting) -> Buffer {
+  let t = m.theme
   let x = area.position.x
   let y = area.position.y
   let w = area.size.width
@@ -1486,18 +1508,17 @@ fn prompt_strip(buf: Buffer, area: Rect, m: Model, s: Sitting) -> Buffer {
     "" -> keys.tmux_name(m.prefix_key) <> " P shows the prompt"
     k -> k <> " shows the prompt"
   }
-  let buf = print(buf, x, y, w, "▸ " <> s.problem.title, bold(ink, base))
+  let buf = print(buf, x, y, w, "▸ " <> s.problem.title, bold(t, theme.Text))
   let used = width_of("▸ " <> s.problem.title)
-  let buf = print(buf, x + used, y, w - used, place, look(overlay, base))
+  let buf = print(buf, x + used, y, w - used, place, look(t, theme.Dim))
   let used = used + width_of(place)
   let buf = case level {
     "" -> buf
-    _ ->
-      print(buf, x + used + 2, y, w - used - 2, level, look(level_colour, base))
+    _ -> print(buf, x + used + 2, y, w - used - 2, level, look(t, level_colour))
   }
   let tail_x = x + w - width_of(tail)
   case tail_x > x + used + width_of(level) + 4 {
-    True -> print(buf, tail_x, y, w, tail, look(overlay, base))
+    True -> print(buf, tail_x, y, w, tail, look(t, theme.Dim))
     False -> buf
   }
 }
@@ -1520,13 +1541,14 @@ fn pane_tabs(
   s: Sitting,
   up: List(Pane),
 ) -> Buffer {
+  let t = m.theme
   let #(buf, x) =
     list.fold(up, #(buf, area.position.x), fn(acc, pane) {
       let #(buf, x) = acc
       let label = " " <> app.pane_name(pane) <> " "
       let st = case pane == s.pane {
-        True -> bold(mantle, mauve)
-        False -> look(subtext, base)
+        True -> theme.chip(t, theme.Accent)
+        False -> look(t, theme.Subtle)
       }
       #(
         print(
@@ -1550,7 +1572,7 @@ fn pane_tabs(
       keymap.DrillTerminal -> keys.tmux_name(m.prefix_key) <> " o switches"
       _ -> key(m, keymap.DrillQuiz, keymap.NextPane) <> " switches"
     },
-    look(overlay, base),
+    look(t, theme.Dim),
   )
 }
 
@@ -1562,6 +1584,7 @@ fn pane_view(
   pane: Pane,
   number: Option(Int),
 ) -> #(Buffer, Option(Position)) {
+  let t = m.theme
   let label = case s.numbered, number {
     True, Some(n) -> int.to_string(n) <> " · " <> app.pane_name(pane)
     _, _ -> app.pane_name(pane)
@@ -1598,7 +1621,7 @@ fn pane_view(
     True -> page_hints(m)
     False -> ""
   }
-  let #(buf, inner) = framed(buf, area, label, foot, s.pane == pane)
+  let #(buf, inner) = framed(t, buf, area, label, foot, s.pane == pane)
   let #(prompt_scroll, code_scroll, output_scroll) = s.scroll
   case pane, s.editing, s.term {
     CodePane, _, Some(t) if !s.revealed ->
@@ -1609,13 +1632,13 @@ fn pane_view(
         s.pane == CodePane && m.help == None && m.chooser == None,
       )
     CodePane, Some(e), _ if !s.revealed ->
-      editor_view(buf, inner, e, s.problem.language, s.pane == CodePane)
+      editor_view(t, buf, inner, e, s.problem.language, s.pane == CodePane)
     PromptPane, _, _ -> #(
-      lines(buf, inner, prompt_lines(s), prompt_scroll),
+      lines(buf, inner, prompt_lines(t, s), prompt_scroll),
       None,
     )
     CodePane, _, _ -> #(
-      lines(buf, inner, code_lines(s, marked_line(m, s)), code_scroll),
+      lines(buf, inner, code_lines(t, s, marked_line(m, s)), code_scroll),
       None,
     )
     OutputPane, _, _ -> #(
@@ -1628,6 +1651,7 @@ fn pane_view(
 /// The built-in editor: numbered lines, unwrapped, scrolled so the cursor
 /// is on screen, and the cursor itself while the pane is current.
 fn editor_view(
+  t: Theme,
   buf: Buffer,
   area: Rect,
   e: Editor,
@@ -1646,7 +1670,7 @@ fn editor_view(
   let x0 = area.position.x
   let y0 = area.position.y
   let coloured =
-    coloured_code(language, string.join(e.lines, "\n"))
+    coloured_code(t, language, string.join(e.lines, "\n"))
     |> list.drop(top)
   let buf =
     e.lines
@@ -1655,8 +1679,8 @@ fn editor_view(
     |> list.index_fold(buf, fn(buf, _row, i) {
       let number = text.pad_left(int.to_string(top + i + 1), digits) <> "  "
       let number_look = case top + i == e.row {
-        True -> look(subtext, base)
-        False -> look(overlay, base)
+        True -> look(t, theme.Subtle)
+        False -> look(t, theme.Dim)
       }
       let buf = print(buf, x0, y0 + i, gutter, number, number_look)
       let runs = list.drop(coloured, i) |> list.first |> result.unwrap([])
@@ -1669,7 +1693,7 @@ fn editor_view(
   #(buf, cursor)
 }
 
-fn prompt_lines(s: Sitting) -> List(Line) {
+fn prompt_lines(t: Theme, s: Sitting) -> List(Line) {
   let p = s.problem
   let #(level, level_colour) = difficulty(s.ref)
   let tag =
@@ -1679,13 +1703,13 @@ fn prompt_lines(s: Sitting) -> List(Line) {
   let quiz = case p.quiz {
     Some(quiz) ->
       list.flatten([
-        [plain("")],
+        [plain(t, "")],
         list.index_map(quiz.choices, fn(choice, i) {
           let letter = string.slice("abcd", i, 1)
-          coloured(letter <> ")  " <> choice, case s.chosen {
-            Some(_) if i == quiz.correct -> green
-            Some(n) if n == i -> red
-            _ -> ink
+          coloured(t, letter <> ")  " <> choice, case s.chosen {
+            Some(_) if i == quiz.correct -> theme.Success
+            Some(n) if n == i -> theme.Error
+            _ -> theme.Text
           })
         }),
       ])
@@ -1696,10 +1720,10 @@ fn prompt_lines(s: Sitting) -> List(Line) {
     Some(session) ->
       list.index_map(session.taken, fn(ask, i) {
         [
-          plain(""),
+          plain(t, ""),
           Line(
             "Follow-up " <> int.to_string(i + 1) <> ". " <> ask,
-            bold(yellow, base),
+            bold(t, theme.Warning),
           ),
         ]
       })
@@ -1707,8 +1731,12 @@ fn prompt_lines(s: Sitting) -> List(Line) {
     None -> []
   }
   list.flatten([
-    [Line(p.title, bold(ink, base)), coloured(tag, level_colour), plain("")],
-    [plain(prompt_text(p))],
+    [
+      Line(p.title, bold(t, theme.Text)),
+      coloured(t, tag, level_colour),
+      plain(t, ""),
+    ],
+    [plain(t, prompt_text(p))],
     follow_ups,
     quiz,
   ])
@@ -1742,55 +1770,56 @@ fn shown_solution(s: Sitting) -> Result(#(Int, Int, problem.Solution), Nil) {
   |> result.map(fn(solution) { #(n, count, solution) })
 }
 
-fn code_lines(s: Sitting, marked: Option(Int)) -> List(Line) {
+fn code_lines(t: Theme, s: Sitting, marked: Option(Int)) -> List(Line) {
   case s.revealed, shown_solution(s) {
     True, Ok(#(_, _, best)) ->
       list.flatten([
-        [Line(best.label, bold(green, base))],
+        [Line(best.label, bold(t, theme.Success))],
         case best.complexity {
           "" -> []
-          complexity -> [dim(complexity)]
+          complexity -> [dim(t, complexity)]
         },
         case best.note {
           "" -> []
-          note -> [plain(""), coloured(note, subtext)]
+          note -> [plain(t, ""), coloured(t, note, theme.Subtle)]
         },
-        [plain("")],
-        numbered(s.problem.language, best.code),
+        [plain(t, "")],
+        numbered(t, s.problem.language, best.code),
       ])
-    True, Error(Nil) -> [dim("no reference solution")]
+    True, Error(Nil) -> [dim(t, "no reference solution")]
     False, _ ->
       case s.problem.check, s.problem.quiz {
-        Some(_), _ -> numbered_marked(s.problem.language, s.draft, marked)
+        Some(_), _ -> numbered_marked(t, s.problem.language, s.draft, marked)
         None, Some(_) -> []
         None, None -> [
-          plain("Nothing to run here: work it out, then look at the answer."),
+          plain(t, "Nothing to run here: work it out, then look at the answer."),
         ]
       }
   }
 }
 
-fn numbered(language: problem.Language, code: String) -> List(Line) {
-  numbered_marked(language, code, None)
+fn numbered(t: Theme, language: problem.Language, code: String) -> List(Line) {
+  numbered_marked(t, language, code, None)
 }
 
 /// Numbered code, with the coach's `▶` in the gutter of the line it named.
 fn numbered_marked(
+  t: Theme,
   language: problem.Language,
   code: String,
   marked: Option(Int),
 ) -> List(Line) {
-  let rows = coloured_code(language, code)
+  let rows = coloured_code(t, language, code)
   let width = string.length(int.to_string(list.length(rows)))
   list.index_map(rows, fn(runs, i) {
     let number = text.pad_left(int.to_string(i + 1), width)
     let runs = case marked == Some(i + 1) {
       True -> [
-        #(number, bold(yellow, base)),
-        #(" ▶", bold(yellow, base)),
+        #(number, bold(t, theme.Warning)),
+        #(" ▶", bold(t, theme.Warning)),
         ..runs
       ]
-      False -> [#(number <> "  ", look(ink, base)), ..runs]
+      False -> [#(number <> "  ", look(t, theme.Text)), ..runs]
     }
     Spans(string.concat(list.map(runs, fn(run) { run.0 })), runs)
   })
@@ -1807,6 +1836,7 @@ fn marked_line(m: Model, s: Sitting) -> Option(Int) {
 /// The coach's strip under the code pane: what it said last (or the one
 /// `h` stepped back to), with the line it names, or that it is thinking.
 fn coach_strip(buf: Buffer, area: Rect, m: Model, s: Sitting) -> Buffer {
+  let t = m.theme
   let x = area.position.x + 1
   let y = area.position.y
   let w = area.size.width - 2
@@ -1849,7 +1879,7 @@ fn coach_strip(buf: Buffer, area: Rect, m: Model, s: Sitting) -> Buffer {
     )
     None -> #("◆ coach", status)
   }
-  let buf = print(buf, x, y, w, head, bold(mauve, base))
+  let buf = print(buf, x, y, w, head, bold(t, theme.Accent))
   let used = width_of(head)
   let right =
     [place, status]
@@ -1864,21 +1894,22 @@ fn coach_strip(buf: Buffer, area: Rect, m: Model, s: Sitting) -> Buffer {
         y,
         w - used - 2,
         right,
-        look(
-          case coach.thinking(c) {
-            True -> mauve
-            False -> overlay
-          },
-          base,
-        ),
+        look(t, case coach.thinking(c) {
+          True -> theme.Accent
+          False -> theme.Dim
+        }),
       )
   }
   let offer = case s.concept {
     Some(app.Session(offer: app.Choosing(..), ..)) -> [
-      coloured(spinner(m) <> " thinking of a follow-up… (up to 15 s)", mauve),
+      coloured(
+        t,
+        spinner(m) <> " thinking of a follow-up… (up to 15 s)",
+        theme.Accent,
+      ),
     ]
     Some(app.Session(offer: app.Offered(ask:, ..), ..)) -> [
-      Line("follow-up · " <> ask, bold(yellow, base)),
+      Line("follow-up · " <> ask, bold(t, theme.Warning)),
     ]
     _ -> []
   }
@@ -1922,12 +1953,13 @@ fn coach_body(
   shown: Option(coach.Said),
   process: coach.Process,
 ) -> List(Line) {
+  let t = m.theme
   case shown, process {
     Some(said), _ -> {
       let colour = case said.reply.kind {
-        coach.Mistake -> red
-        coach.Fine -> green
-        _ -> yellow
+        coach.Mistake -> theme.Error
+        coach.Fine -> theme.Success
+        _ -> theme.Warning
       }
       let line = case said.reply.line, s.term {
         Some(n), _ -> "line " <> int.to_string(n) <> " · "
@@ -1938,13 +1970,13 @@ fn coach_body(
         False -> ""
       }
       let colour = case said.stale {
-        True -> overlay
+        True -> theme.Dim
         False -> colour
       }
-      [Line(line <> said.reply.text <> tail, look(colour, base))]
+      [Line(line <> said.reply.text <> tail, look(t, colour))]
     }
-    None, coach.Failed(_, reason) -> [dim("coach: " <> reason)]
-    None, coach.Off -> [dim("the coach is off (GLEAMDRILL_COACH=0)")]
+    None, coach.Failed(_, reason) -> [dim(t, "coach: " <> reason)]
+    None, coach.Off -> [dim(t, "the coach is off (GLEAMDRILL_COACH=0)")]
     None, _ ->
       case c.muted {
         True -> []
@@ -1956,26 +1988,27 @@ fn coach_body(
             Some(coach.Nudge) -> "after a failing run, or " <> ask
             Some(coach.Quiet) -> "only " <> ask
           }
-          [dim("watching: it speaks " <> when)]
+          [dim(t, "watching: it speaks " <> when)]
         }
       }
   }
 }
 
 fn output_lines(m: Model, s: Sitting) -> List(Line) {
+  let t = m.theme
   case s.problem.quiz, s.chosen {
     Some(quiz), Some(n) -> [
       case n == quiz.correct {
-        True -> Line("✓ correct", bold(green, base))
+        True -> Line("✓ correct", bold(t, theme.Success))
         False ->
           Line(
             "✗ the answer is " <> string.slice("abcd", quiz.correct, 1),
-            bold(red, base),
+            bold(t, theme.Error),
           )
       },
-      plain(""),
-      plain(quiz.explanation),
-      dim(case quiz.page {
+      plain(t, ""),
+      plain(t, quiz.explanation),
+      dim(t, case quiz.page {
         "" -> ""
         page -> "read: " <> page
       }),
@@ -1983,19 +2016,19 @@ fn output_lines(m: Model, s: Sitting) -> List(Line) {
     Some(quiz), None if s.revealed -> [
       Line(
         "the answer is " <> string.slice("abcd", quiz.correct, 1),
-        bold(green, base),
+        bold(t, theme.Success),
       ),
-      plain(""),
-      plain(quiz.explanation),
+      plain(t, ""),
+      plain(t, quiz.explanation),
     ]
-    Some(_), None -> [dim("no answer yet")]
+    Some(_), None -> [dim(t, "no answer yet")]
     None, _ -> {
       // Follow-ups the code met before they were asked, under the summary.
       let met =
         list.filter_map(app.follow_up_outcomes(m), fn(pair) {
           case pair.1 {
             "met_already" ->
-              Ok(Line("✓ already: " <> pair.0, bold(green, base)))
+              Ok(Line("✓ already: " <> pair.0, bold(t, theme.Success)))
             _ -> Error(Nil)
           }
         })
@@ -2008,15 +2041,16 @@ fn output_lines(m: Model, s: Sitting) -> List(Line) {
 }
 
 fn run_lines(m: Model, run: web.RunState) -> List(Line) {
+  let t = m.theme
   case run {
-    web.RunIdle -> [dim("not run yet")]
-    web.Running(_, _) -> [coloured(spinner(m) <> " running…", mauve)]
+    web.RunIdle -> [dim(t, "not run yet")]
+    web.Running(_, _) -> [coloured(t, spinner(m) <> " running…", theme.Accent)]
     web.Ran(outcome, stdout) -> {
       let printed = case string.trim(stdout) {
         "" -> []
-        text -> [plain(""), dim("printed:"), plain(text)]
+        text -> [plain(t, ""), dim(t, "printed:"), plain(t, text)]
       }
-      list.append(outcome_lines(outcome), printed)
+      list.append(outcome_lines(t, outcome), printed)
     }
   }
 }
@@ -2028,9 +2062,9 @@ pub fn failing_first(cases: List(web.CaseResult)) -> List(web.CaseResult) {
   list.append(failed, passed)
 }
 
-fn outcome_lines(outcome: web.RunOutcome) -> List(Line) {
+fn outcome_lines(t: Theme, outcome: web.RunOutcome) -> List(Line) {
   case outcome {
-    web.TimedOut -> [Line("timed out", bold(red, base))]
+    web.TimedOut -> [Line("timed out", bold(t, theme.Error))]
     web.Errored(error) -> [
       Line(
         error.phase
@@ -2039,9 +2073,9 @@ fn outcome_lines(outcome: web.RunOutcome) -> List(Line) {
           Some(line) -> " on line " <> int.to_string(line)
           None -> ""
         },
-        bold(red, base),
+        bold(t, theme.Error),
       ),
-      plain(error.message),
+      plain(t, error.message),
     ]
     web.Cases(cases) -> {
       let passed = list.count(cases, fn(c) { c.passed })
@@ -2051,21 +2085,21 @@ fn outcome_lines(outcome: web.RunOutcome) -> List(Line) {
           True ->
             Line(
               "✓ all " <> int.to_string(total) <> " passed",
-              bold(green, base),
+              bold(t, theme.Success),
             )
           False ->
             Line(
               int.to_string(passed) <> "/" <> int.to_string(total) <> " passed",
-              bold(red, base),
+              bold(t, theme.Error),
             )
         },
         ..list.flat_map(failing_first(cases), fn(c) {
           case c.passed {
-            True -> [coloured("✓ " <> c.label, green)]
+            True -> [coloured(t, "✓ " <> c.label, theme.Success)]
             False -> [
-              coloured("✗ " <> c.label, red),
-              dim("    expected " <> c.expected),
-              dim("    got      " <> c.actual),
+              coloured(t, "✗ " <> c.label, theme.Error),
+              dim(t, "    expected " <> c.expected),
+              dim(t, "    got      " <> c.actual),
             ]
           }
         })
@@ -2075,24 +2109,27 @@ fn outcome_lines(outcome: web.RunOutcome) -> List(Line) {
 }
 
 fn summary(buf: Buffer, area: Rect, m: Model, s: Sitting) -> Buffer {
-  let #(buf, inner) = framed(buf, area, title(m, "done"), page_hints(m), True)
+  let t = m.theme
+  let #(buf, inner) =
+    framed(t, buf, area, title(m, "done"), page_hints(m), True)
   let graded = list.reverse(s.graded)
   let content =
     list.flatten([
       [
         Line(
           "Sitting done: " <> plural(list.length(graded), "drill") <> " graded",
-          bold(green, base),
+          bold(t, theme.Success),
         ),
-        plain(""),
+        plain(t, ""),
       ],
       list.map(graded, fn(entry) {
         let #(ref, rating, seconds) = entry
         plain(
+          t,
           pad(ref.title, 46)
-          <> pad(grade_name(rating), 8)
-          <> "next in "
-          <> format.interval(seconds),
+            <> pad(grade_name(rating), 8)
+            <> "next in "
+            <> format.interval(seconds),
         )
       }),
     ])
@@ -2101,12 +2138,13 @@ fn summary(buf: Buffer, area: Rect, m: Model, s: Sitting) -> Buffer {
 
 /// The list is done and a card is coming back: count down to it.
 fn waiting(buf: Buffer, area: Rect, m: Model, s: Sitting) -> Buffer {
+  let t = m.theme
   let #(buf, inner) =
-    framed(buf, area, title(m, "waiting"), page_hints(m), True)
+    framed(t, buf, area, title(m, "waiting"), page_hints(m), True)
   let next = case app.next_back(s, sys.now_ms()) {
     Some(#(ref, ms)) -> [
-      Line("Next: " <> ref.title, bold(green, base)),
-      plain("back in " <> countdown(ms)),
+      Line("Next: " <> ref.title, bold(t, theme.Success)),
+      plain(t, "back in " <> countdown(ms)),
     ]
     None -> []
   }
@@ -2114,16 +2152,17 @@ fn waiting(buf: Buffer, area: Rect, m: Model, s: Sitting) -> Buffer {
     s.returning
     |> list.sort(fn(a, b) { int.compare(a.1, b.1) })
     |> list.drop(1)
-    |> list.map(fn(r) { dim("then " <> r.0.title) })
+    |> list.map(fn(r) { dim(t, "then " <> r.0.title) })
   let content =
     list.flatten([
       next,
       later,
       [
-        plain(""),
+        plain(t, ""),
         dim(
+          t,
           plural(list.length(s.graded), "grade")
-          <> " so far · the card opens by itself",
+            <> " so far · the card opens by itself",
         ),
       ],
     ])
@@ -2155,6 +2194,7 @@ fn grade_name(rating: fsrs.Rating) -> String {
 // --- overlays -------------------------------------------------------------------
 
 fn popup(
+  t: Theme,
   buf: Buffer,
   screen: Rect,
   width: Int,
@@ -2171,7 +2211,7 @@ fn popup(
       w,
       h,
     )
-  framed(fill(buf, area), area, label, foot, True)
+  framed(t, fill(buf, area), area, label, foot, True)
 }
 
 fn chooser_view(
@@ -2180,6 +2220,7 @@ fn chooser_view(
   m: Model,
   chooser: app.Chooser,
 ) -> Buffer {
+  let t = m.theme
   let entries = case chooser.sessions {
     True ->
       list.index_map(track.all(), fn(name, i) {
@@ -2187,7 +2228,12 @@ fn chooser_view(
           True -> " (attached)"
           False -> ""
         }
-        [#(int.to_string(i) <> ": " <> track.slug(name) <> attached, ink)]
+        [
+          #(
+            int.to_string(i) <> ": " <> track.slug(name) <> attached,
+            theme.Text,
+          ),
+        ]
       })
     False ->
       list.map(app.screens(m), fn(open) {
@@ -2196,7 +2242,7 @@ fn chooser_view(
           True -> " (active)"
           False -> ""
         }
-        [#(int.to_string(number) <> ": " <> name <> here, ink)]
+        [#(int.to_string(number) <> ": " <> name <> here, theme.Text)]
       })
   }
   let label = case chooser.sessions {
@@ -2205,6 +2251,7 @@ fn chooser_view(
   }
   let #(buf, inner) =
     popup(
+      t,
       buf,
       screen,
       46,
@@ -2212,20 +2259,21 @@ fn chooser_view(
       label,
       border(m, keymap.ChooserList),
     )
-  rows(buf, inner, entries, fn(row) { row }, chooser.cursor)
+  rows(t, buf, inner, entries, fn(row) { row }, chooser.cursor)
 }
 
 /// `?`: the keys, grouped as herdr groups them. What works here first, then
 /// what the prefix does. Two columns where there is room.
 fn help(buf: Buffer, screen: Rect, m: Model, scroll: Int) -> Buffer {
+  let t = m.theme
   let name = keys.tmux_name(m.prefix_key)
   let group = fn(group: keymap.Group) {
     list.flatten([
-      [Line(group.title, bold(mauve, base))],
+      [Line(group.title, bold(t, theme.Accent))],
       list.map(group.rows, fn(row) {
-        Line(pad(row.label, 10) <> row.help, look(ink, base))
+        Line(pad(row.label, 10) <> row.help, look(t, theme.Text))
       }),
-      [plain("")],
+      [plain(t, "")],
     ])
   }
   // Here, the windows and the tracks down the left; the panes and the rest
@@ -2236,9 +2284,10 @@ fn help(buf: Buffer, screen: Rect, m: Model, scroll: Int) -> Buffer {
   let right = list.flat_map(second, group)
   let footer = [
     dim(
+      t,
       "tmux and herdr keep C-b. This app's prefix: "
-      <> name
-      <> " (twice sends it on; GLEAMDRILL_PREFIX sets it).",
+        <> name
+        <> " (twice sends it on; GLEAMDRILL_PREFIX sets it).",
     ),
   ]
   let two = screen.size.width >= 96
@@ -2248,6 +2297,7 @@ fn help(buf: Buffer, screen: Rect, m: Model, scroll: Int) -> Buffer {
   }
   let #(buf, inner) =
     popup(
+      t,
       buf,
       screen,
       case two {
@@ -2303,10 +2353,11 @@ fn login_view(
   m: Model,
   login: app.Login,
 ) -> #(Buffer, Option(Position)) {
+  let t = m.theme
   let #(buf, inner) =
-    popup(buf, screen, 56, 8, "sign in", border(m, app.context(m)))
+    popup(t, buf, screen, 56, 8, "sign in", border(m, app.context(m)))
   let field = fn(buf, y, label, value, active) {
-    let buf = print(buf, inner.position.x, y, 10, label, look(subtext, base))
+    let buf = print(buf, inner.position.x, y, 10, label, look(t, theme.Subtle))
     print(
       buf,
       inner.position.x + 10,
@@ -2314,8 +2365,8 @@ fn login_view(
       inner.size.width - 10,
       value,
       case active {
-        True -> bold(ink, surface)
-        False -> look(ink, base)
+        True -> theme.selected_bold(t, theme.Text)
+        False -> look(t, theme.Text)
       },
     )
   }
@@ -2328,11 +2379,11 @@ fn login_view(
       buf,
       geometry.rect_new(inner.position.x, y + 3, inner.size.width, 2),
       [
-        dim(case login.busy {
+        dim(t, case login.busy {
           True -> "signing in…"
           False -> ""
         }),
-        dim("no account yet? sign up on the web"),
+        dim(t, "no account yet? sign up on the web"),
       ],
       0,
     )
@@ -2353,14 +2404,15 @@ fn status_line(
   area: Rect,
   m: Model,
 ) -> #(Buffer, Option(Position)) {
+  let t = m.theme
   let y = area.position.y
   let x0 = area.position.x
   let width = area.size.width
-  let bar = look(ink, mantle)
+  let bar = look(t, theme.Text)
   let buf = print(buf, x0, y, width, string.repeat(" ", width), bar)
   case m.prompt {
     Some(text) -> {
-      let buf = print(buf, x0, y, width, ":" <> text, look(ink, mantle))
+      let buf = print(buf, x0, y, width, ":" <> text, look(t, theme.Text))
       #(buf, Some(geometry.Position(x0 + 1 + width_of(text), y)))
     }
     None -> {
@@ -2370,7 +2422,7 @@ fn status_line(
         False -> {
           let session = "[" <> track.slug(m.shared.active_track) <> "]"
           #(
-            print(buf, x0, y, width, session, bold(mantle, green)),
+            print(buf, x0, y, width, session, theme.chip(t, theme.Success)),
             x0 + width_of(session) + 1,
           )
         }
@@ -2384,8 +2436,8 @@ fn status_line(
       }
       let buf =
         print(buf, x, y, x0 + width - x, chip, case m.armed {
-          True -> bold(mantle, mauve)
-          False -> look(subtext, surface)
+          True -> theme.chip(t, theme.Accent)
+          False -> look(t, theme.Subtle)
         })
       let x = x + width_of(chip)
       let open = app.screens(m)
@@ -2401,9 +2453,12 @@ fn status_line(
           let current = to == m.screen
           let number = int.to_string(i)
           let #(number_look, name_look) = case current, m.armed {
-            True, _ -> #(bold(mantle, mauve), bold(mantle, mauve))
-            False, True -> #(bold(mauve, mantle), look(ink, mantle))
-            False, False -> #(look(overlay, mantle), look(subtext, mantle))
+            True, _ -> #(
+              theme.chip(t, theme.Accent),
+              theme.chip(t, theme.Accent),
+            )
+            False, True -> #(bold(t, theme.Accent), look(t, theme.Text))
+            False, False -> #(look(t, theme.Dim), look(t, theme.Subtle))
           }
           let label = " " <> name <> " "
           let buf = print(buf, x, y, x0 + width - x, " " <> number, number_look)
@@ -2415,8 +2470,8 @@ fn status_line(
         })
       let x = x + 2
       let #(tail, tail_look) = case m.message {
-        Some(text) -> #(text, bold(yellow, mantle))
-        None -> #(footer(m, x0 + width - x), look(overlay, mantle))
+        Some(text) -> #(text, bold(t, theme.Warning))
+        None -> #(footer(m, x0 + width - x), look(t, theme.Dim))
       }
       #(print(buf, x, y, x0 + width - x, tail, tail_look), None)
     }

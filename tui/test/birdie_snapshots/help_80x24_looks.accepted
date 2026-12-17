@@ -25,21 +25,18 @@ a.......a.e.........eeee.eeeeee........................................a.......a
 a.......a.e.........eeeeee.e.eeeeee....................................a.......a
 a.......a.dddd.ddd.ddddd.dddd.dddd.dddd.ddddd.ddddddd.ddd.dddddd.ddddd.a.......a
 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.jjj.jjjjjj.j.jjj.jjjjj.jjj.jjjjjj.aa.jjjj.aa
-kkkkkkklllllllllmmnnnnnnnnnnnnnnnnnnmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm
+.jjj.j.kkkkkkkkk..d.dddd..ddd.d.dddd
 
 a  fg #cba6f7 bg default
 b  fg #cba6f7 bg default bold
 c  fg #cdd6f4 bg default bold
-d  fg #6c7086 bg default
+d  fg #7f849c bg default
 e  fg #cdd6f4 bg default
 f  fg #cba6f7 bg #313244 bold
 g  fg #89b4fa bg #313244
 h  fg #cdd6f4 bg #313244
 i  fg #89b4fa bg default
 j  fg #a6adc8 bg default
-k  fg #a6adc8 bg #313244
-l  fg #181825 bg #cba6f7 bold
-m  fg #cdd6f4 bg #181825
-n  fg #6c7086 bg #181825
+k  fg #cba6f7 bg default bold reverse
 
 cursor: none

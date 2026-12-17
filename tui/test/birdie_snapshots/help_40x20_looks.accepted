@@ -21,16 +21,13 @@ aa.ccccccc.cc.cccccccc.cc.ccccc.ccc...aa
 aa.cccccc.............................aa
 aa.dddd.ddd.ddddd.dddd.dddd.dddd......aa
 aaa.eee.eeeeee.e.eee.eeeee.eee.eeeeeeaaa
-fffffffggggggggghhiiiiiiiiiiiiiiiiiihhhh
+.eee.e.fffffffff..d.dddd..ddd.d.dddd
 
 a  fg #cba6f7 bg default
 b  fg #cba6f7 bg default bold
 c  fg #cdd6f4 bg default
-d  fg #6c7086 bg default
+d  fg #7f849c bg default
 e  fg #a6adc8 bg default
-f  fg #a6adc8 bg #313244
-g  fg #181825 bg #cba6f7 bold
-h  fg #cdd6f4 bg #181825
-i  fg #6c7086 bg #181825
+f  fg #cba6f7 bg default bold reverse
 
 cursor: none

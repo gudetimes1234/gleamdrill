@@ -61,12 +61,12 @@ a...............................................................................
 a......................................................................................................................................................................................................a
 a......................................................................................................................................................................................................a
 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.k.kkkkk.k.kkk.kkkk.k.k.kkkkkkk.kkk.k.k.kkkk.k.k.kkkkkkkk.k.k.kkkk.aa
-nnnnnnnnnnnnnnogggggggpppppppppqqrrrrrrrrqqrrrrrrrqqrrrrrrrqqrrrrrrqqrrrrrrrrrrooqqqqqqqqqqqqqqqqqqooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo
+nnnnnnnnnnnnnn..kkk.k.ooooooooo.d.kkkkkk..d.kkkkk..d.kkkkk..d.kkkk..d.kkkkkkkk...d.dddd..ddd.d.dddd
 
 a  fg #cba6f7 bg default
 b  fg #cba6f7 bg default bold
 c  fg #cdd6f4 bg default bold
-d  fg #6c7086 bg default
+d  fg #7f849c bg default
 e  fg #cba6f7 bg #313244 bold
 f  fg #89b4fa bg #313244
 g  fg #a6adc8 bg #313244
@@ -76,10 +76,7 @@ j  fg #89b4fa bg default
 k  fg #a6adc8 bg default
 l  fg #cdd6f4 bg default
 m  fg #a6e3a1 bg default
-n  fg #181825 bg #a6e3a1 bold
-o  fg #cdd6f4 bg #181825
-p  fg #181825 bg #cba6f7 bold
-q  fg #6c7086 bg #181825
-r  fg #a6adc8 bg #181825
+n  fg #a6e3a1 bg default bold reverse
+o  fg #cba6f7 bg default bold reverse
 
 cursor: none

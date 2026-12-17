@@ -25,6 +25,7 @@ import gleamdrill_tui/runtime
 import gleamdrill_tui/screen
 import gleamdrill_tui/store
 import gleamdrill_tui/sys
+import gleamdrill_tui/theme
 import screen_text
 
 @external(javascript, "./gleamdrill_tui_test_ffi.mjs", "setEnv")
@@ -66,7 +67,25 @@ fn fixture(build: fn() -> app.Model) -> app.Model {
   set_env("XDG_CONFIG_HOME", config_before)
   sys.remove_dir(data)
   sys.remove_dir(config)
-  m
+  // The truecolor theme, whatever terminal runs the tests.
+  app.Model(..m, theme: theme.new(theme.TrueColor))
+}
+
+/// The looks at the other depths, at one size: what a 256- or 16-colour
+/// terminal draws, and `NO_COLOR`'s weights and marks.
+fn snap_depths(name: String, m: app.Model) -> Nil {
+  list.each(
+    [
+      #("256", theme.Ansi256),
+      #("16", theme.Ansi16),
+      #("no colour", theme.NoColor),
+    ],
+    fn(pair) {
+      let m = app.Model(..m, theme: theme.new(pair.1))
+      screen_text.looks(m, 80, 24)
+      |> birdie.snap(name <> " 80x24 looks " <> pair.0)
+    },
+  )
 }
 
 fn press(m: app.Model, keys: List(String)) -> app.Model {
@@ -88,7 +107,9 @@ fn studying() -> app.Model {
 }
 
 pub fn study_screen_test() -> Nil {
-  fixture(studying) |> snap_all("study", _)
+  let m = fixture(studying)
+  snap_all("study", m)
+  snap_depths("study", m)
 }
 
 pub fn concepts_list_test() -> Nil {
@@ -143,7 +164,10 @@ pub fn drill_screen_test() -> Nil {
       ]),
     )
   })
-  |> snap_all("drill", _)
+  |> fn(m) {
+    snap_all("drill", m)
+    snap_depths("drill", m)
+  }
 }
 
 /// A concept session's question, passed, asking how well it is understood.
