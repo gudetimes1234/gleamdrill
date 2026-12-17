@@ -177,6 +177,10 @@ pub type Session {
     summary: String,
     /// The concept record's summary, for the coach's turns.
     record: String,
+    /// The daemon's memory page for the concept, read as the question
+    /// started and capped (`coach.read_memory`): the coach's first turn
+    /// carries it, "My notes" and all. "" when there is none.
+    memory: String,
     /// When it started, in ms: its id in the record and the daemon's log.
     started: Int,
     /// The steps' stems, in the order served: the sitting's refs, by name.
@@ -2925,6 +2929,7 @@ fn brief(s: Sitting) -> Option(coach.Brief) {
       step: s.index + 1,
       of: list.length(s.refs),
       record: session.record,
+      memory: session.memory,
     )
   })
 }
@@ -3258,6 +3263,7 @@ pub fn start_steps(
             title: c.title,
             summary: c.summary,
             record: concept.summarize(lines),
+            memory: coach.read_memory(c.id),
             started: at,
             steps:,
             played: [],
@@ -4096,7 +4102,13 @@ fn after_question(m: Model) -> Model {
         True -> {
           let at = sys.now_ms()
           advance_at(m, None, at)
-          |> with_session(fn(session) { Session(..session, question_at: at) })
+          |> with_session(fn(session) {
+            Session(
+              ..session,
+              question_at: at,
+              memory: coach.read_memory(session.id),
+            )
+          })
           |> settle(at)
         }
         False ->

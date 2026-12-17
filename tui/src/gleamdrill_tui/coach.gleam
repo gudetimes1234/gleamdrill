@@ -61,8 +61,9 @@ pub type Reason {
 }
 
 /// The concept a session is about, for the coach's turns: its title and
-/// summary, where the drill is in the session, and the record's summary of
-/// the concept (how the earlier sessions went).
+/// summary, where the drill is in the session, the record's summary of
+/// the concept (how the earlier sessions went), and the daemon's memory page
+/// for it as read when the question started (capped; "" when there is none).
 pub type Brief {
   Brief(
     id: String,
@@ -71,6 +72,7 @@ pub type Brief {
     step: Int,
     of: Int,
     record: String,
+    memory: String,
   )
 }
 
@@ -563,6 +565,14 @@ pub fn turn_text(t: Turn) -> String {
             "LEARNER'S RECORD ON THIS CONCEPT (use it to see what they keep "
             <> "getting wrong): "
             <> brief.record,
+          ]
+        },
+        case t.concept {
+          Some(Brief(memory: "", ..)) | None -> []
+          Some(brief) -> [
+            "MEMORY PAGE (from the coach daemon; 'My notes' is the learner's "
+            <> "own words):\n"
+            <> brief.memory,
           ]
         },
       ])
@@ -1084,6 +1094,121 @@ pub fn parse_answer(raw: String) -> Result(String, Nil) {
   case string.trim(text) {
     "" -> Error(Nil)
     text -> Ok(text)
+  }
+}
+
+// --- the memory page --------------------------------------------------------------
+
+/// The most of a concept's memory page the coach is shown, in characters.
+pub const memory_most = 6000
+
+/// The memory page's file name for a concept, without `.md`, as coachd
+/// names it (`coachd/src/coachd/memory.gleam`): `/`, `\` and NUL become
+/// `_`, and `""`, `.` and `..` get a `_` in front.
+pub fn memory_name(concept: String) -> String {
+  let name =
+    concept
+    |> string.replace("/", "_")
+    |> string.replace("\\", "_")
+    |> string.replace("\u{0}", "_")
+  case name {
+    "" | "." | ".." -> "_" <> name
+    _ -> name
+  }
+}
+
+/// `$XDG_DATA_HOME/gleamdrill/memory/<name>.md`, the page coachd writes.
+pub fn memory_path(concept: String) -> String {
+  sys.data_dir() <> "/memory/" <> memory_name(concept) <> ".md"
+}
+
+/// The concept's memory page, capped for the coach; "" when there is none
+/// or it can't be read.
+pub fn read_memory(concept: String) -> String {
+  case sys.read_file(memory_path(concept)) {
+    Ok(page) -> cap_memory(page, memory_most)
+    Error(Nil) -> ""
+  }
+}
+
+const memory_cut = "(cut to fit; the learner's notes below are whole)\n\n"
+
+/// The page in at most `most` characters, its `## My notes` section always
+/// whole (even when that alone is longer). What goes first: the questions
+/// table's rows, oldest (lowest) first, then lines from the bottom of the
+/// rest (the judge's notes before the score at the top).
+pub fn cap_memory(page: String, most: Int) -> String {
+  case string.length(page) <= most {
+    True -> page
+    False -> {
+      let #(head, notes) = split_notes(page)
+      let room = most - string.length(notes) - string.length(memory_cut)
+      let lines =
+        string.split(head, "\n")
+        |> drop_rows(room)
+        |> keep_top(room)
+      case lines {
+        [] -> notes
+        _ -> string.join(lines, "\n") <> "\n" <> memory_cut <> notes
+      }
+    }
+  }
+}
+
+/// The generated part and the `## My notes` section (from its heading to
+/// the end), split as coachd splits them.
+fn split_notes(page: String) -> #(String, String) {
+  case string.starts_with(page, "## My notes") {
+    True -> #("", page)
+    False ->
+      case string.split_once(page, "\n## My notes") {
+        Ok(#(before, after)) -> #(before, "## My notes" <> after)
+        Error(Nil) -> #(page, "")
+      }
+  }
+}
+
+fn lines_length(lines: List(String)) -> Int {
+  string.length(string.join(lines, "\n")) + 1
+}
+
+/// Drops the table's rows from the bottom until the lines fit.
+fn drop_rows(lines: List(String), room: Int) -> List(String) {
+  case lines_length(lines) <= room {
+    True -> lines
+    False ->
+      case drop_last_row(list.reverse(lines), []) {
+        Ok(fewer) -> drop_rows(fewer, room)
+        Error(Nil) -> lines
+      }
+  }
+}
+
+/// `reversed` minus its first table row (the page's last), back in order.
+fn drop_last_row(
+  reversed: List(String),
+  seen: List(String),
+) -> Result(List(String), Nil) {
+  case reversed {
+    [] -> Error(Nil)
+    [line, ..rest] ->
+      case is_row(line) {
+        True -> Ok(list.append(list.reverse(rest), seen))
+        False -> drop_last_row(rest, [line, ..seen])
+      }
+  }
+}
+
+/// A row of the questions table, not its header or the line under it.
+fn is_row(line: String) -> Bool {
+  string.starts_with(line, "| ") && !string.starts_with(line, "| Question |")
+}
+
+/// The lines from the top that fit.
+fn keep_top(lines: List(String), room: Int) -> List(String) {
+  case lines_length(lines) <= room, list.reverse(lines) {
+    True, _ | _, [] -> lines
+    False, [_, ..rest] -> keep_top(list.reverse(rest), room)
   }
 }
 

@@ -2,7 +2,9 @@
 //// asked, what the record sums up to, its keys, and a whole round trip
 //// through a fake coach process standing in for `claude`.
 
+import concepts_list
 import etui/geometry
+import gleam/int
 import gleam/javascript/promise.{type Promise}
 import gleam/list
 import gleam/option.{None, Some}
@@ -420,6 +422,110 @@ pub fn a_dead_process_is_restarted_a_few_times_test() -> Nil {
   assert !coach.should_start(c, 1_000_000)
 }
 
+// --- the memory page --------------------------------------------------------------
+
+fn brief(memory: String) -> coach.Brief {
+  coach.Brief(
+    id: "binary-search",
+    title: "Binary search",
+    summary: "halve the range",
+    step: 1,
+    of: 3,
+    record: "",
+    memory:,
+  )
+}
+
+fn concept_turn(first: Bool, memory: String) -> String {
+  coach.turn_text(coach.Turn(
+    reason: coach.Asked,
+    first:,
+    problem: kth(),
+    code: "x",
+    previous: "x",
+    run: None,
+    record: "",
+    concept: Some(brief(memory)),
+    help: Some(10),
+    first_question: True,
+  ))
+}
+
+pub fn the_memory_page_goes_in_the_first_turn_only_test() -> Nil {
+  let page = "# binary-search\n\n## My notes\n\nI mix up lo and hi.\n"
+  let first = concept_turn(True, page)
+  assert string.contains(
+    first,
+    "MEMORY PAGE (from the coach daemon; 'My notes' is the learner's own words):\n"
+      <> page,
+  )
+  assert !string.contains(concept_turn(False, page), "MEMORY PAGE")
+  assert !string.contains(concept_turn(True, ""), "MEMORY PAGE")
+}
+
+pub fn memory_pages_are_named_as_coachd_names_them_test() -> Nil {
+  assert coach.memory_name("binary-search") == "binary-search"
+  assert coach.memory_name("a/b\\c\u{0}d") == "a_b_c_d"
+  assert coach.memory_name("") == "_"
+  assert coach.memory_name(".") == "_."
+  assert coach.memory_name("..") == "_.."
+  assert coach.memory_name("...") == "..."
+  assert string.ends_with(coach.memory_path("a/b"), "/gleamdrill/memory/a_b.md")
+}
+
+/// Question rows `from` to `to`, in order.
+fn rows(from: Int, to: Int) -> String {
+  case from > to {
+    True -> ""
+    False ->
+      "| q"
+      <> int.to_string(from)
+      <> " | 5/10 | 0.50 | 2 | 1 | – |\n"
+      <> rows(from + 1, to)
+  }
+}
+
+/// A page as coachd writes it, with `count` questions and `notes` after.
+fn page(count: Int, notes: String) -> String {
+  "# binary-search\n\nScore **40%** · help **6** · 2 sessions · 9 questions\n\n"
+  <> "## Last questions\n\nNewest first.\n\n"
+  <> "| Question | Rating | e | Runs to pass | Asked hints | Follow-ups |\n"
+  <> "|---|---|---|---|---|---|\n"
+  <> rows(1, count)
+  <> "\n## Notes from the judge\n\n- **q1**: keeps the bounds straight\n\n"
+  <> notes
+}
+
+pub fn a_short_page_is_kept_whole_test() -> Nil {
+  let p = page(3, "## My notes\n\nmine\n")
+  assert coach.cap_memory(p, 6000) == p
+}
+
+pub fn a_long_page_loses_old_rows_first_and_keeps_my_notes_test() -> Nil {
+  let notes = "## My notes\n\n" <> string.repeat("I forget lo <= hi. ", 40)
+  let p = page(400, notes)
+  assert string.length(p) > 6000
+  let capped = coach.cap_memory(p, 6000)
+  assert string.length(capped) <= 6000
+  assert string.ends_with(capped, notes)
+  // The newest rows, the score and the judge stay; the oldest go.
+  assert string.contains(capped, "Score **40%**")
+  assert string.contains(capped, "| q1 |")
+  assert !string.contains(capped, "| q400 |")
+  assert string.contains(capped, "keeps the bounds straight")
+  assert string.contains(capped, "cut to fit")
+}
+
+pub fn notes_longer_than_the_cap_are_still_whole_test() -> Nil {
+  let notes = "## My notes\n\n" <> string.repeat("x", 7000)
+  assert coach.cap_memory(page(5, notes), 6000) == notes
+  // With no table rows left to drop, the bottom of the rest goes.
+  let capped = coach.cap_memory(page(0, "## My notes\n\nhi\n"), 120)
+  assert string.length(capped) <= 120
+  assert string.starts_with(capped, "# binary-search")
+  assert string.ends_with(capped, "## My notes\n\nhi\n")
+}
+
 // --- the record -------------------------------------------------------------------
 
 pub fn the_record_sums_up_test() -> Nil {
@@ -601,4 +707,78 @@ pub fn off_there_is_no_strip_test() -> Nil {
 
 fn sys_area() -> geometry.Rect {
   geometry.rect_new(0, 0, 140, 39)
+}
+
+// --- the memory page, through a fake coach ---------------------------------------
+
+/// A binary-search session, its chat skipped, with the fake coach on and
+/// `text` (if any) as the concept's memory page; then the ask key twice.
+/// The turns the coach was told, one JSON line each, and the model.
+fn memory_turns(
+  text: option.Option(String),
+) -> Promise(#(List(String), app.Model)) {
+  let dir = sys.temp_dir("gleamdrill-memory-")
+  let file = coach.memory_path("binary-search")
+  case text {
+    Some(text) -> {
+      let assert Ok(Nil) = sys.write_file(file, text)
+      Nil
+    }
+    None -> sys.remove_file(file)
+  }
+  let _ = runtime.take_posted()
+  set_env("GLEAMDRILL_COACH", "1")
+  set_env("GLEAMDRILL_COACH_CMD", fake_coach(dir))
+  let m = app.open_guest(fresh(), "NeetCode 150")
+  set_env("GLEAMDRILL_COACH", "0")
+  set_env("GLEAMDRILL_COACH_CMD", "exit 0")
+  let m = concepts_list.pick(m, "binary-search") |> press(["enter", "esc"])
+  let m = press(m, ["c"])
+  use _ <- promise.await(sleep(400))
+  let m = deliver(m) |> press(["c"])
+  use _ <- promise.await(sleep(400))
+  let m = deliver(m)
+  let _ = press(m, ["ctrl+c"])
+  use _ <- promise.map(sleep(200))
+  let _ = runtime.take_posted()
+  sys.remove_file(file)
+  let told = case sys.read_file(dir <> "/told") {
+    Ok(text) -> string.split(text, "\n") |> list.filter(fn(l) { l != "" })
+    Error(Nil) -> []
+  }
+  sys.remove_dir(dir)
+  #(told, m)
+}
+
+pub fn the_coach_reads_my_notes_on_the_first_turn_test() -> Promise(Nil) {
+  let notes = "## My notes\n\nMEMO-7731: I always forget the lo <= hi bound.\n"
+  use #(told, _) <- promise.map(memory_turns(Some(page(2, notes))))
+  let assert [first, second] = told
+  assert string.contains(first, "MEMORY PAGE (from the coach daemon")
+  assert string.contains(
+    first,
+    "MEMO-7731: I always forget the lo <= hi bound.",
+  )
+  assert string.contains(first, "| q2 |")
+  assert !string.contains(second, "MEMORY PAGE")
+  assert !string.contains(second, "MEMO-7731")
+}
+
+pub fn no_page_no_block_test() -> Promise(Nil) {
+  use #(told, _) <- promise.map(memory_turns(None))
+  let assert [first, _] = told
+  assert string.contains(first, "CONCEPT SESSION: ")
+  assert !string.contains(first, "MEMORY PAGE")
+}
+
+pub fn a_huge_page_is_capped_with_my_notes_kept_test() -> Promise(Nil) {
+  let notes = "## My notes\n\nMEMO-9902: off by one at the end.\n"
+  use #(told, m) <- promise.map(memory_turns(Some(page(2000, notes))))
+  let assert [first, ..] = told
+  assert string.contains(first, "MEMO-9902: off by one at the end.")
+  assert string.contains(first, "cut to fit")
+  assert !string.contains(first, "| q2000 |")
+  let assert Some(app.Sitting(concept: Some(session), ..)) = m.sitting
+  assert string.length(session.memory) <= coach.memory_most
+  assert string.ends_with(session.memory, notes)
 }
