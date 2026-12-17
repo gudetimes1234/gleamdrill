@@ -1,0 +1,67 @@
+---
+version: 2.0.3
+title: browse 120x40 looks
+---
+aabbbbbbbbbbbbbbbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+a.ccc.cccccc...........................................................................................................a
+a......................................................................................................................a
+a.ddeeeeeeeeeffffffffffffffffffffffffgggggggggggggggggggggggggggggggggggggggggggggghhhhggggggggggggggggggggggggggggggg.a
+a.bbiii......jjjjjj.j.jjjjjjj........kkkkk.kkkkkkk.................................llll................................a
+a.bbiii......jjjjjj.j.jjjjjjj........kkk.kkk.......................................llll................................a
+a.bb.........jjjjjj.j.jjjjjjj........kkkkk.kkkkkkkk................................mmmmmm..............................a
+a.bb.........jjjjjj.j.jjjjjjj........kkk.k.kkkkkkkk.kkkkkkkk.......................mmmmmm..............................a
+a.bb.........jjjjjj.j.jjjjjjj........kkkkkk.kkk.kkkkkk.kkkkkkk.....................mmmmmm..............................a
+a.bb.........jjjjjj.j.jjjjjjj........kkkkkkk.kk.kkkkk.kkkkkk.kkkk..................mmmmmm..............................a
+a.bb.........jjjjjj.j.jjjjjjj........kkkkk.kkkkkk..................................mmmmmm..............................a
+a.bb.........jjjjjj.j.jjjjjjj........kkkkkkk.kkkkkkkkkkk.kkkkkkkk..................mmmmmm..............................a
+a.bbiii......jjj.jjjjjjjj............kkkkk.kkkkkkkkkk..............................llll................................a
+a.bb.........jjj.jjjjjjjj............kkk.kkk.kk.k.kkkkk.kkkkk.kk.kkkkkk............mmmmmm..............................a
+a.bb.........jjj.jjjjjjjj............kkkk..........................................mmmmmm..............................a
+a.bb.........jjj.jjjjjjjj............kkkkkkkkk.kkkk.kkkk.kkkkk.....................mmmmmm..............................a
+a.bb.........jjj.jjjjjjjj............kkkkkkkk.kkkk.kkkkk...........................nnnn................................a
+a.bbiii......jjjjjjj.jjjjjj..........kkkk.kkkk.kk.kkk.kkk.kkkk.kkkkk...............llll................................a
+a.bb.........jjjjjjj.jjjjjj..........kkkkkkk.kkkkkkkkk.kkkkkkk.kkkkkkkkk.kkkkkkkkk.mmmmmm..............................a
+a.bb.........jjjjjjj.jjjjjj..........kkkkkkk.kkkkkkkkk.kkkkkkkkk.kkkkkkkkkkk.......mmmmmm..............................a
+a.bb.........jjjjjjj.jjjjjj..........kkkkkkkkkkk.kk.kkkkkk.........................mmmmmm..............................a
+a.bb.........jjjjjjj.jjjjjj..........kkkkkkk.kkkkkk.kkkkkkkkk......................nnnn................................a
+a.bb.........jjjjjjj.jjjjjj..........kkkkkkk.kkkkkk.kkkkkkk........................nnnn................................a
+a.bbiii......jjjjj...................kkkkk.kkkkkkkkkkk.............................llll................................a
+a.bb.........jjjjj...................kkk.kkkkk.....................................mmmmmm..............................a
+a.bb.........jjjjj...................kkkkkkkk.kkkkkkk.kkkkkk.kkkkkkkk..............mmmmmm..............................a
+a.bb.........jjjjj...................kkkkkkkk.kkkkkkkkkkk..........................mmmmmm..............................a
+a.bb.........jjjjj...................kkkkk.kkkkkkkkkkkk............................mmmmmm..............................a
+a.bb.........jjjjj...................kkk.kkkkk.....................................mmmmmm..............................a
+a.bb.........jjjjj...................kkkkkkk.kkkkkkkkk.kk.kkkkkkkkk................nnnn................................a
+a.bbiii......jjjjjj.jjjjjj...........kkkkkk.kkkkkk.................................llll................................a
+a.bb.........jjjjjj.jjjjjj...........kkkkkk.k.kk.kkkkkk............................mmmmmm..............................a
+a.bb.........jjjjjj.jjjjjj...........kkkk.kkkkkk.kkkkkkk...........................mmmmmm..............................a
+a.bb.........jjjjjj.jjjjjj...........kkkk.kkkkkkk.kk.kkkkkkk.kkkkkk.kkkkk..........mmmmmm..............................a
+a.bb.........jjjjjj.jjjjjj...........kkkkkk.kk.kkkkkkk.kkkkkk.kkkkk................mmmmmm..............................a
+a.bb.........jjjjjj.jjjjjj...........kkkk.kkkkk.kkkkkkkkk.kkkkk....................mmmmmm..............................a
+a.bb.........jjjjjj.jjjjjj...........kkkkkk.kk.kkk.kkkkkk.kkkkkk...................nnnn................................a
+a.bbiii......jjjjjj.jjjj.............kkkkkkk.kkkkkk.kkkk...........................llll................................a
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.j.jjjjjj.j.j.jjj.j.j.jjj.jjj.j.j.jjjjjjjj.j.jjj.jjjjj.j.jjj.jjjj.j.j.jjjj.aa
+oooooooooooooopfffffffqqrrrrrrrssssssssssqqrrrrrrrqqrrrrrrrqqrrrrrrqqrrrrrrrrrrppttttttttttttttttppppppppppppppppppppppp
+
+a  fg #cba6f7 bg default
+b  fg #cba6f7 bg default bold
+c  fg #6c7086 bg default
+d  fg #cba6f7 bg #313244 bold
+e  fg #89b4fa bg #313244
+f  fg #a6adc8 bg #313244
+g  fg #cdd6f4 bg #313244
+h  fg #a6e3a1 bg #313244
+i  fg #89b4fa bg default
+j  fg #a6adc8 bg default
+k  fg #cdd6f4 bg default
+l  fg #a6e3a1 bg default
+m  fg #f9e2af bg default
+n  fg #f38ba8 bg default
+o  fg #181825 bg #a6e3a1 bold
+p  fg #cdd6f4 bg #181825
+q  fg #6c7086 bg #181825
+r  fg #a6adc8 bg #181825
+s  fg #181825 bg #cba6f7 bold
+t  fg #f9e2af bg #181825 bold
+
+cursor: none

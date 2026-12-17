@@ -1,0 +1,45 @@
+---
+version: 2.0.3
+title: study 80x24 looks
+---
+aabbbbbbbbbbbbbbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+a.ccccccccccccccccccccccccccccccccccccccccccccccc..............................a
+a.dd.dddddd.dddd.ddddddd.dddddd.d.ddddddd.dd.dddd..............................a
+a..............................................................................a
+a.eefffffffffgggggggggggggggggggggggghhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh.a
+a.bbiii......jjjjjj.j.jjjjjjj........kkkkk.kkkkkkk...........................k.a
+a.bbiii......jjjjjj.j.jjjjjjj........kkk.kkk.................................k.a
+a.bbiii......jjj.jjjjjjjj............kkkkk.kkkkkkkkkk........................k.a
+a.bbiii......jjjjjjj.jjjjjj..........kkkk.kkkk.kk.kkk.kkk.kkkk.kkkkk.........k.a
+a..............................................................................a
+a..............................................................................a
+a..............................................................................a
+a..............................................................................a
+a..............................................................................a
+a..............................................................................a
+a..............................................................................a
+a..............................................................................a
+a..............................................................................a
+a..............................................................................a
+a..............................................................................a
+a..............................................................................a
+a..............................................................................a
+aaaaaaaaaaa.j.jjjjj.j.jjj.jjjj.j.j.jjjjjjj.jjj.j.j.jjjj.j.j.jjjjjjjj.j.j.jjjj.aa
+ggggggglllllllllmmnnnnnnnnnnnnnnnnmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm
+
+a  fg #cba6f7 bg default
+b  fg #cba6f7 bg default bold
+c  fg #cdd6f4 bg default bold
+d  fg #6c7086 bg default
+e  fg #cba6f7 bg #313244 bold
+f  fg #89b4fa bg #313244
+g  fg #a6adc8 bg #313244
+h  fg #cdd6f4 bg #313244
+i  fg #89b4fa bg default
+j  fg #a6adc8 bg default
+k  fg #cdd6f4 bg default
+l  fg #181825 bg #cba6f7 bold
+m  fg #cdd6f4 bg #181825
+n  fg #f9e2af bg #181825 bold
+
+cursor: none

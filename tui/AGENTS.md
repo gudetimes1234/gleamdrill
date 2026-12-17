@@ -17,6 +17,12 @@ gleam format --check src test dev
 gleam run -m frame_cost              # milliseconds a frame, per screen
 ```
 
+`gleam test` includes the render snapshots (`test/render_snapshots_test.gleam`):
+the main screens at 40x20, 80x24, 120x40 and 200x60, as text and as a grid of
+looks, in `test/birdie_snapshots/`. A changed frame fails and leaves a `.new`
+file. Review with `gleam run --target javascript -m birdie` (the target flag
+is needed), or `... -m birdie accept` once every change is meant.
+
 To see it: `make tui` from the repo root, in a real terminal.
 
 ## How it is put together

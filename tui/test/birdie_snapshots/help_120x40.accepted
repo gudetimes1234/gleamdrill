@@ -1,0 +1,44 @@
+---
+version: 2.0.3
+title: help 120x40
+---
+╭─ Python · study ─────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ 0 due · 5 new  ·  today: 0 reviewed, 0 new seen                                                                      │
+│ 15 queued past today's limit: m studies 10 more                                                                      │
+│                                                                                                                      │
+│ ▶ new      Arrays & Hashing        Contains Duplicate                            Easy                                │
+│   new   ╭─ keys ───────────────────────────────────────────────────────────────────────────────────────────╮         │
+│   new   │ here · study                                      panes · C-a then                               │         │
+│   new   │ ↵         start today's sitting                   arrows    Pane in that direction               │         │
+│   new   │ j/k       move                                    o         Next pane                            │         │
+│         │ g/G       first / last                            ;         Last pane                            │         │
+│         │ ^d/^u     ten down / up                           q         Number the panes                     │         │
+│         │ s         queue a starter set                     z         Zoom the pane                        │         │
+│         │ m         study more past today's limit           x         Close the pane                       │         │
+│         │ c         concept sessions: 3-4 steps, then a     P         Hide / show the prompt               │         │
+│         │ rating                                                                                           │         │
+│         │ q         quit                                    coach · C-a then                               │         │
+│         │ ctrl+c    quit                                    c         Ask the coach                        │         │
+│         │ C-a d     quit, from anywhere (a session in       m         Mute / unmute the coach's own hints  │         │
+│         │ progress is ended and saved)                      h         The rest of the coach's long reply   │         │
+│         │                                                   H         The coach's earlier hints            │         │
+│         │ windows · C-a then                                +/-       Help level up / down for this        │         │
+│         │ 0…9       Window by number                        question                                       │         │
+│         │ n         Next window                             f         The follow-up, in a concept step     │         │
+│         │ p         Previous window                                                                        │         │
+│         │ l         Last window                             more · C-a then                                │         │
+│         │ w         Choose a window                         d         Quit                                 │         │
+│         │ &         Leave this window                       :         Command line (tmux commands)         │         │
+│         │                                                   ?         This help (? alone works too)        │         │
+│         │ tracks · C-a then                                 C-a       Send C-a through                     │         │
+│         │ s         Choose a track                                                                         │         │
+│         │ (         Previous track                                                                         │         │
+│         │ )         Next track                                                                             │         │
+│         │ tmux and herdr keep C-b. This app's prefix: C-a (twice sends it on; GLEAMDRILL_PREFIX sets it).  │         │
+│         ╰────────────────────────────────────────────────────────────── j/k scroll · any other key closes ─╯         │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+╰────────────────────────────────────────────────── ↵ start · j/k move · s starter set · m more · c concepts · q quit ─╯
+[neetcode-150]  C-a ▸  0 study  1 browse  2 queue  3 stats  4 tour  5 settings   ? help  C-a d quit

@@ -1,0 +1,28 @@
+---
+version: 2.0.3
+title: browse 80x24
+---
+╭─ Python · browse ────────────────────────────────────────────────────────────╮
+│ 150 drills                                                                   │
+│                                                                              │
+│ ▶ new      Arrays & Hashing        Contains Duplicate                      … │
+│   new      Arrays & Hashing        Valid Anagram                           … │
+│   new      Arrays & Hashing        Two Sum                                 … │
+│            Arrays & Hashing        Group Anagrams                          … │
+│            Arrays & Hashing        Top K Frequent Elements                 … │
+│            Arrays & Hashing        Encode and Decode Strings               … │
+│            Arrays & Hashing        Product of Array Except Self            … │
+│            Arrays & Hashing        Valid Sudoku                            … │
+│            Arrays & Hashing        Longest Consecutive Sequence            … │
+│   new      Two Pointers            Valid Palindrome                        … │
+│            Two Pointers            Two Sum II - Input Array Is Sorted      … │
+│            Two Pointers            3Sum                                    … │
+│            Two Pointers            Container With Most Water               … │
+│            Two Pointers            Trapping Rain Water                     … │
+│   new      Sliding Window          Best Time to Buy and Sell Stock         … │
+│            Sliding Window          Longest Substring Without Repeating Char… │
+│            Sliding Window          Longest Repeating Character Replacement … │
+│            Sliding Window          Permutation in String                   … │
+│            Sliding Window          Minimum Window Substring                … │
+╰── / filter · a add · A add all · ↵ practise · esc clear · j/k move · q quit ─╯
+ C-a ▸  1 browse   20 drills queued

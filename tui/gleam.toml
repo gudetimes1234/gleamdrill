@@ -27,3 +27,4 @@ plinth = ">= 0.10.2 and < 0.11.0"
 [dev-dependencies]
 argv = ">= 1.0.0 and < 2.0.0"
 gleeunit = ">= 1.0.0 and < 2.0.0"
+birdie = ">= 2.0.3 and < 3.0.0"

@@ -1,0 +1,28 @@
+---
+version: 2.0.3
+title: concepts 80x24
+---
+╭─ Python · study ─────────────────────────────────────────────────────────────╮
+│ 0 due · 5 new  ·  today: 0 reviewed, 0 new seen                              │
+│ 15 queued past today's limit: m studies 10 more                              │
+│                                                                              │
+│ ╭─ concepts ───────────────────────────────────────────────────────────────╮ │
+│ │ Amplitude Tech Screen  1/2 · next: Concepts                              │ │
+│ │                                                                          │ │
+│ │ ▶ Dictionary encoding       · —               6 steps   new              │ │
+│ │   Counting events           · —               5 steps   new              │ │
+│ │   Dedupe, sort and group    · —               7 steps   new              │ │
+│ │   Linked list pointers      · —               8 steps   new              │ │
+│ │   Snake                     · —               8 steps   new              │ │
+│ │   Trees and cycles          · —               5 steps   new              │ │
+│ │   Recursion over values     · —               5 steps   new              │ │
+│ │                                                                          │ │
+│ │ Split a line into values, give each new value the next number, and write │ │
+│ │ it back out.                                                             │ │
+│ │ a session: 3-4 steps, weakest first, each rated 0-10 as it ends          │ │
+│ │ coach daemon off: no scores (events kept for its next start)             │ │
+│ ╰─────────────────────────────── j/k move · ↵ start · s group · esc close ─╯ │
+│                                                                              │
+│                                                                              │
+╰────────── ↵ start · j/k move · s starter set · m more · c concepts · q quit ─╯
+ C-a ▸  0 study   ? help  C-a d quit

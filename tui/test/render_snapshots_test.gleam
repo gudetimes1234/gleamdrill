@@ -1,0 +1,166 @@
+//// Render snapshots: the main screens drawn by the real `view.draw` at a
+//// phone's 40x20, 80x24, 120x40 and 200x60, as plain text and as a grid of
+//// looks (`screen_text`). They are the baseline a change to the look is
+//// reviewed against.
+////
+//// A changed frame fails its test and leaves a `.new` file in
+//// `birdie_snapshots/`. Review them with `gleam run -m birdie` (or accept
+//// every one with `gleam run -m birdie accept`).
+////
+//// The fixtures are fixed: an empty guest file, a fixed clock, the spinner at
+//// its first frame, a fresh data folder per fixture (no concept record from
+//// another test), and no coach or coach daemon (the test run turns them
+//// off), only a coach reply put in the model by hand.
+
+import birdie
+import concepts_list
+import gleam/int
+import gleam/list
+import gleam/option.{Some}
+import gleam/time/timestamp
+import gleamdrill/model as web
+import gleamdrill_tui/app
+import gleamdrill_tui/coach
+import gleamdrill_tui/runtime
+import gleamdrill_tui/screen
+import gleamdrill_tui/store
+import gleamdrill_tui/sys
+import screen_text
+
+@external(javascript, "./gleamdrill_tui_test_ffi.mjs", "setEnv")
+fn set_env(name: String, value: String) -> Nil
+
+@external(javascript, "./gleamdrill_tui_test_ffi.mjs", "getEnv")
+fn get_env(name: String) -> String
+
+const sizes = [#(40, 20), #(80, 24), #(120, 40), #(200, 60)]
+
+/// The app's own prefix, so the keys shown are the ones a user sees.
+const prefix = "ctrl+a"
+
+/// 2026-12-01 00:00 UTC.
+const clock = 1_796_083_200
+
+fn snap_all(name: String, m: app.Model) -> Nil {
+  list.each(sizes, fn(size) {
+    let #(w, h) = size
+    let label = name <> " " <> int.to_string(w) <> "x" <> int.to_string(h)
+    screen_text.text(m, w, h) |> birdie.snap(label)
+    screen_text.looks(m, w, h) |> birdie.snap(label <> " looks")
+  })
+}
+
+/// Builds the fixture with its own empty data and config folders (opening a
+/// track writes the config's `track`), then puts the test run's back.
+fn fixture(build: fn() -> app.Model) -> app.Model {
+  let data_before = get_env("XDG_DATA_HOME")
+  let config_before = get_env("XDG_CONFIG_HOME")
+  let data = sys.temp_dir("gleamdrill-snapshot-data-")
+  let config = sys.temp_dir("gleamdrill-snapshot-config-")
+  set_env("XDG_DATA_HOME", data)
+  set_env("XDG_CONFIG_HOME", config)
+  let m = build()
+  // Nothing a fixture started is left for another test to receive.
+  let _ = runtime.take_posted()
+  set_env("XDG_DATA_HOME", data_before)
+  set_env("XDG_CONFIG_HOME", config_before)
+  sys.remove_dir(data)
+  sys.remove_dir(config)
+  m
+}
+
+fn press(m: app.Model, keys: List(String)) -> app.Model {
+  list.fold(keys, m, fn(m, key) { app.keypressed(m, key).0 })
+}
+
+/// The guest's NeetCode 150 track, with the starter set queued, on a fixed
+/// clock.
+fn studying() -> app.Model {
+  let m =
+    app.new(store.empty_guest(), False, prefix)
+    |> app.open_guest("NeetCode 150")
+    |> press(["s"])
+  app.Model(
+    ..m,
+    clock: 0,
+    shared: web.Model(..m.shared, now: timestamp.from_unix_seconds(clock)),
+  )
+}
+
+pub fn study_screen_test() -> Nil {
+  fixture(studying) |> snap_all("study", _)
+}
+
+pub fn concepts_list_test() -> Nil {
+  fixture(fn() { studying() |> press(["c"]) })
+  |> snap_all("concepts", _)
+}
+
+pub fn browse_screen_test() -> Nil {
+  fixture(fn() { app.Model(..studying(), screen: screen.Browse) })
+  |> snap_all("browse", _)
+}
+
+pub fn help_overlay_test() -> Nil {
+  fixture(fn() { studying() |> press(["?"]) })
+  |> snap_all("help", _)
+}
+
+/// A drill with its prompt, its code, a run with a failing case, and a coach
+/// hint on the strip.
+pub fn drill_screen_test() -> Nil {
+  fixture(fn() {
+    let m = studying() |> press(["enter"])
+    let assert Some(s) = m.sitting
+    let run =
+      web.Ran(
+        web.Cases([
+          web.CaseResult(label: "one", expected: "1", actual: "1", passed: True),
+          web.CaseResult(
+            label: "two",
+            expected: "2",
+            actual: "3",
+            passed: False,
+          ),
+        ]),
+        "",
+      )
+    let m = app.received(m, app.RunFinished(s.run_id, run)).0
+    let said =
+      coach.Said(
+        coach.Reply(
+          coach.Hint,
+          Some(3),
+          "The second case expects 2: check what the loop returns when the target is not found.",
+        ),
+        False,
+        0,
+      )
+    app.Model(
+      ..m,
+      coach: coach.Coach(..m.coach, process: coach.Running(424_242), said: [
+        said,
+      ]),
+    )
+  })
+  |> snap_all("drill", _)
+}
+
+/// A concept session's question, passed, asking how well it is understood.
+pub fn concept_rating_test() -> Nil {
+  fixture(fn() {
+    let m =
+      studying() |> concepts_list.pick("binary-search") |> press(["enter"])
+    let assert Some(s) = m.sitting
+    let passed =
+      web.Ran(
+        web.Cases([
+          web.CaseResult(label: "one", expected: "1", actual: "1", passed: True),
+        ]),
+        "",
+      )
+    app.received(m, app.RunFinished(s.run_id, passed)).0
+    |> press(["n"])
+  })
+  |> snap_all("rating", _)
+}

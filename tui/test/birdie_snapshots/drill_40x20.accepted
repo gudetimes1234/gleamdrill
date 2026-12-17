@@ -1,0 +1,24 @@
+---
+version: 2.0.3
+title: drill 40x20
+---
+ prompt   code   output   tab switches
+╭─ output ─────────────────────────────╮
+│ 1/2 passed                           │
+│ ✗ two                                │
+│     expected 2                       │
+│     got      3                       │
+│ ✓ one                                │
+│                                      │
+│                                      │
+│                                      │
+│                                      │
+│                                      │
+│                                      │
+│                                      │
+│                                      │
+│                                      │
+│                                      │
+│                                      │
+╰─ e edit · r run · s solution · c co…─╯
+ C-a ▸  6 drill   1-4 grade  C-a d quit

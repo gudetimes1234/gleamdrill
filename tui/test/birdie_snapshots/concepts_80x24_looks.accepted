@@ -1,0 +1,46 @@
+---
+version: 2.0.3
+title: concepts 80x24 looks
+---
+aabbbbbbbbbbbbbbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+a.ccccccccccccccccccccccccccccccccccccccccccccccc..............................a
+a.dd.dddddd.dddd.ddddddd.dddddd.d.ddddddd.dd.dddd..............................a
+a..............................................................................a
+a.aabbbbbbbbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.a
+a.a.bbbbbbbbbbbbbbbbbbbbb..ddd.d.ddddd.dddddddd..............................a.a
+a.a..........................................................................a.a
+a.a.eeffffffffffffffffffffffffffgggggggggggggggggggggggggggghhhfffffffffffff.a.a
+a.a.bbiiiiiiii.iiiiii...........d.d...............d.ddddd...jjj..............a.a
+a.a.bbiiiiiii.iiii.iii.iiiii....d.d...............d.ddddd...jjj..............a.a
+a.a.bbiiiiii.iiii.iiiiiiii......d.d...............d.ddddd...jjj..............a.a
+a.a.bbiiiii.....................d.d...............d.ddddd...jjj..............a.a
+a.a.bbiiiii.iii.iiiiii..........d.d...............d.ddddd...jjj..............a.a
+a.a.bbiiiiiiiii.iiii.iiiiii.....d.d...............d.ddddd...jjj..............a.a
+a.a..........................................................................a.a
+a.a.ddddd.d.dddd.dddd.ddddddd.dddd.dddd.ddd.ddddd.ddd.dddd.ddddddd.ddd.ddddd.a.a
+a.a.dd.dddd.dddd.............................................................a.a
+a.a.d.dddddddd.ddd.dddddd.ddddddd.dddddd.dddd.ddddd.dddd.dd.dd.dddd..........a.a
+a.a.ddddd.dddddd.dddd.dd.dddddd.ddddddd.dddd.ddd.ddd.dddd.dddddd.............a.a
+a.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.kkk.kkkk.k.k.kkkkk.k.k.kkkkk.k.kkk.kkkkk.aa.a
+a..............................................................................a
+a..............................................................................a
+aaaaaaaaaaa.k.kkkkk.k.kkk.kkkk.k.k.kkkkkkk.kkk.k.k.kkkk.k.k.kkkkkkkk.k.k.kkkk.aa
+lllllllmmmmmmmmmnnoooooooooooooooooonnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn
+
+a  fg #cba6f7 bg default
+b  fg #cba6f7 bg default bold
+c  fg #cdd6f4 bg default bold
+d  fg #6c7086 bg default
+e  fg #cba6f7 bg #313244 bold
+f  fg #cdd6f4 bg #313244
+g  fg #6c7086 bg #313244
+h  fg #89b4fa bg #313244
+i  fg #cdd6f4 bg default
+j  fg #89b4fa bg default
+k  fg #a6adc8 bg default
+l  fg #a6adc8 bg #313244
+m  fg #181825 bg #cba6f7 bold
+n  fg #cdd6f4 bg #181825
+o  fg #6c7086 bg #181825
+
+cursor: none

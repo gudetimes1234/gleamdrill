@@ -131,8 +131,9 @@ The plan that applies these is `docs/prd/tui-navigation.md`.
 - **Test key flows by sending keys to the model**, apart from rendering.
   [teatest](https://carlosbecker.com/posts/teatest/)
   - Here: `tui/test/gleamdrill_tui_test.gleam` presses keys;
-    `tui/test/keymap_test.gleam` checks the table itself. Render snapshots
-    arrive with milestone 3.
+    `tui/test/keymap_test.gleam` checks the table itself;
+    `tui/test/render_snapshots_test.gleam` snapshots the main screens at
+    four sizes as text and as a grid of looks.
 
 ## What etui 2.0.0 has
 

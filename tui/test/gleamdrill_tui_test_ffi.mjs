@@ -15,3 +15,8 @@ export function setEnv(name, value) {
 export function sleep(ms) {
   return new Promise((resolve) => setTimeout(() => resolve(undefined), ms));
 }
+
+// The variable's value, or "" when it is not set.
+export function getEnv(name) {
+  return process.env[name] ?? "";
+}
