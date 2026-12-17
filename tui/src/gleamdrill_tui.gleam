@@ -20,6 +20,7 @@ pub fn main() -> Promise(Nil) {
     draw: view.draw,
     quit: app.quit,
     animating: app.animating,
+    live: app.live,
     refresh: app.refresh_ms,
   ))
 }

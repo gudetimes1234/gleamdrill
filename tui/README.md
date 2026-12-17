@@ -42,7 +42,8 @@ In a drill:
 
 | Key | Does |
 |---|---|
-| `e` | Edits your code in `$VISUAL` or `$EDITOR`; with neither set, the first of nvim, vim, vi, nano, micro or hx it finds; with none of those, the built-in editor |
+| `e` | Edits your code in `$VISUAL` or `$EDITOR`, inside the code pane; with neither set, the first of nvim, vim, vi, nano, micro or hx it finds; with none of those, the built-in editor. Every key but the prefix is the editor's: `:wq` (or your editor's save and quit) puts your code back in the pane, `C-a o` leaves it running behind the other panes and `e` comes back |
+| `p` | Folds the prompt away to a one-line strip, or opens it (`C-a P` while the editor has the keys) |
 | `E` | Edits your code in the built-in editor, in the code pane |
 | `r` | Runs the check |
 | `s` | Shows the solution; again for your code |
@@ -69,6 +70,12 @@ line; `ctrl+r` saves and runs; `ctrl+s` saves and shows the solutions, and `s`
 comes back; `esc` saves and closes. `?` types a `?` there, so the keys are
 `C-a ?`. A paste goes in whole. The prefix still works there, and `C-a C-a`
 is the start of the line.
+
+The editor in the pane needs node-pty, which `bun install` at the repo root
+builds (it needs a C++ compiler, make and python3). Where it isn't built (on
+Termux, say), or with `GLEAMDRILL_NO_PTY=1`, `e` hands the whole terminal to
+the editor and the app comes back when it exits. Code in the pane is coloured
+with the web editor's tokenizers.
 
 `GLEAMDRILL_PREFIX` sets another prefix, e.g. `GLEAMDRILL_PREFIX=ctrl+g`.
 

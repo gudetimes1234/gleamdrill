@@ -96,6 +96,8 @@ pub type Action {
   Grade(fsrs.Rating)
   NextPane
   PickPane(Int)
+  /// Folds the prompt away to a strip, or opens it again.
+  TogglePrompt
 }
 
 /// Where a row's hint is drawn. Its help is in the `?` overlay whenever it
@@ -150,6 +152,9 @@ pub type Context {
   DrillSolutionOverEditor(has_check: Bool)
   /// The built-in editor is open and another pane has the focus.
   DrillEditorAside
+  /// The editor in the code pane (`$EDITOR` on a terminal of its own) has
+  /// the keys: all of them but the prefix.
+  DrillTerminal
   /// The panes are numbered: the next digit picks one.
   DrillNumbered
   DrillCode(has_check: Bool, revealed: Bool)
@@ -194,6 +199,7 @@ pub fn all() -> List(Context) {
     DrillEditor,
     DrillSolutionOverEditor(True),
     DrillEditorAside,
+    DrillTerminal,
     DrillNumbered,
     DrillCode(True, False),
     DrillCode(True, True),
@@ -236,7 +242,7 @@ fn find(from: List(Row), raw: String) -> Result(Action, Nil) {
 
 pub fn fallback(ctx: Context) -> Fallback {
   case ctx {
-    Prompt | LoginForm | BrowseFilter | DrillEditor -> TypeText
+    Prompt | LoginForm | BrowseFilter | DrillEditor | DrillTerminal -> TypeText
     HelpOverlay -> Dismiss
     Prefixed -> ToPage
     DrillSolutionOverEditor(_) | DrillEditorAside -> CloseEditorFirst
@@ -315,6 +321,7 @@ pub fn name(ctx: Context) -> String {
     DrillDone -> "done"
     DrillWaiting -> "waiting"
     DrillEditor -> "editor"
+    DrillTerminal -> "editor in the pane"
     DrillSolutionOverEditor(_) -> "solution"
     DrillEmpty
     | DrillEditorAside
@@ -333,6 +340,8 @@ fn global(ctx: Context, prefix_key: String) -> List(Row) {
     // its Ctrl-C.
     Prompt -> [quit]
     Prefixed -> []
+    // Ctrl-C is the editor's: the prefix then Ctrl-C (or d) quits.
+    DrillTerminal -> [unlisted([prefix_key], Arm)]
     _ -> [unlisted([prefix_key], Arm), quit]
   }
 }
@@ -559,6 +568,36 @@ fn layer(ctx: Context, prefix_key: String) -> List(Row) {
 
     DrillEditorAside -> [help_row()]
 
+    DrillTerminal -> {
+      let name = keys.tmux_name(prefix_key)
+      [
+        Row(
+          ":wq",
+          "save and close",
+          "save and quit the editor: the code pane shows what was saved",
+          Footer,
+          [],
+        ),
+        Row(
+          name <> " o",
+          "other pane",
+          "the next pane; the editor keeps running (e comes back to it)",
+          Footer,
+          [],
+        ),
+        Row(name <> " z", "zoom", "zoom the code pane", Footer, []),
+        Row(name <> " P", "prompt", "hide / show the prompt", Footer, []),
+        Row(name <> " ?", "keys", "", Footer, []),
+        Row(
+          name <> " " <> name,
+          "",
+          "sends " <> name <> " to the editor; every other key is the editor's",
+          Unlisted,
+          [],
+        ),
+      ]
+    }
+
     DrillNumbered -> [
       Row("0-9", "pick a pane", "go to the pane with that number", Border, {
         digits(PickPane)
@@ -578,7 +617,9 @@ fn layer(ctx: Context, prefix_key: String) -> List(Row) {
       }
       list.flatten([
         [
-          Row("e", "edit", "edit in $EDITOR", checked, [#("e", EditExternal)]),
+          Row("e", "edit", "edit in $EDITOR, in the code pane", checked, [
+            #("e", EditExternal),
+          ]),
           Row("E", "", "edit in the built-in editor", Unlisted, [
             #("E", EditBuiltIn),
           ]),
@@ -675,6 +716,7 @@ fn drill_rows() -> List(Row) {
       #("pageup", Move(PageUp)),
     ]),
     Row("tab", "", "next pane", Unlisted, [#("tab", NextPane)]),
+    Row("p", "prompt", "hide / show the prompt", Border, [#("p", TogglePrompt)]),
     Row("esc", "", "back to study (the sitting waits)", Unlisted, [
       #("esc", LeaveDrill),
     ]),
@@ -755,10 +797,19 @@ fn prefix_groups(prefix_key: String) -> List(Group) {
       ..each(of(Windows))
     ]),
     Group("tracks", each(of(Tracks))),
-    Group("panes", [
-      together("arrows", "Pane in that direction", of(PaneArrow)),
-      ..each(of(Panes))
-    ]),
+    Group(
+      "panes",
+      list.flatten([
+        [together("arrows", "Pane in that direction", of(PaneArrow))],
+        each(of(Panes)),
+        // The app's own: the web has no prompt to fold away.
+        [
+          Row("P", "", "Hide / show the prompt", Unlisted, [
+            #("P", TogglePrompt),
+          ]),
+        ],
+      ]),
+    ),
     Group(
       "more",
       list.append(each(of(More)), [

@@ -7,6 +7,7 @@
 //// `domain/queue` picks today's drills, `domain/guest` records a guest's
 //// grades, and `wire` speaks to the server, with nothing re-derived here.
 
+import etui/geometry.{type Rect, Fill, Horizontal, Length, Percentage, Vertical}
 import fsrs
 import gleam/dict
 import gleam/int
@@ -27,11 +28,13 @@ import gleamdrill/ui/tmux/windows
 import gleamdrill_tui/editor.{type Editor}
 import gleamdrill_tui/keymap.{type Action, type Context, type Motion}
 import gleamdrill_tui/keys
+import gleamdrill_tui/pty
 import gleamdrill_tui/run
 import gleamdrill_tui/runtime.{type Effect}
 import gleamdrill_tui/screen.{type Screen}
 import gleamdrill_tui/store
 import gleamdrill_tui/sys
+import gleamdrill_tui/term_keys
 import wire.{type ProblemRef}
 
 // --- the model ------------------------------------------------------------------
@@ -125,6 +128,11 @@ pub type Sitting {
     done: Bool,
     /// The built-in editor, open in the code pane.
     editing: Option(Editor),
+    /// `$EDITOR`, running in the code pane on a terminal of its own.
+    term: Option(Term),
+    /// The prompt is folded away to a strip with the drill's title, and the
+    /// code and output have the width.
+    collapsed: Bool,
     /// Cards graded in this sitting that are due back before it would end
     /// (a learning step: 1m, 10m), with when, in `sys.now_ms` time. Each
     /// comes back into the sitting at its time.
@@ -135,9 +143,18 @@ pub type Sitting {
   )
 }
 
+/// The editor in the code pane: its terminal session, and the file it edits
+/// in a folder of its own.
+pub type Term {
+  /// `name`: the program, for the pane's title (`nvim`).
+  Term(id: Int, dir: String, file: String, name: String)
+}
+
 pub type Msg {
   Booted(Result(wire.BootState, store.ApiError))
   EditorClosed(Result(String, String))
+  /// The editor in the code pane exited, with this code.
+  TermExited(Int, Int)
   RunFinished(Int, web.RunState)
   Graded(fsrs.Rating, Result(wire.ReviewOutcome, store.ApiError))
   QueueChanged(Result(wire.QueueChange, store.ApiError))
@@ -421,7 +438,63 @@ pub fn screens(m: Model) -> List(#(Int, String, Screen)) {
 /// back, as no key was pressed to bring it.
 pub fn update(m: Model, dt: Int) -> #(Model, Bool) {
   let ticked = tick(Model(..m, clock: m.clock + dt), sys.now_ms())
-  #(ticked, is_waiting(ticked) != is_waiting(m))
+  #(ticked, is_waiting(ticked) != is_waiting(m) || fit_term(ticked))
+}
+
+/// The editor in the code pane takes the pane's size (after a resize, a
+/// zoom, the prompt folding), and says whether it drew anything since the
+/// last frame.
+fn fit_term(m: Model) -> Bool {
+  case m.sitting {
+    Some(Sitting(term: Some(t), ..) as s) -> {
+      case m.screen == screen.Drill && !s.revealed {
+        True -> {
+          let #(cols, rows) = sys.window_size()
+          let body = geometry.rect_new(0, 0, cols, int.max(0, rows - 1))
+          case list.key_find(drill_layout(s, body).panes, CodePane) {
+            Ok(rect) -> {
+              let inner = term_area(rect)
+              pty.resize(t.id, inner.size.width, inner.size.height)
+            }
+            Error(Nil) -> Nil
+          }
+        }
+        False -> Nil
+      }
+      pty.take_dirty(t.id)
+    }
+    _ -> False
+  }
+}
+
+/// An editor runs in the code pane: the loop polls often, and draws when it
+/// has drawn.
+pub fn live(m: Model) -> Bool {
+  case m.sitting {
+    Some(Sitting(term: Some(_), ..)) -> True
+    _ -> False
+  }
+}
+
+fn term_of(m: Model) -> Option(Term) {
+  case m.sitting {
+    Some(s) -> s.term
+    None -> None
+  }
+}
+
+/// Whatever a step did, an editor whose drill is gone goes with it: a
+/// terminal session never outlives its sitting.
+fn reap(before: Model, after: Step) -> Step {
+  case term_of(before), term_of(after.0) {
+    Some(old), Some(new) if old.id == new.id -> after
+    Some(old), _ -> {
+      pty.kill(old.id)
+      sys.remove_dir(old.dir)
+      after
+    }
+    None, _ -> after
+  }
 }
 
 fn is_waiting(m: Model) -> Bool {
@@ -432,11 +505,32 @@ fn is_waiting(m: Model) -> Bool {
 }
 
 pub fn received(m: Model, message: Msg) -> Step {
+  reap(m, receive(m, message))
+}
+
+fn receive(m: Model, message: Msg) -> Step {
   case message {
     Booted(Ok(state)) -> #(apply_boot(m, state), [])
     Booted(Error(error)) -> #(failed(Model(..m, loading: False), error), [])
     EditorClosed(Ok(text)) -> edited(m, text)
     EditorClosed(Error(reason)) -> #(say(m, reason), [])
+    TermExited(id, code) ->
+      case m.sitting {
+        Some(Sitting(term: Some(t), ..)) if t.id == id -> {
+          let result =
+            sys.read_file(t.file) |> result.replace_error("the edit was lost")
+          pty.kill(id)
+          sys.remove_dir(t.dir)
+          let m = with_sitting(m, fn(s) { Sitting(..s, term: None) })
+          let m = case code {
+            0 -> m
+            _ -> say(m, "the editor exited with " <> int.to_string(code))
+          }
+          receive(m, EditorClosed(result))
+        }
+        // An editor already put away: its file was read then.
+        _ -> #(m, [])
+      }
     RunFinished(id, state) ->
       case m.sitting {
         Some(s) if s.run_id != id -> #(m, [])
@@ -527,19 +621,21 @@ pub fn received(m: Model, message: Msg) -> Step {
 pub fn keypressed(m: Model, raw: String) -> Step {
   let ctx = context(m)
   // A message lasts until the next key, and the prefix is spent by it.
-  let m = Model(..m, message: None, armed: False)
-  case keymap.resolve(ctx, m.prefix_key, raw) {
-    Ok(action) -> perform(m, ctx, action)
-    Error(Nil) -> unbound(m, ctx, raw)
-  }
+  let next = Model(..m, message: None, armed: False)
+  reap(m, case keymap.resolve(ctx, next.prefix_key, raw) {
+    Ok(action) -> perform(next, ctx, action)
+    Error(Nil) -> unbound(next, ctx, raw)
+  })
 }
 
 pub fn quit(m: Model) -> Bool {
   m.quit
 }
 
-/// Quits, keeping what the built-in editor holds.
+/// Quits, keeping what the built-in editor holds, and what the editor in
+/// the code pane last saved.
 fn quitting(m: Model) -> Step {
+  use m <- settled(m)
   let #(m, effects) = close_editor(m)
   #(Model(..m, quit: True), effects)
 }
@@ -560,6 +656,14 @@ pub fn pasted(m: Model, text: String) -> Step {
       ),
       [],
     )
+    None,
+      None,
+      Some(Sitting(term: Some(t), pane: CodePane, revealed: False, ..))
+      if m.screen == screen.Drill && m.help == None && m.chooser == None
+    -> {
+      pty.paste(t.id, text)
+      #(m, [])
+    }
     None, None, Some(Sitting(editing: Some(e), pane: CodePane, ..))
       if m.screen == screen.Drill
     -> #(
@@ -614,6 +718,7 @@ pub fn run_command(m: Model, cmd: Command) -> Step {
     command.KillWindow ->
       case m.screen, m.sitting {
         screen.Drill, Some(_) -> {
+          use m <- settled(m)
           let #(m, effects) = close_editor(m)
           #(Model(..m, sitting: None, screen: screen.Study), effects)
         }
@@ -622,7 +727,7 @@ pub fn run_command(m: Model, cmd: Command) -> Step {
     command.SwitchClient(target) ->
       case track_target(m, target) {
         Ok(name) if name == m.shared.active_track -> #(m, [])
-        Ok(name) -> switch_track(m, name)
+        Ok(name) -> settled(m, switch_track(_, name))
         Error(reason) -> #(say(m, reason), [])
       }
     command.DetachClient -> quitting(m)
@@ -802,6 +907,10 @@ fn drill_context(s: Sitting) -> Context {
     Sitting(done: True, ..) -> keymap.DrillDone
     // Counting down to a card coming back.
     Sitting(waiting: True, ..) -> keymap.DrillWaiting
+    // Everything but the prefix is the editor's. Behind a solution, or with
+    // another pane up, the drill's keys work as ever.
+    Sitting(term: Some(_), pane: CodePane, revealed: False, ..) ->
+      keymap.DrillTerminal
     Sitting(editing: Some(_), pane: CodePane, revealed: False, ..) ->
       keymap.DrillEditor
     // The editor waits behind a solution while the solutions are looked
@@ -873,6 +982,10 @@ fn typed(m: Model, ctx: Context, raw: String) -> Model {
     // Everything is the editor's: it knows its own keys.
     keymap.DrillEditor, _, Some(Sitting(editing: Some(e), ..) as s) ->
       Model(..m, sitting: Some(Sitting(..s, editing: Some(editor.key(e, raw)))))
+    keymap.DrillTerminal, _, Some(Sitting(term: Some(t), ..)) -> {
+      pty.send_key(t.id, term_keys.encode(raw))
+      m
+    }
     keymap.Prompt, Ok(char), _ ->
       Model(..m, prompt: option.map(m.prompt, fn(text) { text <> char }))
     keymap.LoginForm, Ok(char), _ ->
@@ -979,14 +1092,17 @@ fn perform(m: Model, ctx: Context, action: Action) -> Step {
           ),
           [],
         )
-        refs -> #(start_sitting(m, refs, True), [])
+        refs -> settled(m, fn(m) { #(start_sitting(m, refs, True), []) })
       }
     keymap.StarterSet ->
       enqueue(m, common.starter_refs(m.shared, m.shared.active_track))
     keymap.StudyMore ->
       case held_back(m) {
         0 -> #(say(m, "nothing past today's limit: add drills in browse"), [])
-        _ -> #(start_sitting(m, today_plus(m, study_more), True), [])
+        _ ->
+          settled(m, fn(m) {
+            #(start_sitting(m, today_plus(m, study_more), True), [])
+          })
       }
 
     keymap.FilterOpen -> #(
@@ -1011,7 +1127,7 @@ fn perform(m: Model, ctx: Context, action: Action) -> Step {
     keymap.FilterClear -> #(Model(..m, browse: Browse(0, "", False)), [])
     keymap.PractiseShown ->
       case shown(m) {
-        Ok(ref) -> #(start_sitting(m, [ref], False), [])
+        Ok(ref) -> settled(m, fn(m) { #(start_sitting(m, [ref], False), []) })
         Error(Nil) -> #(m, [])
       }
     keymap.Add ->
@@ -1032,7 +1148,8 @@ fn perform(m: Model, ctx: Context, action: Action) -> Step {
 
     keymap.PractiseQueued ->
       case queued_here(m) {
-        Ok(card) -> #(start_sitting(m, [card.problem], False), [])
+        Ok(card) ->
+          settled(m, fn(m) { #(start_sitting(m, [card.problem], False), []) })
         Error(Nil) -> #(m, [])
       }
     keymap.Remove ->
@@ -1067,10 +1184,10 @@ fn perform(m: Model, ctx: Context, action: Action) -> Step {
     keymap.ReviewsPerDay(by) ->
       set_limits(m, fn(s) { reviews_per_day(s, s.reviews_per_day + by) })
 
-    keymap.FinishSitting -> #(
-      Model(..m, sitting: None, screen: screen.Study, last_screen: None),
-      [],
-    )
+    keymap.FinishSitting -> {
+      use m <- settled(m)
+      #(Model(..m, sitting: None, screen: screen.Study, last_screen: None), [])
+    }
     // The card stays due in the study window.
     keymap.EndWaiting -> #(
       with_sitting(m, fn(s) {
@@ -1101,9 +1218,31 @@ fn perform(m: Model, ctx: Context, action: Action) -> Step {
         _ -> #(m, [])
       }
 
-    keymap.EditExternal -> in_sitting(m, edit(m, _))
-    keymap.EditBuiltIn -> in_sitting(m, fn(s) { #(open_editor(m, s), []) })
-    keymap.RunCheck -> in_sitting(m, start_run(m, _))
+    keymap.EditExternal ->
+      case m.sitting {
+        // Already open: back to it.
+        Some(Sitting(term: Some(_), ..)) -> #(
+          with_sitting(m, fn(s) {
+            Sitting(..s, pane: CodePane, last_pane: s.pane, revealed: False)
+          }),
+          [],
+        )
+        _ -> in_sitting(m, edit(m, _))
+      }
+    keymap.EditBuiltIn ->
+      case m.sitting {
+        Some(Sitting(term: Some(_), ..)) -> #(
+          say(m, "the editor is open in the code pane: :wq closes it"),
+          [],
+        )
+        _ -> in_sitting(m, fn(s) { #(open_editor(m, s), []) })
+      }
+    // What the editor in the pane has saved (`:w`) is what runs.
+    keymap.RunCheck -> {
+      let #(m, effects) = synced(m)
+      let #(m, more) = in_sitting(m, start_run(m, _))
+      #(m, list.append(effects, more))
+    }
     keymap.ToggleSolution -> #(
       with_sitting(m, fn(s) { reveal(s, !s.revealed) }),
       [],
@@ -1115,12 +1254,18 @@ fn perform(m: Model, ctx: Context, action: Action) -> Step {
       [],
     )
     keymap.StepSolution(by) -> #(with_sitting(m, step_solution(_, by)), [])
-    keymap.Skip -> #(advance(m, None), [])
+    keymap.Skip -> {
+      use m <- settled(m)
+      #(advance(m, None), [])
+    }
     keymap.Answer(n) -> #(
       with_sitting(m, fn(s) { Sitting(..s, chosen: Some(n), pane: OutputPane) }),
       [],
     )
-    keymap.Grade(rating) -> in_sitting(m, grade(m, _, rating))
+    keymap.Grade(rating) -> {
+      use m <- settled(m)
+      in_sitting(m, grade(m, _, rating))
+    }
     keymap.NextPane -> #(
       with_sitting(m, fn(s) { select_pane(s, command.PaneNext) }),
       [],
@@ -1129,6 +1274,7 @@ fn perform(m: Model, ctx: Context, action: Action) -> Step {
       with_sitting(m, fn(s) { select_pane(s, command.PaneIndex(n)) }),
       [],
     )
+    keymap.TogglePrompt -> on_drill(m, toggle_prompt)
   }
 }
 
@@ -1448,6 +1594,8 @@ fn start_sitting(m: Model, refs: List(ProblemRef), studying: Bool) -> Model {
               scroll: #(0, 0, 0),
               started_ms: sys.now_ms(),
               editing: None,
+              term: None,
+              collapsed: False,
               graded: [],
               grading: False,
               done: False,
@@ -1652,10 +1800,27 @@ fn scroll(m: Model, by: Int) -> Model {
 
 /// The panes as `C-b q` numbers them: reading order.
 pub fn panes(s: Sitting) -> List(Pane) {
-  case s.problem.check, s.problem.quiz {
+  let all = case s.problem.check, s.problem.quiz {
     _, Some(_) -> [PromptPane, OutputPane]
     None, None -> [PromptPane, CodePane]
     Some(_), None -> [PromptPane, CodePane, OutputPane]
+  }
+  // Folded away, the prompt is a strip, not a pane.
+  case s.collapsed {
+    True -> list.filter(all, fn(pane) { pane != PromptPane })
+    False -> all
+  }
+}
+
+/// Folds the prompt away, or opens it again. Folded, the focus can't stay
+/// on it.
+fn toggle_prompt(s: Sitting) -> Sitting {
+  let s = Sitting(..s, collapsed: !s.collapsed, numbered: False)
+  let up = panes(s)
+  case list.contains(up, s.pane), up {
+    True, _ -> s
+    False, [first, ..] -> Sitting(..s, pane: first, last_pane: s.pane)
+    False, [] -> s
   }
 }
 
@@ -1670,15 +1835,24 @@ fn select_pane(s: Sitting, target: command.PaneTarget) -> Sitting {
   let to = case target {
     command.PaneNext -> at({ index + 1 } % count)
     command.PanePrevious -> at({ index - 1 + count } % count)
-    command.PaneLast -> s.last_pane
+    command.PaneLast ->
+      case list.contains(up, s.last_pane) {
+        True -> s.last_pane
+        False -> s.pane
+      }
     command.PaneIndex(n) -> at(n)
     // The layout: prompt down the left, code above output on the right.
-    command.Toward(command.Left) -> PromptPane
+    command.Toward(command.Left) ->
+      case list.contains(up, PromptPane) {
+        True -> PromptPane
+        False -> s.pane
+      }
     command.Toward(command.Right) ->
       case s.pane {
         PromptPane -> at(1)
         other -> other
       }
+
     command.Toward(command.Up) ->
       case s.pane {
         OutputPane -> CodePane
@@ -1731,28 +1905,214 @@ fn edit(m: Model, s: Sitting) -> Step {
   case editor() {
     Error(Nil) -> #(open_editor(m, s), [])
     Ok(program) -> {
-      let file =
-        sys.temp_dir("gleamdrill-edit-")
-        <> "/solution"
-        <> extension(s.problem.language)
-      let draft = s.draft
-      #(m, [
-        runtime.suspend(
-          fn() {
-            let _ = sys.write_file(file, draft)
-            let result = case sys.run_interactive(program, file) {
-              Ok(_) ->
-                sys.read_file(file) |> result.replace_error("the edit was lost")
-              Error(reason) -> Error(reason)
+      let name = "solution" <> extension(s.problem.language)
+      case pty.available() {
+        True -> {
+          let dir = sys.temp_dir("gleamdrill-edit-")
+          case embed(m, s, program, dir, dir <> "/" <> name) {
+            Ok(step) -> step
+            // It wouldn't start on a terminal of its own: the whole one.
+            Error(reason) -> {
+              sys.remove_dir(dir)
+              suspend_editor(say(m, reason), program, name, s.draft)
             }
-            sys.remove_file(file)
-            result
-          },
-          EditorClosed,
-        ),
-      ])
+          }
+        }
+        False -> suspend_editor(m, program, name, s.draft)
+      }
     }
   }
+}
+
+/// The editor in the code pane, on a terminal the pane's size, editing the
+/// draft in `file`. Its exit comes back as `TermExited`.
+fn embed(
+  m: Model,
+  s: Sitting,
+  program: String,
+  dir: String,
+  file: String,
+) -> Result(Step, String) {
+  let s =
+    Sitting(
+      ..s,
+      pane: CodePane,
+      last_pane: s.pane,
+      revealed: False,
+      numbered: False,
+    )
+  case sys.write_file(file, s.draft) {
+    Error(reason) -> Error(reason)
+    Ok(Nil) -> {
+      let #(cols, rows) = sys.window_size()
+      let body = geometry.rect_new(0, 0, cols, int.max(0, rows - 1))
+      let inner =
+        list.key_find(drill_layout(s, body).panes, CodePane)
+        |> result.map(term_area)
+        |> result.unwrap(geometry.rect_new(0, 0, 80, 24))
+      case
+        pty.spawn_editor(
+          program,
+          file,
+          cwd: dir,
+          cols: inner.size.width,
+          rows: inner.size.height,
+          on_exit: fn(id, code) { runtime.send(TermExited(id, code)) },
+        )
+      {
+        Ok(id) -> {
+          let name =
+            string.split(program, " ")
+            |> list.first
+            |> result.unwrap(program)
+            |> string.split("/")
+            |> list.last
+            |> result.unwrap(program)
+          let s = Sitting(..s, term: Some(Term(id:, dir:, file:, name:)))
+          Ok(#(Model(..m, sitting: Some(s)), []))
+        }
+        Error(reason) -> Error(reason)
+      }
+    }
+  }
+}
+
+/// The editor on the whole terminal, the app waiting behind it: where no
+/// terminal can be made for the pane.
+fn suspend_editor(
+  m: Model,
+  program: String,
+  name: String,
+  draft: String,
+) -> Step {
+  #(m, [
+    runtime.suspend(
+      fn() {
+        let dir = sys.temp_dir("gleamdrill-edit-")
+        let file = dir <> "/" <> name
+        let _ = sys.write_file(file, draft)
+        let result = case sys.run_interactive(program, file) {
+          Ok(_) ->
+            sys.read_file(file) |> result.replace_error("the edit was lost")
+          Error(reason) -> Error(reason)
+        }
+        sys.remove_dir(dir)
+        result
+      },
+      EditorClosed,
+    ),
+  ])
+}
+
+/// The draft as the editor in the pane last saved it, with the editor left
+/// running.
+fn synced(m: Model) -> Step {
+  case m.sitting {
+    Some(Sitting(term: Some(t), ..)) ->
+      case sys.read_file(t.file) {
+        Ok(text) -> edited(m, text)
+        Error(Nil) -> #(m, [])
+      }
+    _ -> #(m, [])
+  }
+}
+
+/// Puts the editor in the pane away, keeping what it last saved (`:w`) as
+/// the draft, then does `then`: for whatever leaves the drill.
+fn settled(m: Model, then: fn(Model) -> Step) -> Step {
+  case m.sitting {
+    Some(Sitting(term: Some(t), ..)) -> {
+      let #(m, effects) = synced(m)
+      pty.kill(t.id)
+      sys.remove_dir(t.dir)
+      let m = with_sitting(m, fn(s) { Sitting(..s, term: None) })
+      let #(m, more) = then(m)
+      #(m, list.append(effects, more))
+    }
+    _ -> then(m)
+  }
+}
+
+// --- the drill's layout -----------------------------------------------------------
+
+/// Narrower than this, the drill shows one pane at a time, with tabs.
+pub const narrow_width = 90
+
+/// The output pane's height, border and all: a few lines of a run's report,
+/// with the rest of the column for the code.
+pub const output_rows = 9
+
+/// Where the drill's parts go in `area`: the folded prompt's strip, the
+/// tabs of a narrow screen, and each pane shown.
+pub type DrillLayout {
+  DrillLayout(
+    strip: Option(Rect),
+    tabs: Option(Rect),
+    panes: List(#(Pane, Rect)),
+  )
+}
+
+pub fn drill_layout(s: Sitting, area: Rect) -> DrillLayout {
+  let up = panes(s)
+  let narrow = area.size.width < narrow_width
+  let #(strip, area) = case s.collapsed && !s.zoomed {
+    True -> #(Some(top_row(area)), below_top(area))
+    False -> #(None, area)
+  }
+  let #(tabs, area) = case narrow && !s.zoomed {
+    True -> #(Some(top_row(area)), below_top(area))
+    False -> #(None, area)
+  }
+  // A phone's screen holds one pane: the rest are a tab away.
+  let shown = case s.zoomed || narrow {
+    True -> [#(s.pane, area)]
+    False -> {
+      let #(prompt, column) = case list.contains(up, PromptPane) {
+        True -> {
+          let assert [left, right] =
+            geometry.split(Horizontal, area, [Percentage(40), Fill])
+          #([#(PromptPane, left)], right)
+        }
+        False -> #([], area)
+      }
+      let rest = case list.filter(up, fn(pane) { pane != PromptPane }) {
+        [CodePane, OutputPane] -> {
+          // The output keeps its few rows; on a short screen, half.
+          let height = int.min(output_rows, column.size.height / 2)
+          let assert [code, output] =
+            geometry.split(Vertical, column, [Fill, Length(height)])
+          [#(CodePane, code), #(OutputPane, output)]
+        }
+        [other] -> [#(other, column)]
+        _ -> []
+      }
+      list.append(prompt, rest)
+    }
+  }
+  DrillLayout(strip:, tabs:, panes: shown)
+}
+
+fn top_row(area: Rect) -> Rect {
+  geometry.rect_new(area.position.x, area.position.y, area.size.width, 1)
+}
+
+fn below_top(area: Rect) -> Rect {
+  geometry.rect_new(
+    area.position.x,
+    area.position.y + 1,
+    area.size.width,
+    int.max(0, area.size.height - 1),
+  )
+}
+
+/// Inside a pane's border: where the editor's terminal goes.
+pub fn term_area(pane: Rect) -> Rect {
+  geometry.rect_new(
+    pane.position.x + 1,
+    pane.position.y + 1,
+    int.max(0, pane.size.width - 2),
+    int.max(0, pane.size.height - 2),
+  )
 }
 
 fn open_editor(m: Model, s: Sitting) -> Model {

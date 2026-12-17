@@ -40,6 +40,10 @@ pub type Game(model, msg) {
     /// with nothing pressed. Otherwise a frame is drawn only for a key, a
     /// result or a resize.
     animating: fn(model) -> Bool,
+    /// Whether something outside the loop draws into the frame (the editor
+    /// in the code pane), so polls are short and `update` says when a frame
+    /// is due. Unlike `animating`, nothing is drawn unless it is.
+    live: fn(model) -> Bool,
     /// How often to draw anyway, with nothing pressed and nothing moving, so
     /// a screen that shows the time (a countdown, what's due) keeps up.
     refresh: fn(model) -> Option(Int),
@@ -49,6 +53,10 @@ pub type Game(model, msg) {
 /// How long one poll waits for a key, so effects land and spinners turn
 /// even when nothing is pressed.
 const frame_ms = 30
+
+/// How long a poll waits while a terminal in a pane is live: what it
+/// draws shows within a 60th of a second.
+const live_ms = 16
 
 /// How long a poll waits when nothing moves. An effect's result waits at
 /// most this long to be shown.
@@ -70,6 +78,12 @@ fn take_suspend() -> Result(fn() -> Nil, Nil)
 /// editor, say), then takes it back and repaints, and sends what it returned.
 pub fn suspend(job: fn() -> a, to: fn(a) -> msg) -> Effect(msg) {
   fn(send) { request_suspend(fn() { send(to(job())) }) }
+}
+
+/// Posts a message for `received`, from a callback outside any effect (a
+/// child process that exits, say).
+pub fn send(message: msg) -> Nil {
+  post(message)
 }
 
 /// An effect that sends whatever a promise resolves to.
@@ -166,9 +180,10 @@ fn step(
             Error(_) -> term
           }
       }
-      let wait = case animating {
-        True -> frame_ms
-        False -> idle_ms
+      let wait = case animating, game.live(model) {
+        _, True -> live_ms
+        True, False -> frame_ms
+        False, False -> idle_ms
       }
       use polled <- promise.await(keys(game, term, model, wait, False))
       case polled {

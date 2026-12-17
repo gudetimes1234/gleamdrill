@@ -22,6 +22,10 @@ pub fn node_major() -> Int
 @external(javascript, "./sys_ffi.mjs", "nodePath")
 pub fn node_path() -> String
 
+/// The terminal's size, `#(columns, rows)`.
+@external(javascript, "./sys_ffi.mjs", "windowSize")
+pub fn window_size() -> #(Int, Int)
+
 @external(javascript, "./sys_ffi.mjs", "readFile")
 pub fn read_file(path: String) -> Result(String, Nil)
 

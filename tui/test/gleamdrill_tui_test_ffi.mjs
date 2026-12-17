@@ -5,3 +5,13 @@ export function pop(text) {
   const [first, ...rest] = [...new Intl.Segmenter().segment(text)].map((s) => s.segment);
   return first === undefined ? new Error(undefined) : new Ok([first, rest.join("")]);
 }
+
+export function setEnv(name, value) {
+  if (value === "") delete process.env[name];
+  else process.env[name] = value;
+  return undefined;
+}
+
+export function sleep(ms) {
+  return new Promise((resolve) => setTimeout(() => resolve(undefined), ms));
+}

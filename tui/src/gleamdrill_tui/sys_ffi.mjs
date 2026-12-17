@@ -61,6 +61,10 @@ export function nodePath() {
   return process.execPath;
 }
 
+export function windowSize() {
+  return [process.stdout.columns || 80, process.stdout.rows || 24];
+}
+
 export function isAscii(s) {
   return /^[\x20-\x7e]*$/.test(s);
 }

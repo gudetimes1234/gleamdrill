@@ -27,11 +27,13 @@ import gleamdrill_tui/app.{
   type Model, type Pane, type Sitting, CodePane, OutputPane, PromptPane,
 }
 import gleamdrill_tui/editor.{type Editor}
+import gleamdrill_tui/highlight
 import gleamdrill_tui/keymap
 import gleamdrill_tui/keys
 import gleamdrill_tui/screen.{Browse, Drill, Queue, Settings, Stats, Study, Tour}
 import gleamdrill_tui/store
 import gleamdrill_tui/sys
+import gleamdrill_tui/term_view
 import wire.{type ProblemRef}
 
 // --- the palette ----------------------------------------------------------------
@@ -62,6 +64,10 @@ const yellow = style.Rgb(0xf9, 0xe2, 0xaf)
 
 const blue = style.Rgb(0x89, 0xb4, 0xfa)
 
+const sky = style.Rgb(0x89, 0xdc, 0xeb)
+
+const overlay2 = style.Rgb(0x93, 0x99, 0xb2)
+
 fn look(fg: style.Color, bg: style.Color) -> Style {
   style.new(fg, bg, style.none())
 }
@@ -70,9 +76,12 @@ fn bold(fg: style.Color, bg: style.Color) -> Style {
   style.new(fg, bg, style.bold())
 }
 
-/// A paragraph of a pane, in one style. Wrapped to the pane when drawn.
+/// A paragraph of a pane, in one style, or a line of code in runs of
+/// styles. Wrapped to the pane when drawn.
 type Line {
   Line(text: String, look: Style)
+  /// `text` is the runs' text, joined.
+  Spans(text: String, runs: List(#(String, Style)))
 }
 
 fn plain(text: String) -> Line {
@@ -134,11 +143,163 @@ fn fill(buf: Buffer, area: Rect) -> Buffer {
 /// Paragraphs wrapped to the width of `area`, from wrapped row `offset`.
 fn wrapped(content: List(Line), width: Int) -> List(Line) {
   use line <- list.flat_map(content)
-  use row <- list.flat_map(string.split(text.expand_tabs(line.text, 4), "\n"))
-  case row {
-    "" -> [Line("", line.look)]
-    _ -> list.map(text.wrap(row, int.max(1, width)), Line(_, line.look))
+  case line {
+    Spans(_, runs) -> wrapped_runs(runs, width)
+    Line(line_text, line_look) -> {
+      use row <- list.flat_map(string.split(
+        text.expand_tabs(line_text, 4),
+        "\n",
+      ))
+      case row {
+        "" -> [Line("", line_look)]
+        _ -> list.map(text.wrap(row, int.max(1, width)), Line(_, line_look))
+      }
+    }
   }
+}
+
+/// A line of code wrapped as plain text is, each row keeping its runs'
+/// colours.
+fn wrapped_runs(runs: List(#(String, Style)), width: Int) -> List(Line) {
+  let runs = expand_run_tabs(runs)
+  let whole = string.concat(list.map(runs, fn(run) { run.0 }))
+  case text.wrap(whole, int.max(1, width)) {
+    [] -> [Spans("", [])]
+    [one] if one == whole -> [Spans(whole, runs)]
+    rows -> {
+      let cells =
+        list.flat_map(runs, fn(run) {
+          list.map(string.to_graphemes(run.0), fn(g) { #(g, run.1) })
+        })
+      let #(done, _) =
+        list.fold(rows, #([], cells), fn(acc, row) {
+          let #(done, cells) = acc
+          let #(picked, cells) = take_row(string.to_graphemes(row), cells, [])
+          #([Spans(row, regroup(picked)), ..done], cells)
+        })
+      list.reverse(done)
+    }
+  }
+}
+
+/// The styled cells that make `row`, from the front of `cells`. Wrapping
+/// drops the spaces at a break, so a cell that isn't the row's next is one
+/// of those.
+fn take_row(
+  row: List(String),
+  cells: List(#(String, Style)),
+  acc: List(#(String, Style)),
+) -> #(List(#(String, Style)), List(#(String, Style))) {
+  case row, cells {
+    [], _ -> #(list.reverse(acc), cells)
+    [g, ..row_rest], [#(c, st), ..cells_rest] if g == c ->
+      take_row(row_rest, cells_rest, [#(g, st), ..acc])
+    [_, ..], [_, ..cells_rest] -> take_row(row, cells_rest, acc)
+    [g, ..row_rest], [] ->
+      take_row(row_rest, [], [#(g, look(ink, base)), ..acc])
+  }
+}
+
+/// Cells back into runs: neighbours in one style join.
+fn regroup(cells: List(#(String, Style))) -> List(#(String, Style)) {
+  list.fold(cells, [], fn(runs, cell) {
+    case runs {
+      [#(run_text, st), ..rest] if st == cell.1 -> [
+        #(run_text <> cell.0, st),
+        ..rest
+      ]
+      _ -> [cell, ..runs]
+    }
+  })
+  |> list.reverse
+}
+
+/// Tabs to the next multiple of four columns, as `text.expand_tabs` does a
+/// whole line, counted across the runs.
+fn expand_run_tabs(runs: List(#(String, Style))) -> List(#(String, Style)) {
+  case list.any(runs, fn(run) { string.contains(run.0, "\t") }) {
+    False -> runs
+    True -> {
+      let #(done, _) =
+        list.fold(runs, #([], 0), fn(acc, run) {
+          let #(done, column) = acc
+          let #(parts, column) =
+            list.fold(string.to_graphemes(run.0), #([], column), fn(acc, g) {
+              let #(parts, column) = acc
+              case g {
+                "\t" -> {
+                  let n = 4 - column % 4
+                  #([string.repeat(" ", n), ..parts], column + n)
+                }
+                _ -> #([g, ..parts], column + text.grapheme_cell_width(g))
+              }
+            })
+          #([#(string.concat(list.reverse(parts)), run.1), ..done], column)
+        })
+      list.reverse(done)
+    }
+  }
+}
+
+/// Runs printed one after another from `x`, clipped to `width` cells.
+fn print_runs(
+  buf: Buffer,
+  x: Int,
+  y: Int,
+  width: Int,
+  runs: List(#(String, Style)),
+) -> Buffer {
+  let #(buf, _) =
+    list.fold(runs, #(buf, x), fn(acc, run) {
+      let #(buf, at) = acc
+      let room = x + width - at
+      case room > 0 && run.0 != "" {
+        True -> #(print(buf, at, y, room, run.0, run.1), at + width_of(run.0))
+        False -> #(buf, at)
+      }
+    })
+  buf
+}
+
+/// The runs with the first `n` graphemes gone: a line scrolled sideways.
+fn drop_runs(runs: List(#(String, Style)), n: Int) -> List(#(String, Style)) {
+  case n <= 0, runs {
+    True, _ | _, [] -> runs
+    False, [#(run_text, st), ..rest] -> {
+      let length = string.length(run_text)
+      case length <= n {
+        True -> drop_runs(rest, n - length)
+        False -> [#(string.drop_start(run_text, n), st), ..rest]
+      }
+    }
+  }
+}
+
+/// A token's colour: the web editor's Catppuccin Mocha highlight style.
+fn token_look(kind: highlight.Kind) -> Style {
+  case kind {
+    highlight.Plain | highlight.Variable | highlight.Property -> look(ink, base)
+    highlight.Keyword -> look(mauve, base)
+    highlight.Str -> look(green, base)
+    highlight.Comment -> style.new(overlay, base, style.italic())
+    highlight.Number | highlight.Atom -> look(peach, base)
+    highlight.TypeName | highlight.Meta -> look(yellow, base)
+    highlight.Def -> look(blue, base)
+    highlight.Builtin -> look(red, base)
+    highlight.Operator -> look(sky, base)
+    highlight.Bracket -> look(overlay2, base)
+  }
+}
+
+/// `code`'s lines in their colours.
+fn coloured_code(
+  language: problem.Language,
+  code: String,
+) -> List(List(#(String, Style))) {
+  highlight.lines(language, code)
+  |> list.map(fn(runs) {
+    list.map(runs, fn(run) { #(run.0, token_look(run.1)) })
+  })
 }
 
 fn lines(buf: Buffer, area: Rect, content: List(Line), offset: Int) -> Buffer {
@@ -146,14 +307,25 @@ fn lines(buf: Buffer, area: Rect, content: List(Line), offset: Int) -> Buffer {
   |> list.drop(offset)
   |> list.take(area.size.height)
   |> list.index_fold(buf, fn(buf, line, i) {
-    print(
-      buf,
-      area.position.x,
-      area.position.y + i,
-      area.size.width,
-      line.text,
-      line.look,
-    )
+    case line {
+      Line(line_text, line_look) ->
+        print(
+          buf,
+          area.position.x,
+          area.position.y + i,
+          area.size.width,
+          line_text,
+          line_look,
+        )
+      Spans(_, runs) ->
+        print_runs(
+          buf,
+          area.position.x,
+          area.position.y + i,
+          area.size.width,
+          runs,
+        )
+    }
   })
 }
 
@@ -742,29 +914,16 @@ fn drill(buf: Buffer, area: Rect, m: Model) -> #(Buffer, Option(Position)) {
     Some(s) if s.waiting -> #(waiting(buf, area, m, s), None)
     Some(s) -> {
       let up = app.panes(s)
-      let narrow = area.size.width < narrow_width
-      let #(buf, area) = case narrow && !s.zoomed {
-        True -> #(pane_tabs(buf, area, m, s, up), shrink_top(area, 1))
-        False -> #(buf, area)
+      let layout = app.drill_layout(s, area)
+      let buf = case layout.strip {
+        Some(row) -> prompt_strip(buf, row, m, s)
+        None -> buf
       }
-      // A phone's screen holds one pane: the rest are a tab away.
-      let areas = case s.zoomed || narrow {
-        True -> [#(s.pane, area)]
-        False -> {
-          let assert [left, right] =
-            geometry.split(Horizontal, area, [Percentage(40), Fill])
-          case up {
-            [_, CodePane, OutputPane] -> {
-              let assert [code, output] =
-                geometry.split(Vertical, right, [Percentage(62), Fill])
-              [#(PromptPane, left), #(CodePane, code), #(OutputPane, output)]
-            }
-            [_, other] -> [#(PromptPane, left), #(other, right)]
-            _ -> [#(PromptPane, area)]
-          }
-        }
+      let buf = case layout.tabs {
+        Some(row) -> pane_tabs(buf, row, m, s, up)
+        None -> buf
       }
-      list.fold(areas, #(buf, None), fn(acc, pair) {
+      list.fold(layout.panes, #(buf, None), fn(acc, pair) {
         let #(buf, cursor) = acc
         let #(pane, rect) = pair
         let number =
@@ -780,15 +939,48 @@ fn drill(buf: Buffer, area: Rect, m: Model) -> #(Buffer, Option(Position)) {
 
 /// Narrower than this, the drill shows one pane at a time and the status
 /// line names only the current window.
-const narrow_width = 90
+const narrow_width = app.narrow_width
 
-fn shrink_top(area: Rect, rows: Int) -> Rect {
-  geometry.rect_new(
-    area.position.x,
-    area.position.y + rows,
-    area.size.width,
-    int.max(0, area.size.height - rows),
-  )
+/// The prompt folded away: the drill's title and place on one row, and the
+/// key that opens it again.
+fn prompt_strip(buf: Buffer, area: Rect, m: Model, s: Sitting) -> Buffer {
+  let x = area.position.x
+  let y = area.position.y
+  let w = area.size.width
+  let place =
+    " "
+    <> int.to_string(s.index + 1)
+    <> "/"
+    <> int.to_string(list.length(s.refs))
+  let #(level, level_colour) = difficulty(s.ref)
+  let open = key(m, open_drill_hint(s), keymap.TogglePrompt)
+  let tail = case open {
+    "" -> keys.tmux_name(m.prefix_key) <> " P shows the prompt"
+    k -> k <> " shows the prompt"
+  }
+  let buf = print(buf, x, y, w, "▸ " <> s.problem.title, bold(ink, base))
+  let used = width_of("▸ " <> s.problem.title)
+  let buf = print(buf, x + used, y, w - used, place, look(overlay, base))
+  let used = used + width_of(place)
+  let buf = case level {
+    "" -> buf
+    _ ->
+      print(buf, x + used + 2, y, w - used - 2, level, look(level_colour, base))
+  }
+  let tail_x = x + w - width_of(tail)
+  case tail_x > x + used + width_of(level) + 4 {
+    True -> print(buf, tail_x, y, w, tail, look(overlay, base))
+    False -> buf
+  }
+}
+
+/// The context whose `p` folds the prompt: the drill's own, whatever has
+/// the keys now.
+fn open_drill_hint(s: Sitting) -> keymap.Context {
+  case s.problem.quiz {
+    Some(_) -> keymap.DrillQuiz
+    None -> keymap.DrillCode(has_check: True, revealed: False)
+  }
 }
 
 /// `prompt  [code]  output   tab`: which pane is up, on a narrow screen.
@@ -824,7 +1016,11 @@ fn pane_tabs(
     x + 1,
     area.position.y,
     area.position.x + area.size.width - x - 1,
-    key(m, keymap.DrillQuiz, keymap.NextPane) <> " switches",
+    case app.context(m) {
+      // Tab is the editor's.
+      keymap.DrillTerminal -> keys.tmux_name(m.prefix_key) <> " o switches"
+      _ -> key(m, keymap.DrillQuiz, keymap.NextPane) <> " switches"
+    },
     look(overlay, base),
   )
 }
@@ -860,6 +1056,11 @@ fn pane_view(
           <> solution.label
         Error(Nil) -> label <> " · solution"
       }
+    CodePane if s.term != None && !s.revealed ->
+      case s.term {
+        Some(t) -> label <> " · " <> t.name
+        None -> label
+      }
     CodePane if s.editing != None -> label <> " · editing"
     _ -> label
   }
@@ -870,12 +1071,22 @@ fn pane_view(
   }
   let #(buf, inner) = framed(buf, area, label, foot, s.pane == pane)
   let #(prompt_scroll, code_scroll, output_scroll) = s.scroll
-  case pane, s.editing {
-    CodePane, Some(e) if !s.revealed ->
-      editor_view(buf, inner, e, s.pane == CodePane)
-    PromptPane, _ -> #(lines(buf, inner, prompt_lines(s), prompt_scroll), None)
-    CodePane, _ -> #(lines(buf, inner, code_lines(s), code_scroll), None)
-    OutputPane, _ -> #(
+  case pane, s.editing, s.term {
+    CodePane, _, Some(t) if !s.revealed ->
+      term_view.draw(
+        buf,
+        app.term_area(area),
+        t.id,
+        s.pane == CodePane && m.help == None && m.chooser == None,
+      )
+    CodePane, Some(e), _ if !s.revealed ->
+      editor_view(buf, inner, e, s.problem.language, s.pane == CodePane)
+    PromptPane, _, _ -> #(
+      lines(buf, inner, prompt_lines(s), prompt_scroll),
+      None,
+    )
+    CodePane, _, _ -> #(lines(buf, inner, code_lines(s), code_scroll), None)
+    OutputPane, _, _ -> #(
       lines(buf, inner, output_lines(m, s), output_scroll),
       None,
     )
@@ -888,6 +1099,7 @@ fn editor_view(
   buf: Buffer,
   area: Rect,
   e: Editor,
+  language: problem.Language,
   current: Bool,
 ) -> #(Buffer, Option(Position)) {
   let height = int.max(1, area.size.height)
@@ -901,25 +1113,22 @@ fn editor_view(
   let left = int.max(0, x - width + 1)
   let x0 = area.position.x
   let y0 = area.position.y
+  let coloured =
+    coloured_code(language, string.join(e.lines, "\n"))
+    |> list.drop(top)
   let buf =
     e.lines
     |> list.drop(top)
     |> list.take(height)
-    |> list.index_fold(buf, fn(buf, row, i) {
+    |> list.index_fold(buf, fn(buf, _row, i) {
       let number = text.pad_left(int.to_string(top + i + 1), digits) <> "  "
       let number_look = case top + i == e.row {
         True -> look(subtext, base)
         False -> look(overlay, base)
       }
       let buf = print(buf, x0, y0 + i, gutter, number, number_look)
-      print(
-        buf,
-        x0 + gutter,
-        y0 + i,
-        width,
-        string.drop_start(row, left),
-        look(ink, base),
-      )
+      let runs = list.drop(coloured, i) |> list.first |> result.unwrap([])
+      print_runs(buf, x0 + gutter, y0 + i, width, drop_runs(runs, left))
     })
   let cursor = case current && width > 0 {
     True -> Some(geometry.Position(x0 + gutter + x - left, y0 + e.row - top))
@@ -999,12 +1208,12 @@ fn code_lines(s: Sitting) -> List(Line) {
           note -> [plain(""), coloured(note, subtext)]
         },
         [plain("")],
-        numbered(best.code),
+        numbered(s.problem.language, best.code),
       ])
     True, Error(Nil) -> [dim("no reference solution")]
     False, _ ->
       case s.problem.check, s.problem.quiz {
-        Some(_), _ -> numbered(s.draft)
+        Some(_), _ -> numbered(s.problem.language, s.draft)
         None, Some(_) -> []
         None, None -> [
           plain("Nothing to run here: work it out, then look at the answer."),
@@ -1013,14 +1222,13 @@ fn code_lines(s: Sitting) -> List(Line) {
   }
 }
 
-fn numbered(code: String) -> List(Line) {
-  let rows = string.split(code, "\n")
+fn numbered(language: problem.Language, code: String) -> List(Line) {
+  let rows = coloured_code(language, code)
   let width = string.length(int.to_string(list.length(rows)))
-  list.index_map(rows, fn(row, i) {
-    Line(
-      text.pad_left(int.to_string(i + 1), width) <> "  " <> row,
-      look(ink, base),
-    )
+  list.index_map(rows, fn(runs, i) {
+    let number = text.pad_left(int.to_string(i + 1), width) <> "  "
+    let runs = [#(number, look(ink, base)), ..runs]
+    Spans(string.concat(list.map(runs, fn(run) { run.0 })), runs)
   })
 }
 
@@ -1468,8 +1676,27 @@ fn status_line(
 /// screen. The grades say what each would give where there is room, and
 /// shrink to `1-4 grade` where there isn't.
 fn footer(m: Model, room: Int) -> String {
+  let typing = app.context(m) == keymap.DrillTerminal
   case m.screen, m.sitting {
     Drill, Some(s) if s.grading -> "saving the grade…"
+    // The editor runs behind another pane, or another window: say so, as
+    // a grade or a skip puts it away with what it last saved.
+    Drill, Some(app.Sitting(term: Some(_), ..)) if !typing ->
+      noted(m, "editor open · e returns · :w saves", room)
+    _, Some(app.Sitting(term: Some(_), ..)) if !typing ->
+      noted(m, "editor open on the drill window", room)
+    _, _ -> footer_rows(m, room)
+  }
+}
+
+/// A note, then as many of the hints as fit after it.
+fn noted(m: Model, note: String, room: Int) -> String {
+  let rest = footer_rows(m, room - width_of(note) - 2)
+  clip(note <> "  " <> rest, room)
+}
+
+fn footer_rows(m: Model, room: Int) -> String {
+  case m.screen, m.sitting {
     _, _ -> {
       let rows = keymap.hints(app.hint_context(m), m.prefix_key, keymap.Footer)
       let full =
