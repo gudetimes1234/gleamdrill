@@ -225,6 +225,8 @@ pub type Session {
     taken: List(String),
     offers: Int,
     session_offers: Int,
+    /// The run taking a follow-up started, which the coach doesn't answer.
+    auto_run: Option(Int),
   )
 }
 
@@ -685,7 +687,7 @@ pub fn received(m: Model, message: Msg) -> Step {
   // A run of this drill's came back: the coach hears how it went.
   let after = case message, m.sitting {
     RunFinished(id, state), Some(s) if s.run_id == id ->
-      coach_ran(after, state) |> step_ran(state)
+      coach_ran(after, id, state) |> step_ran(state)
     _, _ -> after
   }
   reap(m, #(after, effects))
@@ -3018,7 +3020,7 @@ fn coach_exited(m: Model, id: Int, code: Int, stderr: String) -> Model {
 
 /// A run came back: the record keeps it, and the coach is told (unless
 /// muted).
-fn coach_ran(m: Model, state: web.RunState) -> Model {
+fn coach_ran(m: Model, run_id: Int, state: web.RunState) -> Model {
   case coach.is_off(m.coach), watched(m) {
     False, Some(s) -> {
       let now = sys.now_ms()
@@ -3026,7 +3028,13 @@ fn coach_ran(m: Model, state: web.RunState) -> Model {
       coach.log_run(c, state)
       let c = coach.Coach(..c, run_news: coach.run_text(state))
       let c = coach.saw(c, current_code(s), now)
-      coach_step(Model(..m, coach: coach.ran(c, web.run_passed(state))), s, now)
+      // The run that taking a follow-up starts gets no turn of its own:
+      // the follow-up's turn is the one (its news goes with the next).
+      let c = case s.concept {
+        Some(Session(auto_run: Some(started), ..)) if started == run_id -> c
+        _ -> coach.ran(c, web.run_passed(state))
+      }
+      coach_step(Model(..m, coach: c), s, now)
     }
     _, _ -> m
   }
@@ -3172,6 +3180,7 @@ pub fn start_steps(
             taken: [],
             offers: 0,
             session_offers: 0,
+            auto_run: None,
           )),
         )
       emit_with(m, "session_started", [], [#("r", recall_now(m, c.id))])
@@ -3700,6 +3709,7 @@ fn take_follow_up(m: Model) -> Step {
                   ..session,
                   offer: Taken(id, ask, 0),
                   taken: list.append(session.taken, [ask]),
+                  auto_run: Some(s.run_id + 1),
                 ),
               ),
             )

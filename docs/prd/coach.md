@@ -377,7 +377,7 @@ not heard, the score counts as 0.
 
 **Offer.** `offer_followup` (v1.1: `eligible` as `{id, kind, ask}`, the
 code, the variants' labels and complexities, the help level, the score as a
-float). The strip shows "thinking of a follow-up…" until the `followup`
+float). The strip shows "thinking of a follow-up… (up to 15 s)" until the `followup`
 line with the same `req`, or 16 s (the daemon's judge has 15 s and falls
 back itself), or the daemon going away: then the first eligible, as
 written. A pick that isn't eligible gets the default too; `pick: null` is
@@ -392,7 +392,10 @@ the title and the draft stay, so the coach's process goes on (same id).
 The coach is told by a turn of reason `coach.FollowUp(id, ask)`: "EVENT:
 FOLLOW-UP… the interviewer adds: "…" New tests:" with the harness's
 `follow-up` case lines; a run or a pause doesn't push it out while it
-waits. One run goes at once and shows the new cases red. `ran` events carry
+waits. One run goes at once and shows the new cases red (a run lists
+its failing cases first, in every drill, so they show without scrolling);
+that run gets no after-run turn, so taking a follow-up is one coach turn
+until the learner's next run. `ran` events carry
 `followup: <id>` while it is taken; `runs_to_pass` stays the base's. A pass
 sends `followup_outcome passed` and probes again (a follow-up that needed
 it may now be eligible). `n` before that: `failed`, or `declined` if

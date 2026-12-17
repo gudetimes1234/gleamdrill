@@ -1875,7 +1875,7 @@ fn coach_strip(buf: Buffer, area: Rect, m: Model, s: Sitting) -> Buffer {
   }
   let offer = case s.concept {
     Some(app.Session(offer: app.Choosing(..), ..)) -> [
-      coloured(spinner(m) <> " thinking of a follow-up…", mauve),
+      coloured(spinner(m) <> " thinking of a follow-up… (up to 15 s)", mauve),
     ]
     Some(app.Session(offer: app.Offered(ask:, ..), ..)) -> [
       Line("follow-up · " <> ask, bold(yellow, base)),
@@ -2013,6 +2013,13 @@ fn run_lines(m: Model, run: web.RunState) -> List(Line) {
   }
 }
 
+/// The cases with the failing ones first, each group in its own order: a
+/// red case shows without scrolling, a follow-up's new ones included.
+pub fn failing_first(cases: List(web.CaseResult)) -> List(web.CaseResult) {
+  let #(passed, failed) = list.partition(cases, fn(c) { c.passed })
+  list.append(failed, passed)
+}
+
 fn outcome_lines(outcome: web.RunOutcome) -> List(Line) {
   case outcome {
     web.TimedOut -> [Line("timed out", bold(red, base))]
@@ -2044,7 +2051,7 @@ fn outcome_lines(outcome: web.RunOutcome) -> List(Line) {
               bold(red, base),
             )
         },
-        ..list.flat_map(cases, fn(c) {
+        ..list.flat_map(failing_first(cases), fn(c) {
           case c.passed {
             True -> [coloured("✓ " <> c.label, green)]
             False -> [

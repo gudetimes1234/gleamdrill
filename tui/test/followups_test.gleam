@@ -18,6 +18,7 @@ import gleamdrill_tui/run
 import gleamdrill_tui/runtime
 import gleamdrill_tui/store
 import gleamdrill_tui/sys
+import gleamdrill_tui/view
 
 const prefix = "ctrl+a"
 
@@ -477,4 +478,73 @@ pub fn an_ordinary_drill_has_none_test() -> Promise(Nil) {
   assert after.problem == s.problem
   let _ = press(m, ["ctrl+c"])
   Nil
+}
+
+fn coach_turns(dir: String) -> List(String) {
+  told_lines(dir <> "/coach-told")
+}
+
+pub fn taking_a_follow_up_is_one_coach_turn_test() -> Promise(Nil) {
+  let dir = sys.temp_dir("gleamdrill-followups-")
+  set_env("GLEAMDRILL_COACH", "1")
+  set_env("GLEAMDRILL_COACH_CMD", telling_coach(dir))
+  // Score 0: help 10, where every run gets a turn; the follow-up waits for f.
+  let m = session_of("binary-search", [cbs05], Some(#(dir <> "/told", "0")))
+  set_env("GLEAMDRILL_COACH", "0")
+  set_env("GLEAMDRILL_COACH_CMD", "exit 0")
+  let m = press(m, ["esc"])
+  use m <- until(m, fn(m) { session(m).announced })
+  assert app.effective_help(session(m)) == 10
+  let m = with_draft(m, solution(cbs05 <> "__linear_scan"))
+  use m <- run_it(m)
+  // The base's run: its turn.
+  use m <- until(m, fn(m) {
+    offer(m) == app.Available && !coach.thinking(m.coach)
+  })
+  use _ <- promise.await(sleep(300))
+  let m = deliver(m)
+  let before = list.length(coach_turns(dir))
+  assert before == 1
+  let m = press(m, ["f"])
+  use m <- until(m, is_offered)
+  // Taken: the follow-up's turn, and none for the run taking it started.
+  let #(m, _) = app.keypressed(m, "enter")
+  // Its turn goes out; the run comes back while it is in flight.
+  let m = app.update(m, 0).0
+  assert coach.thinking(m.coach)
+  use m <- run_it(m)
+  use m <- until(m, fn(m) { !coach.thinking(m.coach) })
+  use _ <- promise.await(sleep(400))
+  let m = app.update(deliver(m), 0).0
+  use _ <- promise.await(sleep(400))
+  let m = deliver(m)
+  let turns = coach_turns(dir)
+  assert list.length(turns) == 2
+  let assert Ok(last) = list.last(turns)
+  assert string.contains(last, "EVENT: FOLLOW-UP")
+  // The learner's next run is answered as ever.
+  let m = press(m, ["r"])
+  use m <- run_it(m)
+  use m <- until(m, fn(m) { !coach.thinking(m.coach) })
+  use _ <- promise.await(sleep(300))
+  let m = deliver(m)
+  let turns = coach_turns(dir)
+  assert list.length(turns) == 3
+  let assert Ok(last) = list.last(turns)
+  assert string.contains(last, "the learner ran the tests")
+  quit(m, dir)
+}
+
+pub fn failing_cases_come_first_test() -> Nil {
+  let case_ = fn(label, passed) {
+    web.CaseResult(label:, expected: "1", actual: "1", passed:)
+  }
+  assert view.failing_first([
+      case_("a", True),
+      case_("b", False),
+      case_("c", True),
+      case_("follow-up: d", False),
+    ])
+    |> list.map(fn(c) { c.label })
+    == ["b", "follow-up: d", "a", "c"]
 }

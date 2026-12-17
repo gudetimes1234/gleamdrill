@@ -150,7 +150,8 @@ follow-up…" meanwhile); off, it is the first one, as written, and the score
 counts as 0. One a question below a score of .6, else two; two a session.
 Taking it adds **Follow-up 1.** to the prompt, swaps the check for the
 follow-up's (your code stays, and so does the coach, which is told the new
-tests) and runs it at once to show the new cases failing. Passing it may
+tests, in one turn) and runs it at once to show the new cases failing. A
+run lists its failing cases first. Passing it may
 bring the next one (the tail-recursive one only after the recursive one).
 The rating screen lists how each went: already met, passed, not passed, or
 declined.
