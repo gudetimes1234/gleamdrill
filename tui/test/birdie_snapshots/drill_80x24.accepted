@@ -1,0 +1,28 @@
+---
+version: 2.0.3
+title: drill 80x24
+---
+ prompt   code   output   tab switches
+╭─ output ─────────────────────────────────────────────────────────────────────╮
+│ 1/2 passed                                                                   │
+│ ✗ two                                                                        │
+│     expected 2                                                               │
+│     got      3                                                               │
+│ ✓ one                                                                        │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+╰────────────────── e edit · r run · s solution · c coach · n skip · p prompt ─╯
+ C-a ▸  6 drill   1 again  2 hard  3 good  4 easy  ? help  C-a d quit

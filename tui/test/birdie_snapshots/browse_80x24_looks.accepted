@@ -1,0 +1,44 @@
+---
+version: 2.0.3
+title: browse 80x24 looks
+---
+aabbbbbbbbbbbbbbbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+a.ccc.cccccc...................................................................a
+a..............................................................................a
+a.ddeeeeeeeeeffffffffffffffffffffffffggggggggggggggggggggggggggggggggggggggggg.a
+a.bbhhh......iiiiii.i.iiiiiii........jjjjj.jjjjjjj...........................j.a
+a.bbhhh......iiiiii.i.iiiiiii........jjj.jjj.................................j.a
+a.bb.........iiiiii.i.iiiiiii........jjjjj.jjjjjjjj..........................j.a
+a.bb.........iiiiii.i.iiiiiii........jjj.j.jjjjjjjj.jjjjjjjj.................j.a
+a.bb.........iiiiii.i.iiiiiii........jjjjjj.jjj.jjjjjj.jjjjjjj...............j.a
+a.bb.........iiiiii.i.iiiiiii........jjjjjjj.jj.jjjjj.jjjjjj.jjjj............j.a
+a.bb.........iiiiii.i.iiiiiii........jjjjj.jjjjjj............................j.a
+a.bb.........iiiiii.i.iiiiiii........jjjjjjj.jjjjjjjjjjj.jjjjjjjj............j.a
+a.bbhhh......iii.iiiiiiii............jjjjj.jjjjjjjjjj........................j.a
+a.bb.........iii.iiiiiiii............jjj.jjj.jj.j.jjjjj.jjjjj.jj.jjjjjj......j.a
+a.bb.........iii.iiiiiiii............jjjj....................................j.a
+a.bb.........iii.iiiiiiii............jjjjjjjjj.jjjj.jjjj.jjjjj...............j.a
+a.bb.........iii.iiiiiiii............jjjjjjjj.jjjj.jjjjj.....................j.a
+a.bbhhh......iiiiiii.iiiiii..........jjjj.jjjj.jj.jjj.jjj.jjjj.jjjjj.........j.a
+a.bb.........iiiiiii.iiiiii..........jjjjjjj.jjjjjjjjj.jjjjjjj.jjjjjjjjj.jjjjj.a
+a.bb.........iiiiiii.iiiiii..........jjjjjjj.jjjjjjjjj.jjjjjjjjj.jjjjjjjjjjj.j.a
+a.bb.........iiiiiii.iiiiii..........jjjjjjjjjjj.jj.jjjjjj...................j.a
+a.bb.........iiiiiii.iiiiii..........jjjjjjj.jjjjjj.jjjjjjjjj................j.a
+aaa.i.iiiiii.i.i.iii.i.i.iii.iii.i.i.iiiiiiii.i.iii.iiiii.i.iii.iiii.i.i.iiii.aa
+fffffffkkkkkkkkkkllmmmmmmmmmmmmmmmmlllllllllllllllllllllllllllllllllllllllllllll
+
+a  fg #cba6f7 bg default
+b  fg #cba6f7 bg default bold
+c  fg #6c7086 bg default
+d  fg #cba6f7 bg #313244 bold
+e  fg #89b4fa bg #313244
+f  fg #a6adc8 bg #313244
+g  fg #cdd6f4 bg #313244
+h  fg #89b4fa bg default
+i  fg #a6adc8 bg default
+j  fg #cdd6f4 bg default
+k  fg #181825 bg #cba6f7 bold
+l  fg #cdd6f4 bg #181825
+m  fg #f9e2af bg #181825 bold
+
+cursor: none

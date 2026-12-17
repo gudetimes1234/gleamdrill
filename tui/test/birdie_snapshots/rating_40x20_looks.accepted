@@ -1,0 +1,36 @@
+---
+version: 2.0.3
+title: rating 40x20 looks
+---
+aabbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbaa
+a.cccccccccccccccccccccccccccccccccccc.a
+a.dddddd.dd.ddd.d.d.d.ddd..............a
+a......................................a
+a.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.a
+a......................................a
+a...e...e.eeeeeeee.eeee.eeeeee.eee.....a
+a...e...e.eeee.eee.eeee.eee.eeeeee.....a
+a.eeee.eeee.eee.eeeee..................a
+a...ee..e.eeee.eee.eeee.eee.eeeeeeeeee.a
+a.eee.ee.eee...........................a
+a......................................a
+a.dddd.dd.d.ddd.dd.....................a
+a......................................a
+a......................................a
+a......................................a
+a......................................a
+a......................................a
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+fffffffggggggggghhiiiiiiiiiihhhhhhhhhhhh
+
+a  fg #cba6f7 bg default
+b  fg #cba6f7 bg default bold
+c  fg #a6e3a1 bg default bold
+d  fg #6c7086 bg default
+e  fg #cdd6f4 bg default
+f  fg #a6adc8 bg #313244
+g  fg #181825 bg #cba6f7 bold
+h  fg #cdd6f4 bg #181825
+i  fg #6c7086 bg #181825
+
+cursor: none

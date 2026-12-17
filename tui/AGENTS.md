@@ -17,6 +17,12 @@ gleam format --check src test dev
 gleam run -m frame_cost              # milliseconds a frame, per screen
 ```
 
+`gleam test` includes the render snapshots (`test/render_snapshots_test.gleam`):
+the main screens at 40x20, 80x24, 120x40 and 200x60, as text and as a grid of
+looks, in `test/birdie_snapshots/`. A changed frame fails and leaves a `.new`
+file. Review with `gleam run --target javascript -m birdie` (the target flag
+is needed), or `... -m birdie accept` once every change is meant.
+
 To see it: `make tui` from the repo root, in a real terminal.
 
 ## How it is put together
@@ -63,8 +69,9 @@ Read them; change them only when the web app should change too.
 
 ## etui
 
-Version 2.0.0, source in `build/packages/etui/src/etui/` after
-`gleam deps download`.
+Version 2.0.0, vendored in `../vendor/etui` (a path dependency). Its
+`VENDORED.md` lists what differs from the hex package: on JavaScript a
+buffer write costs the cells written, not a copy of the whole frame.
 
 - **Used:** `backend`, `buffer`, `geometry`, `style`, `terminal`, `text`.
 - **There but unused:** `keymap`, `focus`, `keys`, and widgets including
@@ -73,8 +80,9 @@ Version 2.0.0, source in `build/packages/etui/src/etui/` after
 - **Free to adopt:** anything in `geometry` (`split_with`,
   `split_responsive`, `centered_rect`). It is arithmetic.
 - **Measure first:** any widget that writes to the buffer. `view.panel` is
-  hand-drawn because etui's `block` copies the whole frame for each border
-  cell. Compare `gleam run -m frame_cost` before and after.
+  hand-drawn because, before etui was vendored, `block` copied the whole
+  frame for each border cell. Compare `gleam run -m frame_cost` before and
+  after.
 - **Not in etui:** key layers and key sequences, routing keys to the focused
   widget, a scroll offset on `paragraph`, effects.
 
@@ -84,4 +92,7 @@ Version 2.0.0, source in `build/packages/etui/src/etui/` after
   model. Add a test there for any new key flow.
 - `test/keymap_test.gleam` checks the table: no duplicate keys, every help
   row resolves, text fields type their keys.
+- `test/render_snapshots_test.gleam` snapshots the main screens (see Checks).
+- `test/etui_buffer_test.gleam` checks the vendored etui's buffers are still
+  values: an old buffer reads as it was after later writes.
 - Tests use the bare `assert` expression.

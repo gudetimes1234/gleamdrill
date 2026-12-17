@@ -1,0 +1,44 @@
+---
+version: 2.0.3
+title: drill 120x40
+---
+╭─ prompt · 1/5 ───────────────────────────────╮╭─ code ───────────────────────────────────────────────────────────────╮
+│ Contains Duplicate                           ││ 1  def containsDuplicate(nums):                                      │
+│ Easy · Python · Arrays & Hashing             ││ 2      pass                                                          │
+│                                              ││                                                                      │
+│ Given an integer array nums, return true if  ││                                                                      │
+│ any value appears at least twice in the      ││                                                                      │
+│ array, and return false if every element is  ││                                                                      │
+│ distinct.                                    ││                                                                      │
+│                                              ││                                                                      │
+│                                              ││                                                                      │
+│                                              ││                                                                      │
+│                                              ││                                                                      │
+│                                              ││                                                                      │
+│                                              ││                                                                      │
+│                                              ││                                                                      │
+│                                              ││                                                                      │
+│                                              ││                                                                      │
+│                                              ││                                                                      │
+│                                              ││                                                                      │
+│                                              ││                                                                      │
+│                                              ││                                                                      │
+│                                              ││                                                                      │
+│                                              ││                                                                      │
+│                                              ││                                                                      │
+│                                              ││                                                                      │
+│                                              ││                                                                      │
+│                                              │╰──────────────────────────────────────────────────────────────────────╯
+│                                              │ ◆ coach
+│                                              │ line 3 · The second case expects 2: check what the loop returns when
+│                                              │ the target is not found.
+│                                              │╭─ output ─────────────────────────────────────────────────────────────╮
+│                                              ││ 1/2 passed                                                           │
+│                                              ││ ✗ two                                                                │
+│                                              ││     expected 2                                                       │
+│                                              ││     got      3                                                       │
+│                                              ││ ✓ one                                                                │
+│                                              ││                                                                      │
+│                                              ││                                                                      │
+╰──────────────────────────────────────────────╯╰────────── e edit · r run · s solution · c coach · n skip · p prompt ─╯
+[neetcode-150]  C-a ▸  0 study  1 browse  2 queue  3 stats  4 tour  5 settings  6 drill   1-4 grade  ? help  C-a d quit

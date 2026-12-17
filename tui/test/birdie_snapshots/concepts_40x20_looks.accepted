@@ -1,0 +1,40 @@
+---
+version: 2.0.3
+title: concepts 40x20 looks
+---
+aabbbbbbbbbbbbbbbbaaaaaaaaaaaaaaaaaaaaaa
+a.cccccccccccccccccccccccccccccccccccc.a
+aaabbbbbbbbbbaaaaaaaaaaaaaaaaaaaaaaaaaaa
+aa.bbbbbbbbbbbbbbbbbbbbb..ddd.d.ddddd.aa
+aa....................................aa
+aa.eeffffffffffffffffffffffffffgggggg.aa
+aa.bbhhhhhhhh.hhhhhh...........d.d..d.aa
+aa.bbhhhhhhh.hhhh.hhh.hhhhh....d.d..d.aa
+aa.bbhhhhhh.hhhh.hhhhhhhh......d.d..d.aa
+aa.bbhhhhh.....................d.d..d.aa
+aa.bbhhhhh.hhh.hhhhhh..........d.d..d.aa
+aa.bbhhhhhhhhh.hhhh.hhhhhh.....d.d..d.aa
+aa....................................aa
+aa.ddddd.d.dddd.dddd.ddddddd.dddd.....aa
+aa.dddd.ddd.ddddd.ddd.dddd.ddddddd....aa
+aa.ddd.ddddd.dd.dddd.dddd.............aa
+aa.d.dddddddd.ddd.dddddd.ddddddd......aa
+aaa.iii.iiii.i.i.iiiii.i.i.iiiii.i.iiaaa
+aa.i.iiiii.i.iii.iiii.i.i.iiiiiii.iiiiaa
+jjjjjjjkkkkkkkkkllmmmmmmmmmmmmmmmmmmllll
+
+a  fg #cba6f7 bg default
+b  fg #cba6f7 bg default bold
+c  fg #cdd6f4 bg default bold
+d  fg #6c7086 bg default
+e  fg #cba6f7 bg #313244 bold
+f  fg #cdd6f4 bg #313244
+g  fg #6c7086 bg #313244
+h  fg #cdd6f4 bg default
+i  fg #a6adc8 bg default
+j  fg #a6adc8 bg #313244
+k  fg #181825 bg #cba6f7 bold
+l  fg #cdd6f4 bg #181825
+m  fg #6c7086 bg #181825
+
+cursor: none
