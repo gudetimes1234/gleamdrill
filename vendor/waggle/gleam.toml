@@ -1,0 +1,22 @@
+name = "waggle"
+version = "0.2.0"
+
+description = "Agent runs as BEAM processes: each run folds its events into state, survives a crash by replaying its log, and races or gathers model calls in their own processes."
+licences = ["Apache-2.0"]
+repository = { type = "tangled", user = "gudetimes.tngl.sh", repo = "waggle" }
+links = [{ title = "Website", href = "https://gudetimes.com" }]
+
+[documentation]
+pages = [
+  { title = "Getting started", path = "getting-started.html", source = "./docs/getting-started.md" },
+  { title = "Rules for apply", path = "rules-for-apply.html", source = "./docs/rules-for-apply.md" },
+  { title = "Coming from LangGraph", path = "coming-from-langgraph.html", source = "./docs/coming-from-langgraph.md" },
+]
+
+[dependencies]
+gleam_stdlib = ">= 1.0.0 and < 2.0.0"
+gleam_otp = ">= 1.3.0 and < 2.0.0"
+gleam_erlang = ">= 1.3.0 and < 2.0.0"
+
+[dev_dependencies]
+gleeunit = ">= 1.11.0 and < 2.0.0"
