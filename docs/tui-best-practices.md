@@ -137,8 +137,8 @@ The plan that applies these is `docs/prd/tui-navigation.md`.
 
 ## What etui 2.0.0 has
 
-etui describes itself as inspired by ratatui. Its source is in
-`tui/build/packages/etui/src/etui/` after `gleam deps download`.
+etui describes itself as inspired by ratatui. It is vendored in
+`vendor/etui` (`VENDORED.md` there lists the changes).
 
 | Need | Bubble Tea / ratatui | etui 2.0.0 | `tui/` today |
 |---|---|---|---|
@@ -161,7 +161,8 @@ Two rules follow:
 
 - **Measure before adopting a widget that writes to the buffer.** The TUI
   draws its own panel because etui's `block` sets each border cell on its
-  own, which copies the whole frame per cell (the comment above `panel` in
+  own, which copied the whole frame per cell before etui was vendored with
+  a cell store that writes in place (the comment above `panel` in
   `tui/src/gleamdrill_tui/view.gleam`). Run `gleam run -m frame_cost` in
   `tui/` before and after. The geometry functions are plain arithmetic and
   need no measuring.
