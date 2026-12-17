@@ -168,7 +168,10 @@ keeps it off, and `GLEAMDRILL_COACHD_CMD` runs another command through
 `sh -c` (`node test/fake_coachd.mjs` is a fake). Off, or dead after three
 restarts, sessions play as before, the strip says "coach daemon off", the
 list shows `—`, and the events go to `coachd/pending.jsonl`, read on its
-next start.
+next start. The daemon writes a page per concept in
+`$XDG_DATA_HOME/gleamdrill/memory/<concept>.md`; write in its `## My notes`
+section and the coach reads it, with the rest of the page, at the start of
+each question (capped at 6,000 characters, your notes always whole).
 
 Before a step's code, the coach asks you to say the problem back and ask
 what you'd ask an interviewer: type a line and `↵`, and it answers from the
@@ -195,6 +198,7 @@ command in its place (through `sh -c`), speaking Claude Code's stream-json.
 | Guest progress | `$XDG_DATA_HOME/gleamdrill/guest.json`, a web-app export (each opens in the other's import) |
 | Concept cards and their scheduler | the same file, under `concepts` |
 | The coach's record | `$XDG_DATA_HOME/gleamdrill/coach/<drill>.jsonl`, and `<concept>.concept.jsonl` per concept |
+| The coach daemon's memory pages | `$XDG_DATA_HOME/gleamdrill/memory/<concept>.md` (yours to write in: `## My notes`) |
 | Events kept for the coach daemon | `$XDG_DATA_HOME/gleamdrill/coachd/pending.jsonl`, while it is off |
 | Sign-in token, last track | `$XDG_CONFIG_HOME/gleamdrill/` |
 | Gleam run project | `$XDG_CACHE_HOME/gleamdrill/gleam-run` (the first run fetches the stdlib) |

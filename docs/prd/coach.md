@@ -264,7 +264,12 @@ not passed).
 **The coach in a session.** Every turn says `CONCEPT SESSION: <title>
 (<summary>), step n of m`; the drill's first turn adds the concept record's
 summary, so the coach sees what the learner keeps getting wrong across
-sessions.
+sessions. It also adds the daemon's memory page for the concept
+(`memory/<concept>.md`, read when the question starts, file name mangled as
+coachd does) under `MEMORY PAGE (from the coach daemon; 'My notes' is the
+learner's own words)`, capped at 6,000 characters with `## My notes` always
+whole: the questions table's oldest rows go first, then lines from the
+bottom of the rest. No page, no block (T416).
 
 ## Milestone 3 as built
 
