@@ -41,9 +41,11 @@ The plan that applies these is `docs/prd/tui-navigation.md`.
 - **A one-line help in the footer, the full list on `?`.** The short line
   drops whole entries when the terminal is narrow.
   [bubbles/help](https://pkg.go.dev/github.com/charmbracelet/bubbles/help)
-  - Here: a row's `place` says where its hint goes. A screen's own keys
-    sit on its panel's bottom border, the grades and `? help` in the status
-    line, and everything with help text is in the `?` overlay.
+  - Here: one key bar on the bottom row, drawn from the keymap: the
+    context's own keys (`Border` rows) first, then the grades, `? help` and
+    the way to quit (`Footer` rows). Short of room the grades shrink to
+    `1-4 grade`, then the least wanted go; `? help` always stays. Everything
+    with help text is in the `?` overlay.
 - **One layer per context, so a key never has two meanings in one place.**
   yazi keeps separate tables for its manager, input, confirm and help modes.
   [yazi keymap](https://yazi-rs.github.io/docs/configuration/keymap/)
@@ -85,8 +87,9 @@ The plan that applies these is `docs/prd/tui-navigation.md`.
 - **Change shape with the terminal.** lazygit stacks its panes on a tall
   narrow terminal and can enlarge the focused pane.
   (lazygit config: `portraitMode`, `screenMode`)
-- **Key hints go in the footer or on a pane's bottom border, never in the
-  pane's text.** Text scrolls away; a border does not.
+- **Key hints go in the footer, never in the pane's text.** Text scrolls
+  away; the footer does not. (A pane's bottom border works too, but a bar
+  of its own reads better than hints squeezed into every border.)
   [ratatui Block (`title_bottom`)](https://docs.rs/ratatui/latest/ratatui/widgets/struct.Block.html)
 - **Blank the area under a popup before drawing it.**
   [ratatui: overwrite regions](https://ratatui.rs/recipes/render/overwrite-regions/)
@@ -114,11 +117,16 @@ The plan that applies these is `docs/prd/tui-navigation.md`.
 - **Show focus by the border's shape or weight as well as its colour.** The
   Bubble Tea example swaps a visible border for a hidden one of the same
   size, so nothing moves. (composable-views example)
+  - Here: the focused pane's title is a reversed chip, which shows with no
+    colour at all; its border is in the accent, the rest dim.
 - **Never let colour alone carry a meaning.**
   [WCAG 1.4.1](https://www.w3.org/WAI/WCAG21/Understanding/use-of-color.html)
 - **Honour `NO_COLOR`.** [no-color.org](https://no-color.org/)
 - **Prefer the terminal's own 16 colours** where they are enough, so the
   user's theme applies; truecolor detection can be wrong.
+  - Here: `theme.gleam` names each colour by its job and gives it a value
+    at each depth: truecolor (`COLORTERM`), 256 (`TERM` ends in
+    `256color`), the terminal's own 16 otherwise, none under `NO_COLOR`.
   [lipgloss](https://github.com/charmbracelet/lipgloss),
   [helix editor config (`true-color`)](https://docs.helix-editor.com/editor.html)
 
@@ -145,9 +153,9 @@ etui describes itself as inspired by ratatui. It is vendored in
 | Constraint layout | ratatui `Layout`, lipgloss `Join*` | `geometry.split`, `split_with`, `split_responsive`, `centered_rect` | uses `split` only |
 | Key table with help | bubbles `key` + `help` | `keymap` (one key per binding, no contexts), `widgets/help` | own `keymap.gleam` |
 | Focus ring | index over children | `focus.FocusRing` (a list of ids) | own `select_pane` |
-| Scrolling text | bubbles `viewport` | `widgets/scroll_view`; `paragraph` has no offset | own `lines` |
-| Scrollbar | ratatui `Scrollbar` | `widgets/scrollbar` | none |
-| Tabs, status bar | ratatui `Tabs` | `widgets/tabs`, `widgets/statusbar` | own `status_line` |
+| Scrolling text | bubbles `viewport` | `widgets/scroll_view`; `paragraph` has no offset | own `scrolled`, `clamp_scroll` |
+| Scrollbar | ratatui `Scrollbar` | `widgets/scrollbar` | own `scrollbar` on the pane's border |
+| Tabs, status bar | ratatui `Tabs` | `widgets/tabs`, `widgets/statusbar` | own `tab_bar`, `key_bar` |
 | Popup, dialog | ratatui `Clear` + `Block` | `widgets/popup`, `dialog`, `clear` | own `popup` |
 | Toast | bubbles list status message | `widgets/notification` | own `message` |
 | List, table | bubbles `list`, `table` | `widgets/list`, `table` | own `rows` |
@@ -162,7 +170,7 @@ Two rules follow:
 - **Measure before adopting a widget that writes to the buffer.** The TUI
   draws its own panel because etui's `block` sets each border cell on its
   own, which copied the whole frame per cell before etui was vendored with
-  a cell store that writes in place (the comment above `panel` in
+  a cell store that writes in place (the comment above `framed` in
   `tui/src/gleamdrill_tui/view.gleam`). Run `gleam run -m frame_cost` in
   `tui/` before and after. The geometry functions are plain arithmetic and
   need no measuring.

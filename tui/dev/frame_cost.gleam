@@ -90,7 +90,7 @@ fn nvim_panes(m: app.Model, sizes: List(#(Int, Int))) -> Promise(Nil) {
 /// The drill with a terminal session in its code pane, sized to the pane.
 fn nvim_pane(m: app.Model, size: #(Int, Int)) -> Promise(Nil) {
   let screen = geometry.rect_new(0, 0, size.0, size.1)
-  let body = geometry.rect_new(0, 0, size.0, size.1 - 1)
+  let body = app.body(screen)
   let assert Some(s) = m.sitting
   let s = app.Sitting(..s, pane: app.CodePane)
   let m = app.Model(..m, sitting: Some(s))

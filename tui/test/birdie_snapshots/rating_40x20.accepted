@@ -2,6 +2,7 @@
 version: 2.0.3
 title: rating 40x20
 ---
+ 0  1  2  3  4  5  6 drill
 ╭─ concept · Binary search · question…─╮
 │ ✓ Fix: binary search that never ends │
 │ passed on run 1 · 1 run              │
@@ -19,6 +20,5 @@ title: rating 40x20
 │                                      │
 │                                      │
 │                                      │
-│                                      │
 ╰──────────────────────────────────────╯
- C-a ▸  6 drill   C-a d quit
+0-9 t rate 0-10  esc skip rating  ? help

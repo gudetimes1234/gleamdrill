@@ -1,0 +1,44 @@
+---
+version: 2.0.3
+title: drill overflowing 120x40
+---
+ 0 study  1 browse  2 queue  3 stats  4 tour  5 settings  6 drill                                          neetcode-150
+╭─ prompt · 1/5 ────────────────╮╭─ code ─────────────────────────────────────────────╮╭─ output ──────────────────────╮
+│ Contains Duplicate            ││  1  def containsDuplicate(nums):                   ││ ✗ case                        │
+│ Easy · Python · Arrays &      ││  2      seen = {value: index for index, value in   ││     expected True             ┃
+│ Hashing                       ││     enumerate(nums) if value is not None and index ││     got      False            ┃
+│                               ││     >= 0}                                          ││ ✗ case                        ┃
+│ Given an integer array nums,  ││  3      pass                                       ││     expected True             ┃
+│ return true if any value      ││  4      pass                                       ││     got      False            ┃
+│ appears at least twice in the ││  5      pass                                       ││ ✗ case                        ┃
+│ array, and return false if    ││  6      pass                                       ││     expected True             ┃
+│ every element is distinct.    ││  7      pass                                       ││     got      False            ┃
+│                               ││  8      pass                                       ││ ✗ case                        ┃
+│                               ││  9      pass                                       ││     expected True             ┃
+│                               ││ 10      pass                                       ││     got      False            ┃
+│                               ││ 11      pass                                       ││ ✗ case                        ┃
+│                               ││ 12      pass                                       ││     expected True             ┃
+│                               ││ 13      pass                                       ││     got      False            ┃
+│                               ││ 14      pass                                       ││ ✗ case                        ┃
+│                               ││ 15      pass                                       ││     expected True             ┃
+│                               ││ 16      pass                                       ││     got      False            ┃
+│                               ││ 17      pass                                       ││ ✗ case                        ┃
+│                               ││ 18      pass                                       ││     expected True             ┃
+│                               ││ 19      pass                                       ││     got      False            ┃
+│                               ││ 20      pass                                       ││ ✗ case                        ┃
+│                               ││ 21      pass                                       ││     expected True             ┃
+│                               ││ 22      pass                                       ││     got      False            ┃
+│                               ││ 23      pass                                       ││ ✗ case                        ┃
+│                               ││ 24      pass                                       ││     expected True             ┃
+│                               ││ 25      pass                                       ││     got      False            ┃
+│                               ││ 26      pass                                       ││ ✗ case                        ┃
+│                               ││                                                    ││     expected True             ┃
+│                               ││                                                    ││     got      False            ┃
+│                               ││                                                    ││ ✗ case                        ┃
+│                               ││                                                    ││     expected True             ┃
+│                               ││                                                    ││     got      False            ┃
+│                               ││                                                    ││ ✗ case                        ┃
+│                               ││                                                    ││     expected True             ┃
+│                               ││                                                    ││     got      False            ┃
+╰───────────────────────────────╯╰────────────────────────────────────────────────────╯╰───────────────────────────────╯
+e edit  r run  s solution  n skip  tab pane  p prompt  1 again 1m  2 hard 6m  3 good 10m  4 easy 6d  ? help  C-a d quit

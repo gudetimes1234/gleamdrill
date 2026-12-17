@@ -1,0 +1,44 @@
+---
+version: 2.0.3
+title: drill 80x24 looks 256
+---
+.a.bbbbb..a.bbbbbb..a.bbbbb..a.bbbbb..a.bbbb..a.bbbbbbbb.ccccccccc.aaaaaaaaaaaa
+dd.aaaa.dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
+d.a..eee.fffffffffffffffffggggggg..............................................d
+d.a......eeee..................................................................d
+d..............................................................................d
+d..............................................................................d
+d..............................................................................d
+d..............................................................................d
+d..............................................................................d
+d..............................................................................d
+d..............................................................................d
+dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
+.hhhhhhh
+.iiii.i.i.iii.iiiiii.iiii.iiiiiii.ii.iiiii.iiii.iii.iiii.iiiiiii.iiii.iii
+.iiiiii.ii.iii.iiiiii
+dd.aaaaaa.a.aaa.ddddddddddddddddddddddddeecccccccceeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+d.jjjjjjjjjjjjjjjjjj...................be.kkkkkkkkkk...........................e
+d.llll.l.llllll.l.llllll.l.lllllll.....be.m.mmm................................e
+d......................................be.....aaaaaaaa.a.......................e
+d.ggggg.gg.ggggggg.ggggg.ggggg.gggggg..be.....aaa......a.......................e
+d.gggg.gg.ggg.ggggg.ggggggg.gg.ggggg...be.l.lll................................e
+d.ggggg.gg.ggg.gggggg.ggg.gggggg.ggggg.de......................................e
+ddddddddddddddddddddddddddddddddddddddddeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+h.aaaa..h.aaa..h.aaaaaaaa..h.aaaaa..h.aaaa..hhh.aaaa..hhh.aaaaa..h.aaaa
+
+a  fg colour103 bg default
+b  fg colour146 bg default
+c  fg colour183 bg default bold reverse
+d  fg colour239 bg default
+e  fg colour183 bg default
+f  fg colour111 bg default
+g  fg colour189 bg default
+h  fg colour183 bg default bold
+i  fg colour223 bg default
+j  fg colour189 bg default bold
+k  fg colour211 bg default bold
+l  fg colour151 bg default
+m  fg colour211 bg default
+
+cursor: none

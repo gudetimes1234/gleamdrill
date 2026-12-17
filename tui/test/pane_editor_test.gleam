@@ -148,18 +148,62 @@ fn pane_at(layout: app.DrillLayout, pane: app.Pane) -> geometry.Rect {
 }
 
 pub fn the_output_keeps_a_few_rows_test() -> Nil {
-  let s = the_sitting(sitting())
-  let layout = app.drill_layout(s, geometry.rect_new(0, 0, 140, 39))
+  // Folded, under 120 columns: the code over the output.
+  let s = the_sitting(press(sitting(), ["p"]))
+  let layout = app.drill_layout(s, geometry.rect_new(0, 0, 100, 39))
   let output = pane_at(layout, app.OutputPane)
   let code = pane_at(layout, app.CodePane)
   assert output.size.height == app.output_rows
-  assert code.size.height == 39 - app.output_rows
+  assert code.size.height == 38 - app.output_rows
   // On a taller screen the code gets the extra rows, not the output.
-  let tall = app.drill_layout(s, geometry.rect_new(0, 0, 140, 60))
+  let tall = app.drill_layout(s, geometry.rect_new(0, 0, 100, 60))
   assert pane_at(tall, app.OutputPane).size.height == app.output_rows
   // On a very short one, the output has half.
-  let short = app.drill_layout(s, geometry.rect_new(0, 0, 140, 10))
+  let short = app.drill_layout(s, geometry.rect_new(0, 0, 100, 11))
   assert pane_at(short, app.OutputPane).size.height == 5
+}
+
+pub fn wide_the_panes_are_three_columns_test() -> Nil {
+  let s = the_sitting(sitting())
+  let layout = app.drill_layout(s, geometry.rect_new(0, 0, 140, 39))
+  assert layout.panes
+    == [
+      #(app.PromptPane, geometry.rect_new(0, 0, 39, 39)),
+      #(app.CodePane, geometry.rect_new(39, 0, 62, 39)),
+      #(app.OutputPane, geometry.rect_new(101, 0, 39, 39)),
+    ]
+  // Very wide: the drill is capped and centred, the prompt at a reading
+  // width.
+  let huge = app.drill_layout(s, geometry.rect_new(0, 0, 300, 60))
+  let prompt = pane_at(huge, app.PromptPane)
+  assert prompt.position.x == { 300 - app.drill_width } / 2
+  assert prompt.size.width <= app.prompt_width
+  let output = pane_at(huge, app.OutputPane)
+  assert output.position.x + output.size.width
+    == { 300 - app.drill_width } / 2 + app.drill_width
+}
+
+pub fn between_the_code_has_the_right_test() -> Nil {
+  let s = the_sitting(sitting())
+  let layout = app.drill_layout(s, geometry.rect_new(0, 0, 100, 30))
+  assert layout.panes
+    == [
+      #(app.PromptPane, geometry.rect_new(0, 0, 40, 15)),
+      #(app.CodePane, geometry.rect_new(40, 0, 60, 30)),
+      #(app.OutputPane, geometry.rect_new(0, 15, 40, 15)),
+    ]
+}
+
+pub fn narrow_the_prompt_and_output_sit_under_the_code_test() -> Nil {
+  let s = the_sitting(sitting())
+  let layout = app.drill_layout(s, geometry.rect_new(0, 0, 80, 22))
+  assert layout.tabs == None
+  assert layout.panes
+    == [
+      #(app.PromptPane, geometry.rect_new(0, 14, 40, 8)),
+      #(app.CodePane, geometry.rect_new(0, 0, 80, 14)),
+      #(app.OutputPane, geometry.rect_new(40, 14, 40, 8)),
+    ]
 }
 
 pub fn folded_the_code_has_the_width_test() -> Nil {
@@ -170,29 +214,27 @@ pub fn folded_the_code_has_the_width_test() -> Nil {
     == [app.CodePane, app.OutputPane]
   let code = pane_at(layout, app.CodePane)
   assert code.position.y == 1
-  assert code.size.width == 140
-  // Open, the prompt has the left 40%.
+  // Wide, the output is a column beside it.
+  assert code.size.width == 140 - pane_at(layout, app.OutputPane).size.width
   let open =
     app.drill_layout(the_sitting(sitting()), geometry.rect_new(0, 0, 140, 39))
   assert open.strip == None
-  assert pane_at(open, app.PromptPane).size.width == 56
-  assert pane_at(open, app.CodePane).size.width == 84
 }
 
-pub fn narrow_and_zoomed_show_one_pane_test() -> Nil {
+pub fn a_phone_and_zoomed_show_one_pane_test() -> Nil {
   let s = the_sitting(sitting())
-  let narrow = app.drill_layout(s, geometry.rect_new(0, 0, 80, 29))
-  assert narrow.tabs == Some(geometry.rect_new(0, 0, 80, 1))
-  assert narrow.panes == [#(app.CodePane, geometry.rect_new(0, 1, 80, 28))]
+  let phone = app.drill_layout(s, geometry.rect_new(0, 0, 50, 29))
+  assert phone.tabs == Some(geometry.rect_new(0, 0, 50, 1))
+  assert phone.panes == [#(app.CodePane, geometry.rect_new(0, 1, 50, 28))]
   let zoomed = the_sitting(press(sitting(), ["ctrl+a", "z"]))
   let layout = app.drill_layout(zoomed, geometry.rect_new(0, 0, 140, 39))
   assert layout.tabs == None
   assert layout.panes == [#(app.CodePane, geometry.rect_new(0, 0, 140, 39))]
-  // Folded and narrow: the strip, then the tabs.
+  // Folded and on a phone: the strip, then the tabs.
   let both = the_sitting(press(sitting(), ["p"]))
-  let layout = app.drill_layout(both, geometry.rect_new(0, 0, 80, 29))
-  assert layout.strip == Some(geometry.rect_new(0, 0, 80, 1))
-  assert layout.tabs == Some(geometry.rect_new(0, 1, 80, 1))
+  let layout = app.drill_layout(both, geometry.rect_new(0, 0, 50, 29))
+  assert layout.strip == Some(geometry.rect_new(0, 0, 50, 1))
+  assert layout.tabs == Some(geometry.rect_new(0, 1, 50, 1))
 }
 
 pub fn the_terminal_goes_inside_the_border_test() -> Nil {

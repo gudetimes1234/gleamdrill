@@ -2,39 +2,36 @@
 version: 2.0.3
 title: browse 40x20 looks
 ---
-aabbbbbbbbbbbbbbbbbaaaaaaaaaaaaaaaaaaaaa
-a.ccc.cccccc...........................a
-a......................................a
-a.ddeeeeeeeeeffffffffffffffffffffffffg.a
-a.bbhhh......iiiiii.i.iiiiiii........j.a
-a.bbhhh......iiiiii.i.iiiiiii........j.a
-a.bb.........iiiiii.i.iiiiiii........j.a
-a.bb.........iiiiii.i.iiiiiii........j.a
-a.bb.........iiiiii.i.iiiiiii........j.a
-a.bb.........iiiiii.i.iiiiiii........j.a
-a.bb.........iiiiii.i.iiiiiii........j.a
-a.bb.........iiiiii.i.iiiiiii........j.a
-a.bbhhh......iii.iiiiiiii............j.a
-a.bb.........iii.iiiiiiii............j.a
-a.bb.........iii.iiiiiiii............j.a
-a.bb.........iii.iiiiiiii............j.a
-a.bb.........iii.iiiiiiii............j.a
-a.bbhhh......iiiiiii.iiiiii..........j.a
-aa.i.iiiiii.i.i.iii.i.i.iii.iii.i.i.iiaa
-fffffffkkkkkkkkkkllmmmmmmmmmmmmmmmmlllll
+.a.bbbbbbbbbb.a..a..a..a...aaaaaaaaaaaa
+ccbbbbbbbbcccccccccccccccccccccccccccccc
+c.aaa.aaaaaa...........................c
+c......................................c
+c.ddeeeeeeefffffffffffffffffffffffffff.c
+c.gghhh....iiiii.iiiiiii...............c
+c.gghhh....iii.iii.....................c
+c.gg.......iiiii.iiiiiiii..............c
+c.gg.......iii.i.iiiiiiii.iiiiiiii.....c
+c.gg.......iiiiii.iii.iiiiii.iiiiiii...c
+c.gg.......iiiiiii.ii.iiiii.iiiiii.ii..c
+c.gg.......iiiii.iiiiii................c
+c.gg.......iiiiiii.iiiiiiiiiii.iiiiii..c
+c.gghhh....iiiii.iiiiiiiiii............c
+c.gg.......iii.iii.ii.i.iiiii.iiiii.i..c
+c.gg.......iiii........................c
+c.gg.......iiiiiiiii.iiii.iiii.iiiii...c
+c.gg.......iiiiiiii.iiii.iiiii.........c
+cccccccccccccccccccccccccccccccccccccccc
+jjjjjjjjjjjjjjjj..g.aaaaaa..g.aaaa
 
-a  fg #cba6f7 bg default
-b  fg #cba6f7 bg default bold
-c  fg #6c7086 bg default
+a  fg #7f849c bg default
+b  fg #cba6f7 bg default bold reverse
+c  fg #cba6f7 bg default
 d  fg #cba6f7 bg #313244 bold
 e  fg #89b4fa bg #313244
-f  fg #a6adc8 bg #313244
-g  fg #cdd6f4 bg #313244
+f  fg #cdd6f4 bg #313244
+g  fg #cba6f7 bg default bold
 h  fg #89b4fa bg default
-i  fg #a6adc8 bg default
-j  fg #cdd6f4 bg default
-k  fg #181825 bg #cba6f7 bold
-l  fg #cdd6f4 bg #181825
-m  fg #f9e2af bg #181825 bold
+i  fg #cdd6f4 bg default
+j  fg #f9e2af bg default bold
 
 cursor: none

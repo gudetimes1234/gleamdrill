@@ -2,23 +2,23 @@
 version: 2.0.3
 title: browse 40x20
 ---
-╭─ Python · browse ────────────────────╮
+ 0  1 browse  2  3  4  5   neetcode-150
+╭─ browse ─────────────────────────────╮
 │ 150 drills                           │
 │                                      │
-│ ▶ new      Arrays & Hashing        … │
-│   new      Arrays & Hashing        … │
-│   new      Arrays & Hashing        … │
-│            Arrays & Hashing        … │
-│            Arrays & Hashing        … │
-│            Arrays & Hashing        … │
-│            Arrays & Hashing        … │
-│            Arrays & Hashing        … │
-│            Arrays & Hashing        … │
-│   new      Two Pointers            … │
-│            Two Pointers            … │
-│            Two Pointers            … │
-│            Two Pointers            … │
-│            Two Pointers            … │
-│   new      Sliding Window          … │
-╰─ / filter · a add · A add all · ↵ p…─╯
- C-a ▸  1 browse   20 drills queued
+│ ▶ new    Contains Duplicate          │
+│   new    Valid Anagram               │
+│   new    Two Sum                     │
+│          Group Anagrams              │
+│          Top K Frequent Elements     │
+│          Encode and Decode Strings   │
+│          Product of Array Except S…  │
+│          Valid Sudoku                │
+│          Longest Consecutive Seque…  │
+│   new    Valid Palindrome            │
+│          Two Sum II - Input Array …  │
+│          3Sum                        │
+│          Container With Most Water   │
+│          Trapping Rain Water         │
+╰──────────────────────────────────────╯
+20 drills queued  / filter  ? help
