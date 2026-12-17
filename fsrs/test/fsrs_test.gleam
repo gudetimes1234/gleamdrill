@@ -543,3 +543,100 @@ pub fn maximum_interval_is_respected_test() -> Nil {
     "maximum_interval caps the schedule",
   )
 }
+
+// --- the concept scheduler (the terminal app's concept cards) ----------------
+//
+// Concepts are scheduled in lengths that suit a session of a few steps: 30
+// minutes, then 2 hours, then a day or two, and back to 30 minutes after a
+// lapse. Only the config changes; the per-problem defaults stay as they are.
+
+fn concept_config() -> Config {
+  fsrs.Config(
+    ..config(),
+    learning_steps: [30, 120],
+    relearning_steps: [30],
+    maximum_interval: 2,
+  )
+}
+
+fn minutes_until(card: fsrs.Card, now: Timestamp) -> Int {
+  fsrs.interval_seconds(card, now) / 60
+}
+
+pub fn the_problem_defaults_are_unchanged_test() -> Nil {
+  let defaults = fsrs.default_config()
+  let assert [1, 10] = defaults.learning_steps
+  let assert [10] = defaults.relearning_steps
+  equal(defaults.maximum_interval, 36_500, "default maximum interval")
+}
+
+pub fn concept_learning_steps_are_30m_then_2h_test() -> Nil {
+  let now = at(start_unix)
+  let new = fsrs.new_card(now)
+  let again = fsrs.review(new, Again, now, concept_config(), 0.0)
+  equal(minutes_until(again, now), 30, "Again on a new concept")
+  let good = fsrs.review(new, Good, now, concept_config(), 0.0)
+  equal(minutes_until(good, now), 120, "Good on a new concept")
+  // Hard on the first step sits halfway between the two steps.
+  let hard = fsrs.review(new, fsrs.Hard, now, concept_config(), 0.0)
+  equal(minutes_until(hard, now), 75, "Hard on a new concept")
+  // Again from the second step goes back to the first.
+  let later = timestamp.add(now, duration.minutes(120))
+  let lapsed = fsrs.review(good, Again, later, concept_config(), 0.0)
+  equal(minutes_until(lapsed, later), 30, "Again on the second step")
+}
+
+pub fn concept_graduates_within_two_days_test() -> Nil {
+  let now = at(start_unix)
+  let good = fsrs.review(fsrs.new_card(now), Good, now, concept_config(), 0.0)
+  let later = timestamp.add(now, duration.minutes(120))
+  let graduated = fsrs.review(good, Good, later, concept_config(), 0.0)
+  let assert fsrs.Review = graduated.state
+  let minutes = minutes_until(graduated, later)
+  case minutes >= 1440 && minutes <= 2880 {
+    True -> Nil
+    False -> panic as { "graduated in " <> int.to_string(minutes) <> "m" }
+  }
+  // Easy on a new concept skips the steps, and is capped too.
+  let easy = fsrs.review(fsrs.new_card(now), Easy, now, concept_config(), 0.0)
+  let assert fsrs.Review = easy.state
+  equal(minutes_until(easy, now), 2880, "Easy on a new concept")
+}
+
+pub fn a_concept_is_never_due_past_two_days_test() -> Nil {
+  let now = at(start_unix)
+  let solid =
+    fsrs.Card(
+      state: fsrs.Review,
+      memory: Some(Memory(400.0, 2.0)),
+      due: now,
+      last_review: Some(at(start_unix - 2 * 86_400)),
+    )
+  // With fuzz on, as the app might have it: still two days.
+  let fuzzed = fsrs.Config(..concept_config(), enable_fuzz: True)
+  use rating <- list.each([Good, Easy])
+  let reviewed = fsrs.review(solid, rating, now, fuzzed, 0.99)
+  equal(minutes_until(reviewed, now), 2880, "two-day cap")
+}
+
+pub fn a_concept_lapse_relearns_in_30m_test() -> Nil {
+  let now = at(start_unix)
+  let solid =
+    fsrs.Card(
+      state: fsrs.Review,
+      memory: Some(Memory(40.0, 5.0)),
+      due: now,
+      last_review: Some(at(start_unix - 2 * 86_400)),
+    )
+  let lapsed = fsrs.review(solid, Again, now, concept_config(), 0.0)
+  let assert fsrs.Relearning(0) = lapsed.state
+  equal(minutes_until(lapsed, now), 30, "relearning step")
+  // Good on the only relearning step goes back to review, capped.
+  let later = timestamp.add(now, duration.minutes(30))
+  let back = fsrs.review(lapsed, Good, later, concept_config(), 0.0)
+  let assert fsrs.Review = back.state
+  case minutes_until(back, later) <= 2880 {
+    True -> Nil
+    False -> panic as "relearned past the cap"
+  }
+}
