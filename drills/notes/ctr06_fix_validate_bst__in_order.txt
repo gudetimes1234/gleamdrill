@@ -1,0 +1,4 @@
+@kind In-Order Walk
+@big-o O(n) time · O(n) space
+@order 1
+A binary search tree is a tree whose in-order walk is strictly increasing. Collect the values in order and check each is bigger than the one before. No ranges to thread, at the cost of an array.

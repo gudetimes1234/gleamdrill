@@ -1,0 +1,4 @@
+@kind Recursion
+@big-o O(n) time · O(h) space
+@order 2
+The bug was the base case. Stopping at a leaf handles full trees, but a node with one child still recurses into the missing one, and an empty tree crashes at once. Make the empty tree the base case: maxDepth(null) is 0, and a leaf is then 1 + max(0, 0) by the same rule.

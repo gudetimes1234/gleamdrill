@@ -1,0 +1,4 @@
+@kind Iterative Binary Search
+@big-o O(log n) time · O(1) space
+@order 2
+The bug was left = mid. Once left and mid are the same index, that assignment changes nothing and the range stops shrinking. mid has already been checked, so rule it out: left = mid + 1, just as the other side uses right = mid - 1.

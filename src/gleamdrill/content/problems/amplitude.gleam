@@ -476,6 +476,15 @@ pub fn category() -> Category {
   )
 }
 
+/// One drill by its stem, built as it appears in this track: the Concepts
+/// track lists some of these drills as concept steps.
+pub fn by_stem(stem: String) -> Result(problem.Problem, Nil) {
+  groups()
+  |> list.flat_map(fn(group) { group.1 })
+  |> list.find(fn(drill) { drill.stem == stem })
+  |> result.try(build)
+}
+
 fn build(drill: Drill) -> Result(problem.Problem, Nil) {
   use embedded <- result.map(embedded_ts.by_stem(drill.stem))
   Problem(

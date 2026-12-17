@@ -1,0 +1,4 @@
+@kind Binary Search on the Answer
+@big-o O(n log m) time · O(1) space
+@order 2
+The two lines were high = mid when mid finishes in time (mid might be the answer, so keep it) and low = mid + 1 when it does not. The search is over speeds, not over piles, and it works because being fast enough only ever turns from false to true as the speed grows.

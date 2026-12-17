@@ -1,0 +1,4 @@
+@kind Stack of Pairs
+@big-o O(n) time · O(n) space
+@order 1
+Compare the trees in step without recursion: pop a pair, skip it when both are empty, fail when only one is or the values differ, and push both pairs of children.

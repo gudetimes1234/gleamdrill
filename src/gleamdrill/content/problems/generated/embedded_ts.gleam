@@ -5924,6 +5924,3062 @@ export function run(): [string, string, string][] {
   )
 }
 
+pub fn cbs01_fix_never_ends() -> Embedded {
+  Embedded(
+    solutions: [
+      #(
+        "Recursive Binary Search",
+        "O(log n) time · O(log n) space",
+        "The same halving with the bounds passed as arguments. Each call must pass a strictly smaller range (mid + 1 or mid - 1), or it recurses forever instead of looping forever.",
+        "export function search(nums, target) {
+  return halve(nums, target, 0, nums.length - 1);
+}
+
+function halve(nums, target, left, right) {
+  if (left > right) return -1;
+  const mid = Math.floor((left + right) / 2);
+  if (nums[mid] === target) return mid;
+  if (nums[mid] < target) return halve(nums, target, mid + 1, right);
+  return halve(nums, target, left, mid - 1);
+}",
+      ),
+      #(
+        "Iterative Binary Search",
+        "O(log n) time · O(1) space",
+        "The bug was left = mid. Once left and mid are the same index, that assignment changes nothing and the range stops shrinking. mid has already been checked, so rule it out: left = mid + 1, just as the other side uses right = mid - 1.",
+        "export function search(nums, target) {
+  let left = 0;
+  let right = nums.length - 1;
+  while (left <= right) {
+    const mid = Math.floor((left + right) / 2);
+    if (nums[mid] === target) return mid;
+    if (nums[mid] < target) {
+      left = mid + 1;
+    } else {
+      right = mid - 1;
+    }
+  }
+  return -1;
+}",
+      ),
+    ],
+    check: Check(
+      signature: "export function search(nums, target)",
+      starter: "// Fix. search(nums, target) returns the index of target in nums, sorted
+// ascending with no repeats, or -1 when it is not there. It finds some
+// targets, and on others the loop never ends. Run it, read which cases stop,
+// then fix it.
+export function search(nums, target) {
+  let left = 0;
+  let right = nums.length - 1;
+  while (left <= right) {
+    const mid = Math.floor((left + right) / 2);
+    if (nums[mid] === target) return mid;
+    if (nums[mid] < target) {
+      left = mid;
+    } else {
+      right = mid - 1;
+    }
+  }
+  return -1;
+}",
+      harness: "import * as solution from \"./solution\";
+
+const show = (v: unknown) => JSON.stringify(v) ?? \"undefined\";
+
+// A case that throws shows the error as its actual value instead of
+// stopping the whole run: in a fix-and-finish drill the crash is the clue.
+function attempt(f: () => unknown): string {
+  try {
+    return show(f());
+  } catch (error) {
+    return `threw ${error}`;
+  }
+}
+
+// Every array a case hands over counts how often its items are read. A
+// search whose range stops shrinking reads forever, so after 10000 reads the
+// case stops with an error instead of hanging the run.
+const guard = (values: number[]): number[] => {
+  let reads = 0;
+  return new Proxy(values, {
+    get(target, key, receiver) {
+      if (typeof key === \"string\" && /^[0-9]+$/.test(key) && ++reads > 10000) {
+        throw new Error(\"10000 reads and still going: the loop never ends\");
+      }
+      return Reflect.get(target, key, receiver);
+    },
+  });
+};
+
+export function run(): [string, string, string][] {
+  if (typeof solution.search !== \"function\") throw new Error(\"__signature_mismatch__\");
+  const search = (nums: number[], target: number) => attempt(() => solution.search(guard(nums), target));
+  return [
+    [\"search([-1, 0, 3, 5, 9, 12], 9)\", show(4), search([-1, 0, 3, 5, 9, 12], 9)],
+    [\"search([-1, 0, 3, 5, 9, 12], -1) -- the first item\", show(0), search([-1, 0, 3, 5, 9, 12], -1)],
+    [\"search([-1, 0, 3, 5, 9, 12], 12) -- the last item\", show(5), search([-1, 0, 3, 5, 9, 12], 12)],
+    [\"search([-1, 0, 3, 5, 9, 12], 2) -- not there\", show(-1), search([-1, 0, 3, 5, 9, 12], 2)],
+    [\"search([-1, 0, 3, 5, 9, 12], 13) -- bigger than everything\", show(-1), search([-1, 0, 3, 5, 9, 12], 13)],
+    [\"search([5], 5)\", show(0), search([5], 5)],
+    [\"search([], 1)\", show(-1), search([], 1)],
+  ];
+}",
+      graded: True,
+    ),
+  )
+}
+
+pub fn cbs02_fix_misses_last() -> Embedded {
+  Embedded(
+    solutions: [
+      #(
+        "Half-Open Range",
+        "O(log n) time · O(1) space",
+        "The other consistent choice: right starts at nums.length and is never a live index, so while (left < right) is correct here and the step is right = mid. Pick one convention and keep all three pieces (start, loop test, step) in line with it.",
+        "export function search(nums, target) {
+  let left = 0;
+  let right = nums.length;
+  while (left < right) {
+    const mid = Math.floor((left + right) / 2);
+    if (nums[mid] === target) return mid;
+    if (nums[mid] < target) {
+      left = mid + 1;
+    } else {
+      right = mid;
+    }
+  }
+  return -1;
+}",
+      ),
+      #(
+        "Closed Range",
+        "O(log n) time · O(1) space",
+        "The bug was while (left < right) with right = nums.length - 1. Both ends are live indexes, so a range with one index left (left === right) still needs checking: the loop must run while left <= right.",
+        "export function search(nums, target) {
+  let left = 0;
+  let right = nums.length - 1;
+  while (left <= right) {
+    const mid = Math.floor((left + right) / 2);
+    if (nums[mid] === target) return mid;
+    if (nums[mid] < target) {
+      left = mid + 1;
+    } else {
+      right = mid - 1;
+    }
+  }
+  return -1;
+}",
+      ),
+    ],
+    check: Check(
+      signature: "export function search(nums, target)",
+      starter: "// Fix. search(nums, target) returns the index of target in nums, sorted
+// ascending with no repeats, or -1 when it is not there. left and right are
+// both indexes you have not ruled out yet. It misses targets it should find.
+// Run it, read which ones, then fix it.
+export function search(nums, target) {
+  let left = 0;
+  let right = nums.length - 1;
+  while (left < right) {
+    const mid = Math.floor((left + right) / 2);
+    if (nums[mid] === target) return mid;
+    if (nums[mid] < target) {
+      left = mid + 1;
+    } else {
+      right = mid - 1;
+    }
+  }
+  return -1;
+}",
+      harness: "import * as solution from \"./solution\";
+
+const show = (v: unknown) => JSON.stringify(v) ?? \"undefined\";
+
+// A case that throws shows the error as its actual value instead of
+// stopping the whole run: in a fix-and-finish drill the crash is the clue.
+function attempt(f: () => unknown): string {
+  try {
+    return show(f());
+  } catch (error) {
+    return `threw ${error}`;
+  }
+}
+
+// Every array a case hands over counts how often its items are read. A
+// search whose range stops shrinking reads forever, so after 10000 reads the
+// case stops with an error instead of hanging the run.
+const guard = (values: number[]): number[] => {
+  let reads = 0;
+  return new Proxy(values, {
+    get(target, key, receiver) {
+      if (typeof key === \"string\" && /^[0-9]+$/.test(key) && ++reads > 10000) {
+        throw new Error(\"10000 reads and still going: the loop never ends\");
+      }
+      return Reflect.get(target, key, receiver);
+    },
+  });
+};
+
+export function run(): [string, string, string][] {
+  if (typeof solution.search !== \"function\") throw new Error(\"__signature_mismatch__\");
+  const search = (nums: number[], target: number) => attempt(() => solution.search(guard(nums), target));
+  return [
+    [\"search([-1, 0, 3, 5, 9, 12], 9)\", show(4), search([-1, 0, 3, 5, 9, 12], 9)],
+    [\"search([-1, 0, 3, 5, 9, 12], 12) -- the last item\", show(5), search([-1, 0, 3, 5, 9, 12], 12)],
+    [\"search([-1, 0, 3, 5, 9, 12], -1) -- the first item\", show(0), search([-1, 0, 3, 5, 9, 12], -1)],
+    [\"search([-1, 0, 3, 5, 9, 12], 2) -- not there\", show(-1), search([-1, 0, 3, 5, 9, 12], 2)],
+    [\"search([5], 5) -- one item\", show(0), search([5], 5)],
+    [\"search([2, 4], 4)\", show(1), search([2, 4], 4)],
+    [\"search([], 1)\", show(-1), search([], 1)],
+  ];
+}",
+      graded: True,
+    ),
+  )
+}
+
+pub fn cbs03_finish_first_position() -> Embedded {
+  Embedded(
+    solutions: [
+      #(
+        "Record and Keep Looking Left",
+        "O(log n) time · O(1) space",
+        "An ordinary closed-range search that does not stop at a match: it records mid as the best so far and keeps searching to the left of it. Easy to explain, and the same speed.",
+        "export function firstPosition(nums, target) {
+  let left = 0;
+  let right = nums.length - 1;
+  let found = -1;
+  while (left <= right) {
+    const mid = Math.floor((left + right) / 2);
+    if (nums[mid] === target) {
+      found = mid;
+      right = mid - 1;
+    } else if (nums[mid] < target) {
+      left = mid + 1;
+    } else {
+      right = mid - 1;
+    }
+  }
+  return found;
+}",
+      ),
+      #(
+        "Lower Bound",
+        "O(log n) time · O(1) space",
+        "The two lines were left = mid + 1 when nums[mid] < target, and right = mid otherwise. mid can be the answer in the second case, so it stays in range; right = mid - 1 would lose it. The loop ends with left on the first item that is not smaller than target, which is the first copy when there is one.",
+        "export function firstPosition(nums, target) {
+  let left = 0;
+  let right = nums.length;
+  while (left < right) {
+    const mid = Math.floor((left + right) / 2);
+    if (nums[mid] < target) {
+      left = mid + 1;
+    } else {
+      right = mid;
+    }
+  }
+  return left < nums.length && nums[left] === target ? left : -1;
+}",
+      ),
+    ],
+    check: Check(
+      signature: "export function firstPosition(nums, target)",
+      starter: "// Finish. firstPosition(nums, target) returns the index of the first copy of
+// target in nums, sorted ascending with repeats allowed, or -1 when it is not
+// there. The search keeps left <= answer <= right with right starting one past
+// the end, and stops when the range is empty. Fill in the two TODOs.
+export function firstPosition(nums, target) {
+  let left = 0;
+  let right = nums.length;
+  while (left < right) {
+    const mid = Math.floor((left + right) / 2);
+    if (nums[mid] < target) {
+      // TODO: nums[mid] is too small, so the first copy is after mid.
+    } else {
+      // TODO: mid may be the first copy. Shrink the range without losing it.
+    }
+  }
+  return left < nums.length && nums[left] === target ? left : -1;
+}",
+      harness: "import * as solution from \"./solution\";
+
+const show = (v: unknown) => JSON.stringify(v) ?? \"undefined\";
+
+// A case that throws shows the error as its actual value instead of
+// stopping the whole run: in a fix-and-finish drill the crash is the clue.
+function attempt(f: () => unknown): string {
+  try {
+    return show(f());
+  } catch (error) {
+    return `threw ${error}`;
+  }
+}
+
+// Every array a case hands over counts how often its items are read. A
+// search whose range stops shrinking reads forever, so after 10000 reads the
+// case stops with an error instead of hanging the run.
+const guard = (values: number[]): number[] => {
+  let reads = 0;
+  return new Proxy(values, {
+    get(target, key, receiver) {
+      if (typeof key === \"string\" && /^[0-9]+$/.test(key) && ++reads > 10000) {
+        throw new Error(\"10000 reads and still going: the loop never ends\");
+      }
+      return Reflect.get(target, key, receiver);
+    },
+  });
+};
+
+export function run(): [string, string, string][] {
+  if (typeof solution.firstPosition !== \"function\") throw new Error(\"__signature_mismatch__\");
+  const first = (nums: number[], target: number) => attempt(() => solution.firstPosition(guard(nums), target));
+  return [
+    [\"firstPosition([5, 7, 7, 8, 8, 10], 8)\", show(3), first([5, 7, 7, 8, 8, 10], 8)],
+    [\"firstPosition([5, 7, 7, 8, 8, 10], 7)\", show(1), first([5, 7, 7, 8, 8, 10], 7)],
+    [\"firstPosition([2, 2, 2, 2], 2) -- every item matches\", show(0), first([2, 2, 2, 2], 2)],
+    [\"firstPosition([5, 7, 7, 8, 8, 10], 6) -- not there\", show(-1), first([5, 7, 7, 8, 8, 10], 6)],
+    [\"firstPosition([5, 7, 7, 8, 8, 10], 11) -- bigger than everything\", show(-1), first([5, 7, 7, 8, 8, 10], 11)],
+    [\"firstPosition([1, 3], 3)\", show(1), first([1, 3], 3)],
+    [\"firstPosition([], 0)\", show(-1), first([], 0)],
+  ];
+}",
+      graded: True,
+    ),
+  )
+}
+
+pub fn cbs04_fix_insert_position() -> Embedded {
+  Embedded(
+    solutions: [
+      #(
+        "Closed Range",
+        "O(log n) time · O(1) space",
+        "The classic search, returning left instead of -1 when the target is missing. When the loop ends, left has passed every item smaller than target, so it is exactly where target would go.",
+        "export function searchInsert(nums, target) {
+  let left = 0;
+  let right = nums.length - 1;
+  while (left <= right) {
+    const mid = Math.floor((left + right) / 2);
+    if (nums[mid] === target) return mid;
+    if (nums[mid] < target) {
+      left = mid + 1;
+    } else {
+      right = mid - 1;
+    }
+  }
+  return left;
+}",
+      ),
+      #(
+        "Half-Open Lower Bound",
+        "O(log n) time · O(1) space",
+        "The bug was right = nums.length - 1. The answer can be nums.length (insert after everything), so the range has to include it: start right at nums.length. With right one short, a target bigger than every item comes back one index too early.",
+        "export function searchInsert(nums, target) {
+  let left = 0;
+  let right = nums.length;
+  while (left < right) {
+    const mid = Math.floor((left + right) / 2);
+    if (nums[mid] < target) {
+      left = mid + 1;
+    } else {
+      right = mid;
+    }
+  }
+  return left;
+}",
+      ),
+    ],
+    check: Check(
+      signature: "export function searchInsert(nums, target)",
+      starter: "// Fix. searchInsert(nums, target) returns the index of target in nums, sorted
+// ascending with no repeats, or the index where it would be inserted to keep
+// nums sorted. The answer can be any index from 0 to nums.length. One case
+// comes back one short. Run it, read which, then fix it.
+export function searchInsert(nums, target) {
+  let left = 0;
+  let right = nums.length - 1;
+  while (left < right) {
+    const mid = Math.floor((left + right) / 2);
+    if (nums[mid] < target) {
+      left = mid + 1;
+    } else {
+      right = mid;
+    }
+  }
+  return left;
+}",
+      harness: "import * as solution from \"./solution\";
+
+const show = (v: unknown) => JSON.stringify(v) ?? \"undefined\";
+
+// A case that throws shows the error as its actual value instead of
+// stopping the whole run: in a fix-and-finish drill the crash is the clue.
+function attempt(f: () => unknown): string {
+  try {
+    return show(f());
+  } catch (error) {
+    return `threw ${error}`;
+  }
+}
+
+// Every array a case hands over counts how often its items are read. A
+// search whose range stops shrinking reads forever, so after 10000 reads the
+// case stops with an error instead of hanging the run.
+const guard = (values: number[]): number[] => {
+  let reads = 0;
+  return new Proxy(values, {
+    get(target, key, receiver) {
+      if (typeof key === \"string\" && /^[0-9]+$/.test(key) && ++reads > 10000) {
+        throw new Error(\"10000 reads and still going: the loop never ends\");
+      }
+      return Reflect.get(target, key, receiver);
+    },
+  });
+};
+
+export function run(): [string, string, string][] {
+  if (typeof solution.searchInsert !== \"function\") throw new Error(\"__signature_mismatch__\");
+  const insert = (nums: number[], target: number) => attempt(() => solution.searchInsert(guard(nums), target));
+  return [
+    [\"searchInsert([1, 3, 5, 6], 5) -- found\", show(2), insert([1, 3, 5, 6], 5)],
+    [\"searchInsert([1, 3, 5, 6], 2)\", show(1), insert([1, 3, 5, 6], 2)],
+    [\"searchInsert([1, 3, 5, 6], 0) -- before everything\", show(0), insert([1, 3, 5, 6], 0)],
+    [\"searchInsert([1, 3, 5, 6], 7) -- after everything\", show(4), insert([1, 3, 5, 6], 7)],
+    [\"searchInsert([1], 2)\", show(1), insert([1], 2)],
+    [\"searchInsert([], 4) -- an empty list\", show(0), insert([], 4)],
+  ];
+}",
+      graded: True,
+    ),
+  )
+}
+
+pub fn cbs05_finish_min_rotated() -> Embedded {
+  Embedded(
+    solutions: [
+      #(
+        "Linear Scan",
+        "O(n) time · O(1) space",
+        "The honest baseline the clever version has to beat. It is the problem statement written out, so it is the one you can always reach for when the optimisation will not come — and having it next to the fast version makes clear exactly what the fast version buys.
+
+Walk until a value is smaller than the one before it: that is the drop, and the minimum. No drop means the list was not rotated, so the first item is the minimum. O(n), so it misses the requirement, but it is the baseline the halving beats.",
+        "export function findMin(nums) {
+  for (let i = 1; i < nums.length; i++) {
+    if (nums[i] < nums[i - 1]) return nums[i];
+  }
+  return nums[0];
+}",
+      ),
+      #(
+        "Compare With the Right End",
+        "O(log n) time · O(1) space",
+        "The two lines were left = mid + 1 when nums[mid] > nums[right] (mid sits before the drop, so the minimum is after it), and right = mid otherwise (mid is after the drop and may be the minimum). The loop ends when one index is left, and that is the minimum.",
+        "export function findMin(nums) {
+  let left = 0;
+  let right = nums.length - 1;
+  while (left < right) {
+    const mid = Math.floor((left + right) / 2);
+    if (nums[mid] > nums[right]) {
+      left = mid + 1;
+    } else {
+      right = mid;
+    }
+  }
+  return nums[left];
+}",
+      ),
+    ],
+    check: Check(
+      signature: "export function findMin(nums)",
+      starter: "// Finish. findMin(nums) returns the smallest value in nums: a list sorted
+// ascending with no repeats, then rotated, so [0, 1, 2, 4, 5, 6, 7] may
+// arrive as [4, 5, 6, 7, 0, 1, 2]. It must take O(log n) time. Comparing
+// nums[mid] with nums[right] tells you which side of the drop mid is on.
+// Fill in the two TODOs.
+export function findMin(nums) {
+  let left = 0;
+  let right = nums.length - 1;
+  while (left < right) {
+    const mid = Math.floor((left + right) / 2);
+    if (nums[mid] > nums[right]) {
+      // TODO: mid is before the drop. Where can the minimum be?
+    } else {
+      // TODO: mid is after the drop, and might be the minimum itself.
+    }
+  }
+  return nums[left];
+}",
+      harness: "import * as solution from \"./solution\";
+
+const show = (v: unknown) => JSON.stringify(v) ?? \"undefined\";
+
+// A case that throws shows the error as its actual value instead of
+// stopping the whole run: in a fix-and-finish drill the crash is the clue.
+function attempt(f: () => unknown): string {
+  try {
+    return show(f());
+  } catch (error) {
+    return `threw ${error}`;
+  }
+}
+
+// Every array a case hands over counts how often its items are read. A
+// search whose range stops shrinking reads forever, so after 10000 reads the
+// case stops with an error instead of hanging the run.
+const guard = (values: number[]): number[] => {
+  let reads = 0;
+  return new Proxy(values, {
+    get(target, key, receiver) {
+      if (typeof key === \"string\" && /^[0-9]+$/.test(key) && ++reads > 10000) {
+        throw new Error(\"10000 reads and still going: the loop never ends\");
+      }
+      return Reflect.get(target, key, receiver);
+    },
+  });
+};
+
+export function run(): [string, string, string][] {
+  if (typeof solution.findMin !== \"function\") throw new Error(\"__signature_mismatch__\");
+  const min = (nums: number[]) => attempt(() => solution.findMin(guard(nums)));
+  return [
+    [\"findMin([3, 4, 5, 1, 2])\", show(1), min([3, 4, 5, 1, 2])],
+    [\"findMin([4, 5, 6, 7, 0, 1, 2])\", show(0), min([4, 5, 6, 7, 0, 1, 2])],
+    [\"findMin([11, 13, 15, 17]) -- not rotated\", show(11), min([11, 13, 15, 17])],
+    [\"findMin([2, 1])\", show(1), min([2, 1])],
+    [\"findMin([5, 1, 2, 3, 4]) -- the drop right after the first item\", show(1), min([5, 1, 2, 3, 4])],
+    [\"findMin([7]) -- one item\", show(7), min([7])],
+  ];
+}",
+      graded: True,
+    ),
+  )
+}
+
+pub fn cbs06_fix_search_rotated() -> Embedded {
+  Embedded(
+    solutions: [
+      #(
+        "Find the Pivot, Then Search",
+        "O(log n) time · O(1) space",
+        "Two plain searches instead of one clever one: find the index of the minimum (the find-minimum search), then binary search the sorted run before it and the sorted run from it. Three loops, each one simple.",
+        "export function search(nums, target) {
+  const pivot = smallestIndex(nums);
+  const found = binarySearch(nums, target, 0, pivot - 1);
+  if (found !== -1) return found;
+  return binarySearch(nums, target, pivot, nums.length - 1);
+}
+
+function smallestIndex(nums) {
+  let left = 0;
+  let right = nums.length - 1;
+  while (left < right) {
+    const mid = Math.floor((left + right) / 2);
+    if (nums[mid] > nums[right]) {
+      left = mid + 1;
+    } else {
+      right = mid;
+    }
+  }
+  return left;
+}
+
+function binarySearch(nums, target, left, right) {
+  while (left <= right) {
+    const mid = Math.floor((left + right) / 2);
+    if (nums[mid] === target) return mid;
+    if (nums[mid] < target) {
+      left = mid + 1;
+    } else {
+      right = mid - 1;
+    }
+  }
+  return -1;
+}",
+      ),
+      #(
+        "One Pass, Sorted Half",
+        "O(log n) time · O(1) space",
+        "The bug was nums[left] < nums[mid]. When left and mid are the same index, the left half is one item and is sorted, but the strict test said it was not, so the search checked the wrong half and threw away the target. With <= the one-item half counts as sorted.",
+        "export function search(nums, target) {
+  let left = 0;
+  let right = nums.length - 1;
+  while (left <= right) {
+    const mid = Math.floor((left + right) / 2);
+    if (nums[mid] === target) return mid;
+    if (nums[left] <= nums[mid]) {
+      // left..mid is sorted.
+      if (nums[left] <= target && target < nums[mid]) {
+        right = mid - 1;
+      } else {
+        left = mid + 1;
+      }
+    } else {
+      // mid..right is sorted.
+      if (nums[mid] < target && target <= nums[right]) {
+        left = mid + 1;
+      } else {
+        right = mid - 1;
+      }
+    }
+  }
+  return -1;
+}",
+      ),
+    ],
+    check: Check(
+      signature: "export function search(nums, target)",
+      starter: "// Fix. search(nums, target) returns the index of target in nums, or -1. nums
+// was sorted ascending with no repeats and then rotated, so [4, 5, 6, 7, 0,
+// 1, 2] is possible. Each step, one of the two halves around mid is sorted:
+// if target is inside that sorted half, search it, and otherwise search the
+// other one. On some short ranges it throws away the half that holds the
+// target. Run it, read which cases fail, then fix it.
+export function search(nums, target) {
+  let left = 0;
+  let right = nums.length - 1;
+  while (left <= right) {
+    const mid = Math.floor((left + right) / 2);
+    if (nums[mid] === target) return mid;
+    if (nums[left] < nums[mid]) {
+      // left..mid is sorted.
+      if (nums[left] <= target && target < nums[mid]) {
+        right = mid - 1;
+      } else {
+        left = mid + 1;
+      }
+    } else {
+      // mid..right is sorted.
+      if (nums[mid] < target && target <= nums[right]) {
+        left = mid + 1;
+      } else {
+        right = mid - 1;
+      }
+    }
+  }
+  return -1;
+}",
+      harness: "import * as solution from \"./solution\";
+
+const show = (v: unknown) => JSON.stringify(v) ?? \"undefined\";
+
+// A case that throws shows the error as its actual value instead of
+// stopping the whole run: in a fix-and-finish drill the crash is the clue.
+function attempt(f: () => unknown): string {
+  try {
+    return show(f());
+  } catch (error) {
+    return `threw ${error}`;
+  }
+}
+
+// Every array a case hands over counts how often its items are read. A
+// search whose range stops shrinking reads forever, so after 10000 reads the
+// case stops with an error instead of hanging the run.
+const guard = (values: number[]): number[] => {
+  let reads = 0;
+  return new Proxy(values, {
+    get(target, key, receiver) {
+      if (typeof key === \"string\" && /^[0-9]+$/.test(key) && ++reads > 10000) {
+        throw new Error(\"10000 reads and still going: the loop never ends\");
+      }
+      return Reflect.get(target, key, receiver);
+    },
+  });
+};
+
+export function run(): [string, string, string][] {
+  if (typeof solution.search !== \"function\") throw new Error(\"__signature_mismatch__\");
+  const search = (nums: number[], target: number) => attempt(() => solution.search(guard(nums), target));
+  return [
+    [\"search([4, 5, 6, 7, 0, 1, 2], 0)\", show(4), search([4, 5, 6, 7, 0, 1, 2], 0)],
+    [\"search([4, 5, 6, 7, 0, 1, 2], 6)\", show(2), search([4, 5, 6, 7, 0, 1, 2], 6)],
+    [\"search([4, 5, 6, 7, 0, 1, 2], 3) -- not there\", show(-1), search([4, 5, 6, 7, 0, 1, 2], 3)],
+    [\"search([1], 1)\", show(0), search([1], 1)],
+    [\"search([3, 1], 1) -- mid is the left end\", show(1), search([3, 1], 1)],
+    [\"search([5, 1, 3], 3)\", show(2), search([5, 1, 3], 3)],
+    [\"search([1, 3], 3) -- not rotated\", show(1), search([1, 3], 3)],
+  ];
+}",
+      graded: True,
+    ),
+  )
+}
+
+pub fn cbs07_finish_koko() -> Embedded {
+  Embedded(
+    solutions: [
+      #(
+        "Try Every Speed",
+        "O(n · m) time · O(1) space",
+        "The honest baseline the clever version has to beat. It is the problem statement written out, so it is the one you can always reach for when the optimisation will not come — and having it next to the fast version makes clear exactly what the fast version buys.
+
+Try speeds 1, 2, 3 and so on until one finishes in time. Correct and obvious, and far too slow when the biggest pile is in the billions: that is what halving the speed range fixes.",
+        "export function minEatingSpeed(piles, h) {
+  const highest = Math.max(...piles);
+  let speed = 1;
+  while (speed < highest && hours(piles, speed) > h) speed++;
+  return speed;
+}
+
+function hours(piles, speed) {
+  return piles.reduce((total, pile) => total + Math.ceil(pile / speed), 0);
+}",
+      ),
+      #(
+        "Binary Search on the Answer",
+        "O(n log m) time · O(1) space",
+        "The two lines were high = mid when mid finishes in time (mid might be the answer, so keep it) and low = mid + 1 when it does not. The search is over speeds, not over piles, and it works because being fast enough only ever turns from false to true as the speed grows.",
+        "export function minEatingSpeed(piles, h) {
+  let low = 1;
+  let high = Math.max(...piles);
+  while (low < high) {
+    const mid = Math.floor((low + high) / 2);
+    if (hours(piles, mid) <= h) {
+      high = mid;
+    } else {
+      low = mid + 1;
+    }
+  }
+  return low;
+}
+
+// A pile never shares an hour with another, so each costs ceil(pile / speed).
+function hours(piles, speed) {
+  return piles.reduce((total, pile) => total + Math.ceil(pile / speed), 0);
+}",
+      ),
+    ],
+    check: Check(
+      signature: "export function minEatingSpeed(piles, h)",
+      starter: "// Finish. Koko eats bananas from piles at a fixed speed: each hour she picks
+// one pile and eats up to speed bananas from it. minEatingSpeed(piles, h)
+// returns the slowest whole speed that finishes every pile within h hours
+// (h >= piles.length). This is binary search on the answer: speeds run from 1
+// to the biggest pile, and if a speed is fast enough, so is every faster one.
+// Fill in the two TODOs.
+export function minEatingSpeed(piles, h) {
+  let low = 1;
+  let high = Math.max(...piles);
+  while (low < high) {
+    const mid = Math.floor((low + high) / 2);
+    if (hours(piles, mid) <= h) {
+      // TODO: mid is fast enough. Could a slower speed be too?
+    } else {
+      // TODO: mid is too slow.
+    }
+  }
+  return low;
+}
+
+// A pile never shares an hour with another, so each costs ceil(pile / speed).
+function hours(piles, speed) {
+  return piles.reduce((total, pile) => total + Math.ceil(pile / speed), 0);
+}",
+      harness: "import * as solution from \"./solution\";
+
+const show = (v: unknown) => JSON.stringify(v) ?? \"undefined\";
+
+// A case that throws shows the error as its actual value instead of
+// stopping the whole run: in a fix-and-finish drill the crash is the clue.
+function attempt(f: () => unknown): string {
+  try {
+    return show(f());
+  } catch (error) {
+    return `threw ${error}`;
+  }
+}
+
+// Every array a case hands over counts how often its items are read. A
+// search whose range stops shrinking reads forever, so after 10000 reads the
+// case stops with an error instead of hanging the run.
+const guard = (values: number[]): number[] => {
+  let reads = 0;
+  return new Proxy(values, {
+    get(target, key, receiver) {
+      if (typeof key === \"string\" && /^[0-9]+$/.test(key) && ++reads > 10000) {
+        throw new Error(\"10000 reads and still going: the loop never ends\");
+      }
+      return Reflect.get(target, key, receiver);
+    },
+  });
+};
+
+export function run(): [string, string, string][] {
+  if (typeof solution.minEatingSpeed !== \"function\") throw new Error(\"__signature_mismatch__\");
+  const speed = (piles: number[], h: number) => attempt(() => solution.minEatingSpeed(guard(piles), h));
+  return [
+    [\"minEatingSpeed([3, 6, 7, 11], 8)\", show(4), speed([3, 6, 7, 11], 8)],
+    [\"minEatingSpeed([30, 11, 23, 4, 20], 5) -- one hour per pile\", show(30), speed([30, 11, 23, 4, 20], 5)],
+    [\"minEatingSpeed([30, 11, 23, 4, 20], 6)\", show(23), speed([30, 11, 23, 4, 20], 6)],
+    [\"minEatingSpeed([1], 1)\", show(1), speed([1], 1)],
+    [\"minEatingSpeed([4, 4, 4, 4], 4)\", show(4), speed([4, 4, 4, 4], 4)],
+    [\"minEatingSpeed([1, 1, 1, 10], 4)\", show(10), speed([1, 1, 1, 10], 4)],
+    [\"minEatingSpeed([9], 9) -- slowest possible\", show(1), speed([9], 9)],
+  ];
+}",
+      graded: True,
+    ),
+  )
+}
+
+pub fn cll01_fix_reverse_list() -> Embedded {
+  Embedded(
+    solutions: [
+      #(
+        "Recursion",
+        "O(n) time · O(n) space",
+        "Reverse the rest first, then hook the current node onto its end with head.next.next = head, and cut head.next so the old head ends at null. The new head comes back unchanged through every frame. It uses a stack frame per node, against the loop's O(1).",
+        "export class ListNode {
+  constructor(val = 0, next = null) {
+    this.val = val;
+    this.next = next;
+  }
+}
+
+export function reverseList(head) {
+  if (head === null || head.next === null) return head;
+  const reversedRest = reverseList(head.next);
+  head.next.next = head;
+  head.next = null;
+  return reversedRest;
+}",
+      ),
+      #(
+        "Three Pointers",
+        "O(n) time · O(1) space",
+        "The bug was the order of the moves: head.next was overwritten with previous before anyone saved it, so head = head.next stepped backwards and the rest of the list was lost. Save the next node in a const first, then rewrite the link, then step on.",
+        "export class ListNode {
+  constructor(val = 0, next = null) {
+    this.val = val;
+    this.next = next;
+  }
+}
+
+export function reverseList(head) {
+  let previous = null;
+  while (head !== null) {
+    const following = head.next;
+    head.next = previous;
+    previous = head;
+    head = following;
+  }
+  return previous;
+}",
+      ),
+    ],
+    check: Check(
+      signature: "export class ListNode
+  constructor(val = 0, next = null)
+
+export function reverseList(head)",
+      starter: "// Fix. reverseList(head) should reverse a singly linked list in place and
+// return the new head: 1 -> 2 -> 3 becomes 3 -> 2 -> 1. It runs, but it
+// returns far too little of the list. Run it, read what fails, then change
+// as little as you can.
+export class ListNode {
+  constructor(val = 0, next = null) {
+    this.val = val;
+    this.next = next;
+  }
+}
+
+export function reverseList(head) {
+  let previous = null;
+  while (head !== null) {
+    head.next = previous;
+    previous = head;
+    head = head.next;
+  }
+  return previous;
+}",
+      harness: "import * as solution from \"./solution\";
+
+const show = (v: unknown) => JSON.stringify(v) ?? \"undefined\";
+
+// A case that throws shows the error as its actual value instead of
+// stopping the whole run: in a fix-and-finish drill the crash is the clue.
+function attempt(f: () => unknown): string {
+  try {
+    return show(f());
+  } catch (error) {
+    return `threw ${error}`;
+  }
+}
+
+const chain = (values: number[]) => {
+  let head: any = null;
+  for (let i = values.length - 1; i >= 0; i--) head = new solution.ListNode(values[i], head);
+  return head;
+};
+
+// Stops after 1000 nodes, so a list that loops back on itself still prints.
+const listValues = (node: any) => {
+  const out: number[] = [];
+  while (node !== null && node !== undefined && out.length < 1000) {
+    out.push(node.val);
+    node = node.next;
+  }
+  return out;
+};
+
+export function run(): [string, string, string][] {
+  if (typeof solution.reverseList !== \"function\" || typeof solution.ListNode !== \"function\") throw new Error(\"__signature_mismatch__\");
+  const reverse = (values: number[]) => attempt(() => listValues(solution.reverseList(chain(values))));
+  return [
+    [\"reverseList([1,2,3,4,5])\", show([5, 4, 3, 2, 1]), reverse([1, 2, 3, 4, 5])],
+    [\"reverseList([1,2])\", show([2, 1]), reverse([1, 2])],
+    [\"reverseList([]) -- an empty list\", show([]), reverse([])],
+    [\"reverseList([7])\", show([7]), reverse([7])],
+    [\"reverseList([3,3,1]) -- repeated values\", show([1, 3, 3]), reverse([3, 3, 1])],
+    [
+      \"the old head becomes the tail and points at null\",
+      show(null),
+      attempt(() => {
+        const head = chain([1, 2, 3]);
+        solution.reverseList(head);
+        return head.next;
+      }),
+    ],
+  ];
+}",
+      graded: True,
+    ),
+  )
+}
+
+pub fn cll02_finish_merge_lists() -> Embedded {
+  Embedded(
+    solutions: [
+      #(
+        "Recursion",
+        "O(n + m) time · O(n + m) space",
+        "Take the smaller head and let the recursion merge everything after it. An empty list returns the other one, which is the leftover case for free. No dummy and no tail, at the cost of a stack frame per node.",
+        "export class ListNode {
+  constructor(val = 0, next = null) {
+    this.val = val;
+    this.next = next;
+  }
+}
+
+export function mergeTwoLists(list1, list2) {
+  if (list1 === null) return list2;
+  if (list2 === null) return list1;
+  if (list1.val <= list2.val) {
+    list1.next = mergeTwoLists(list1.next, list2);
+    return list1;
+  }
+  list2.next = mergeTwoLists(list1, list2.next);
+  return list2;
+}",
+      ),
+      #(
+        "Dummy Head and Tail",
+        "O(n + m) time · O(1) space",
+        "The two missing lines were tail = tail.next, which keeps tail on the last node you attached, and tail.next = list1 !== null ? list1 : list2 after the loop, because whatever is left of one list is already sorted and already linked. The dummy node means the first real node needs no special case.",
+        "export class ListNode {
+  constructor(val = 0, next = null) {
+    this.val = val;
+    this.next = next;
+  }
+}
+
+export function mergeTwoLists(list1, list2) {
+  const dummy = new ListNode();
+  let tail = dummy;
+  while (list1 !== null && list2 !== null) {
+    if (list1.val <= list2.val) {
+      tail.next = list1;
+      list1 = list1.next;
+    } else {
+      tail.next = list2;
+      list2 = list2.next;
+    }
+    tail = tail.next;
+  }
+  tail.next = list1 !== null ? list1 : list2;
+  return dummy.next;
+}",
+      ),
+    ],
+    check: Check(
+      signature: "export class ListNode
+  constructor(val = 0, next = null)
+
+export function mergeTwoLists(list1, list2)",
+      starter: "// Finish. mergeTwoLists(list1, list2) splices two sorted lists into one sorted
+// list, reusing their nodes, and returns its head. The dummy node gives the
+// first real node something to hang from. Two lines are missing: fill in the
+// TODOs.
+export class ListNode {
+  constructor(val = 0, next = null) {
+    this.val = val;
+    this.next = next;
+  }
+}
+
+export function mergeTwoLists(list1, list2) {
+  const dummy = new ListNode();
+  let tail = dummy;
+  while (list1 !== null && list2 !== null) {
+    if (list1.val <= list2.val) {
+      tail.next = list1;
+      list1 = list1.next;
+    } else {
+      tail.next = list2;
+      list2 = list2.next;
+    }
+    // TODO: tail must stay on the last node of the merged list.
+  }
+  // TODO: one list can still have nodes left, already sorted. Attach them.
+  return dummy.next;
+}",
+      harness: "import * as solution from \"./solution\";
+
+const show = (v: unknown) => JSON.stringify(v) ?? \"undefined\";
+
+// A case that throws shows the error as its actual value instead of
+// stopping the whole run: in a fix-and-finish drill the crash is the clue.
+function attempt(f: () => unknown): string {
+  try {
+    return show(f());
+  } catch (error) {
+    return `threw ${error}`;
+  }
+}
+
+const chain = (values: number[]) => {
+  let head: any = null;
+  for (let i = values.length - 1; i >= 0; i--) head = new solution.ListNode(values[i], head);
+  return head;
+};
+
+// Stops after 1000 nodes, so a list that loops back on itself still prints.
+const listValues = (node: any) => {
+  const out: number[] = [];
+  while (node !== null && node !== undefined && out.length < 1000) {
+    out.push(node.val);
+    node = node.next;
+  }
+  return out;
+};
+
+export function run(): [string, string, string][] {
+  if (typeof solution.mergeTwoLists !== \"function\" || typeof solution.ListNode !== \"function\") throw new Error(\"__signature_mismatch__\");
+  const merge = (a: number[], b: number[]) => attempt(() => listValues(solution.mergeTwoLists(chain(a), chain(b))));
+  return [
+    [\"mergeTwoLists([1,2,4], [1,3,4])\", show([1, 1, 2, 3, 4, 4]), merge([1, 2, 4], [1, 3, 4])],
+    [\"mergeTwoLists([], [])\", show([]), merge([], [])],
+    [\"mergeTwoLists([], [0])\", show([0]), merge([], [0])],
+    [\"mergeTwoLists([5], [1,2,3]) -- the leftover is the first list\", show([1, 2, 3, 5]), merge([5], [1, 2, 3])],
+    [\"mergeTwoLists([1,2,3], [7,8]) -- the leftover is the second list\", show([1, 2, 3, 7, 8]), merge([1, 2, 3], [7, 8])],
+    [\"mergeTwoLists([2], [1])\", show([1, 2]), merge([2], [1])],
+  ];
+}",
+      graded: True,
+    ),
+  )
+}
+
+pub fn cll03_fix_remove_nth() -> Embedded {
+  Embedded(
+    solutions: [
+      #(
+        "Count, Then Walk",
+        "O(n) time · O(1) space",
+        "Count the nodes, then walk from the dummy to the node at length - n, which is the one just before the target. Two passes instead of one, and it says outright what the gap encodes: nth from the end is length minus n from the front.",
+        "export class ListNode {
+  constructor(val = 0, next = null) {
+    this.val = val;
+    this.next = next;
+  }
+}
+
+export function removeNthFromEnd(head, n) {
+  let length = 0;
+  for (let node = head; node !== null; node = node.next) length++;
+  const index = length - n;
+  if (index < 0) return head;
+  const dummy = new ListNode(0, head);
+  let before = dummy;
+  for (let i = 0; i < index; i++) before = before.next;
+  before.next = before.next.next;
+  return dummy.next;
+}",
+      ),
+      #(
+        "Two Pointers With a Gap",
+        "O(n) time · O(1) space",
+        "The bug was an off-by-one in the gap: the loop moved ahead n - 1 times, so behind stopped one node too late and removed the node after the right one (or crashed past the tail). Move ahead n times from the dummy, then walk both until ahead is on the tail. The dummy is what lets the head itself be removed.",
+        "export class ListNode {
+  constructor(val = 0, next = null) {
+    this.val = val;
+    this.next = next;
+  }
+}
+
+export function removeNthFromEnd(head, n) {
+  const dummy = new ListNode(0, head);
+  let behind = dummy;
+  let ahead = dummy;
+  for (let i = 0; i < n; i++) {
+    if (ahead.next === null) return head;
+    ahead = ahead.next;
+  }
+  while (ahead.next !== null) {
+    behind = behind.next;
+    ahead = ahead.next;
+  }
+  behind.next = behind.next.next;
+  return dummy.next;
+}",
+      ),
+    ],
+    check: Check(
+      signature: "export class ListNode
+  constructor(val = 0, next = null)
+
+export function removeNthFromEnd(head, n)",
+      starter: "// Fix. removeNthFromEnd(head, n) removes the nth node from the end (n = 1 is
+// the tail) and returns the head, or returns the list unchanged when it has
+// fewer than n nodes. Two pointers walk with a fixed gap so that, when
+// ahead reaches the tail, behind is on the node before the one to remove.
+// It removes the wrong node. Run it, read what fails, then fix it.
+export class ListNode {
+  constructor(val = 0, next = null) {
+    this.val = val;
+    this.next = next;
+  }
+}
+
+export function removeNthFromEnd(head, n) {
+  const dummy = new ListNode(0, head);
+  let behind = dummy;
+  let ahead = dummy;
+  for (let i = 0; i < n - 1; i++) {
+    if (ahead.next === null) return head;
+    ahead = ahead.next;
+  }
+  while (ahead.next !== null) {
+    behind = behind.next;
+    ahead = ahead.next;
+  }
+  behind.next = behind.next.next;
+  return dummy.next;
+}",
+      harness: "import * as solution from \"./solution\";
+
+const show = (v: unknown) => JSON.stringify(v) ?? \"undefined\";
+
+// A case that throws shows the error as its actual value instead of
+// stopping the whole run: in a fix-and-finish drill the crash is the clue.
+function attempt(f: () => unknown): string {
+  try {
+    return show(f());
+  } catch (error) {
+    return `threw ${error}`;
+  }
+}
+
+const chain = (values: number[]) => {
+  let head: any = null;
+  for (let i = values.length - 1; i >= 0; i--) head = new solution.ListNode(values[i], head);
+  return head;
+};
+
+// Stops after 1000 nodes, so a list that loops back on itself still prints.
+const listValues = (node: any) => {
+  const out: number[] = [];
+  while (node !== null && node !== undefined && out.length < 1000) {
+    out.push(node.val);
+    node = node.next;
+  }
+  return out;
+};
+
+export function run(): [string, string, string][] {
+  if (typeof solution.removeNthFromEnd !== \"function\" || typeof solution.ListNode !== \"function\") throw new Error(\"__signature_mismatch__\");
+  const remove = (values: number[], n: number) => attempt(() => listValues(solution.removeNthFromEnd(chain(values), n)));
+  return [
+    [\"removeNthFromEnd([1,2,3,4,5], 2)\", show([1, 2, 3, 5]), remove([1, 2, 3, 4, 5], 2)],
+    [\"removeNthFromEnd([1,2,3,4,5], 1) -- the tail goes\", show([1, 2, 3, 4]), remove([1, 2, 3, 4, 5], 1)],
+    [\"removeNthFromEnd([1], 1)\", show([]), remove([1], 1)],
+    [\"removeNthFromEnd([1,2], 1)\", show([1]), remove([1, 2], 1)],
+    [\"removeNthFromEnd([1,2], 2) -- the head goes\", show([2]), remove([1, 2], 2)],
+    [\"removeNthFromEnd([1,2,3], 3) -- the head of a longer list\", show([2, 3]), remove([1, 2, 3], 3)],
+    [\"removeNthFromEnd([1,2,3], 5) -- nothing to remove\", show([1, 2, 3]), remove([1, 2, 3], 5)],
+  ];
+}",
+      graded: True,
+    ),
+  )
+}
+
+pub fn cll04_fix_cycle_check() -> Embedded {
+  Embedded(
+    solutions: [
+      #(
+        "Set of Seen Nodes",
+        "O(n) time · O(n) space",
+        "Remember every node you visit and stop when one comes round again. It is the nodes that go in the Set, not their values: repeated values are ordinary, a repeated node is the loop. O(n) memory is the cost the two-pointer version removes.",
+        "export class ListNode {
+  constructor(val = 0, next = null) {
+    this.val = val;
+    this.next = next;
+  }
+}
+
+export function hasCycle(head) {
+  const seen = new Set();
+  for (let node = head; node !== null; node = node.next) {
+    if (seen.has(node)) return true;
+    seen.add(node);
+  }
+  return false;
+}",
+      ),
+      #(
+        "Fast and Slow Pointers",
+        "O(n) time · O(1) space",
+        "The bug was the loop condition: fast takes two steps, so both fast and fast.next must exist before fast.next.next is read. With only fast !== null, a list of odd length crashes on its last node. With a loop, fast never reaches null and catches slow from behind.",
+        "export class ListNode {
+  constructor(val = 0, next = null) {
+    this.val = val;
+    this.next = next;
+  }
+}
+
+export function hasCycle(head) {
+  let slow = head;
+  let fast = head;
+  while (fast !== null && fast.next !== null) {
+    slow = slow.next;
+    fast = fast.next.next;
+    if (slow === fast) return true;
+  }
+  return false;
+}",
+      ),
+    ],
+    check: Check(
+      signature: "export class ListNode
+  constructor(val = 0, next = null)
+
+export function hasCycle(head)",
+      starter: "// Fix. hasCycle(head) is true when following next pointers from head comes
+// back to a node already visited, and false when the list ends at null. slow
+// takes one step at a time and fast takes two; if there is a loop, fast laps
+// slow and they meet. It finds loops, but some plain lists crash it. Run it,
+// read what fails, then fix it.
+export class ListNode {
+  constructor(val = 0, next = null) {
+    this.val = val;
+    this.next = next;
+  }
+}
+
+export function hasCycle(head) {
+  let slow = head;
+  let fast = head;
+  while (fast !== null) {
+    slow = slow.next;
+    fast = fast.next.next;
+    if (slow === fast) return true;
+  }
+  return false;
+}",
+      harness: "import * as solution from \"./solution\";
+
+const show = (v: unknown) => JSON.stringify(v) ?? \"undefined\";
+
+// A case that throws shows the error as its actual value instead of
+// stopping the whole run: in a fix-and-finish drill the crash is the clue.
+function attempt(f: () => unknown): string {
+  try {
+    return show(f());
+  } catch (error) {
+    return `threw ${error}`;
+  }
+}
+
+// pos is the index the tail links back to, or null for a list that ends.
+const chain = (values: number[], pos: number | null) => {
+  const nodes = values.map((value) => new solution.ListNode(value));
+  nodes.forEach((node: any, i: number) => {
+    node.next = i + 1 < nodes.length ? nodes[i + 1] : null;
+  });
+  if (nodes.length > 0 && pos !== null) (nodes[nodes.length - 1] as any).next = nodes[pos];
+  return nodes.length > 0 ? nodes[0] : null;
+};
+
+export function run(): [string, string, string][] {
+  if (typeof solution.hasCycle !== \"function\" || typeof solution.ListNode !== \"function\") throw new Error(\"__signature_mismatch__\");
+  const check = (values: number[], pos: number | null) => attempt(() => solution.hasCycle(chain(values, pos)));
+  return [
+    [\"hasCycle([3,2,0,-4], tail -> index 1)\", show(true), check([3, 2, 0, -4], 1)],
+    [\"hasCycle([1,2], tail -> index 0)\", show(true), check([1, 2], 0)],
+    [\"hasCycle([1], tail -> index 0) -- a node pointing at itself\", show(true), check([1], 0)],
+    [\"hasCycle([]) -- an empty list\", show(false), check([], null)],
+    [\"hasCycle([1,2], no cycle)\", show(false), check([1, 2], null)],
+    [\"hasCycle([1], no cycle)\", show(false), check([1], null)],
+    [\"hasCycle([1,2,3], no cycle) -- an odd length\", show(false), check([1, 2, 3], null)],
+    [\"hasCycle([1,1,1,1], no cycle) -- repeated values are not a loop\", show(false), check([1, 1, 1, 1], null)],
+  ];
+}",
+      graded: True,
+    ),
+  )
+}
+
+pub fn csn01_fix_move_mutates() -> Embedded {
+  Embedded(
+    solutions: [
+      #(
+        "Build New Arrays",
+        "O(n) per tick · O(n) space",
+        "Never mutate at all: build the new snake as [head, ...body], where body is the whole snake when it eats and snake.slice(0, -1) otherwise. Spread and slice always return new arrays, so there is nothing to forget to copy.",
+        "const DELTA = {
+  up: [0, -1],
+  down: [0, 1],
+  left: [-1, 0],
+  right: [1, 0],
+};
+
+const same = (a, b) => a[0] === b[0] && a[1] === b[1];
+
+export function move(game) {
+  if (game.status === \"dead\") return game;
+  const [dx, dy] = DELTA[game.dir];
+  const [hx, hy] = game.snake[0];
+  const head = [hx + dx, hy + dy];
+
+  const offBoard = head[0] < 0 || head[1] < 0 || head[0] >= game.width || head[1] >= game.height;
+  if (offBoard) return { ...game, status: \"dead\" };
+
+  const eats = game.food.length > 0 && same(head, game.food[0]);
+  // The tail stays on a tick that eats; that is what growing by one means.
+  const body = eats ? game.snake : game.snake.slice(0, -1);
+  return {
+    ...game,
+    snake: [head, ...body],
+    food: eats ? game.food.slice(1) : game.food,
+  };
+}",
+      ),
+      #(
+        "Copy, Then Push and Pop",
+        "O(n) per tick · O(n) space",
+        "The bug was const snake = game.snake: that is the caller's array, not a copy, so unshift and pop moved the caller's snake too, and later cases that shared it broke. Take a copy first with game.snake.slice() (or [...game.snake]) and the pushes and pops stay yours.",
+        "export function move(game) {
+  if (game.status === \"dead\") return game;
+  const { width, height, dir, food } = game;
+  let [x, y] = game.snake[0];
+  if (dir === \"up\") y--;
+  else if (dir === \"down\") y++;
+  else if (dir === \"left\") x--;
+  else x++;
+  if (x < 0 || x >= width || y < 0 || y >= height) return { ...game, status: \"dead\" };
+
+  // Work on a copy, so the pushes and pops below cannot reach the caller.
+  const snake = game.snake.slice();
+  snake.unshift([x, y]);
+  const [fx, fy] = food[0] ?? [];
+  const eats = fx === x && fy === y;
+  if (!eats) snake.pop();
+  return { ...game, snake, food: eats ? food.slice(1) : food };
+}",
+      ),
+    ],
+    check: Check(
+      signature: "export function move(game)",
+      starter: "// Fix. move(game) runs one tick of a snake game in game.dir and returns the
+// new game. A game is { width, height, snake, dir, food, status }: snake is a
+// list of [x, y] cells, head first, and row 0 is the top; food[0] is the food
+// on the board. Every rule of the move is right, but the game you pass in is
+// not the same afterwards, and move must never change it. Run it, read what
+// fails, then fix it.
+export function move(game) {
+  if (game.status === \"dead\") return game;
+  const { width, height, dir, food } = game;
+  let [x, y] = game.snake[0];
+  if (dir === \"up\") y--;
+  else if (dir === \"down\") y++;
+  else if (dir === \"left\") x--;
+  else x++;
+  if (x < 0 || x >= width || y < 0 || y >= height) return { ...game, status: \"dead\" };
+
+  const snake = game.snake;
+  snake.unshift([x, y]);
+  const [fx, fy] = food[0] ?? [];
+  const eats = fx === x && fy === y;
+  if (!eats) snake.pop();
+  return { ...game, snake, food: eats ? food.slice(1) : food };
+}",
+      harness: "import * as solution from \"./solution\";
+
+const show = (v: unknown) => JSON.stringify(v) ?? \"undefined\";
+
+// A case that throws shows the error as its actual value instead of
+// stopping the whole run: in a fix-and-finish drill the crash is the clue.
+function attempt(f: () => unknown): string {
+  try {
+    return show(f());
+  } catch (error) {
+    return `threw ${error}`;
+  }
+}
+
+type Point = [number, number];
+type Dir = \"up\" | \"down\" | \"left\" | \"right\";
+type Game = {
+  width: number;
+  height: number;
+  snake: Point[];
+  dir: Dir;
+  food: Point[];
+  status: \"playing\" | \"dead\";
+};
+
+const game = (dir: Dir, snake: Point[], food: Point[] = [], status: Game[\"status\"] = \"playing\"): Game => ({
+  width: 5,
+  height: 5,
+  snake,
+  dir,
+  food,
+  status,
+});
+const view = (g: Game) => ({ status: g.status, snake: g.snake, food: g.food });
+
+export function run(): [string, string, string][] {
+  if (typeof solution.move !== \"function\") throw new Error(\"__signature_mismatch__\");
+  const move = (g: Game): Game => solution.move(g);
+  const across: Point[] = [[2, 2], [1, 2], [0, 2]];
+  return [
+    [
+      \"a plain move right: head forward, tail follows\",
+      show({ status: \"playing\", snake: [[3, 2], [2, 2], [1, 2]], food: [[4, 4]] }),
+      attempt(() => view(move(game(\"right\", across, [[4, 4]])))),
+    ],
+    [
+      \"up goes toward row 0, down away from it\",
+      show([[[2, 1], [2, 2]], [[2, 3], [2, 2]]]),
+      attempt(() => [move(game(\"up\", [[2, 2], [2, 3]], [[4, 4]])).snake, move(game(\"down\", [[2, 2], [2, 1]], [[4, 4]])).snake]),
+    ],
+    [
+      \"a move left\",
+      show([[1, 2], [2, 2], [3, 2]]),
+      attempt(() => move(game(\"left\", [[2, 2], [3, 2], [4, 2]], [[4, 4]])).snake),
+    ],
+    [
+      \"eating grows the snake by exactly one and serves the next food\",
+      show({ status: \"playing\", snake: [[3, 2], [2, 2], [1, 2], [0, 2]], food: [[0, 0]] }),
+      attempt(() => view(move(game(\"right\", across, [[3, 2], [0, 0]])))),
+    ],
+    [
+      \"eating the last food leaves an empty queue\",
+      show({ status: \"playing\", snake: [[2, 1], [2, 2], [1, 2], [0, 2]], food: [] }),
+      attempt(() => view(move(game(\"up\", across, [[2, 1]])))),
+    ],
+    [
+      \"with no food at all the snake just moves\",
+      show({ status: \"playing\", snake: [[3, 2], [2, 2], [1, 2]], food: [] }),
+      attempt(() => view(move(game(\"right\", across, [])))),
+    ],
+    [
+      \"x equal to width is off the board: dead, the snake stays put\",
+      show({ status: \"dead\", snake: [[4, 2], [3, 2]], food: [[0, 0]] }),
+      attempt(() => view(move(game(\"right\", [[4, 2], [3, 2]], [[0, 0]])))),
+    ],
+    [
+      \"y equal to height is off the board\",
+      show({ status: \"dead\", snake: [[1, 4], [1, 3]], food: [[0, 0]] }),
+      attempt(() => view(move(game(\"down\", [[1, 4], [1, 3]], [[0, 0]])))),
+    ],
+    [
+      \"the left and top walls kill too\",
+      show([\"dead\", \"dead\"]),
+      attempt(() => [move(game(\"left\", [[0, 3], [1, 3]])).status, move(game(\"up\", [[3, 0], [3, 1]])).status]),
+    ],
+    [
+      \"a one-cell snake moves into the corner and stays one cell\",
+      show({ status: \"playing\", snake: [[4, 4]], food: [[0, 0]] }),
+      attempt(() => view(move(game(\"down\", [[4, 3]], [[0, 0]])))),
+    ],
+    [
+      \"a dead game is returned unchanged\",
+      show({ status: \"dead\", snake: [[4, 2], [3, 2]], food: [[0, 0]] }),
+      attempt(() => view(move(game(\"right\", [[4, 2], [3, 2]], [[0, 0]], \"dead\")))),
+    ],
+    [
+      \"move does not change the game it was given\",
+      show(game(\"right\", across, [[3, 2], [0, 0]])),
+      attempt(() => {
+        const given = game(\"right\", across, [[3, 2], [0, 0]]);
+        move(given);
+        move({ ...given, dir: \"down\" });
+        return given;
+      }),
+    ],
+  ];
+}",
+      graded: True,
+    ),
+  )
+}
+
+pub fn csn02_fix_step_reverse() -> Embedded {
+  Embedded(
+    solutions: [
+      #(
+        "Same Axis Test and Occupancy Set",
+        "O(n) per step · O(n) space",
+        "A turn on the same axis as the heading is either straight on or straight back, so both keep the heading. Collision is a Set of \"x,y\" keys, minus the tail when the snake is not eating, and one has() for the new head.",
+        "const key = ([x, y]) => `${x},${y}`;
+
+function heading(snake) {
+  if (snake.length < 2) return \"right\";
+  const [[hx, hy], [nx, ny]] = snake;
+  if (hx !== nx) return hx > nx ? \"right\" : \"left\";
+  return hy > ny ? \"down\" : \"up\";
+}
+
+export function createGame(width, height, snake, food) {
+  return {
+    width,
+    height,
+    snake: snake.map(([x, y]) => [x, y]),
+    dir: heading(snake),
+    food: food.map(([x, y]) => [x, y]),
+    status: \"playing\",
+  };
+}
+
+export function step(game, dir) {
+  if (game.status === \"dead\") return game;
+  const dead = (d) => ({ ...game, dir: d, status: \"dead\" });
+
+  const vertical = (d) => d === \"up\" || d === \"down\";
+  // A turn on the same axis is either straight on or straight back; only a
+  // change of axis is a real turn.
+  const next = vertical(dir) === vertical(game.dir) ? game.dir : dir;
+
+  let [x, y] = game.snake[0];
+  switch (next) {
+    case \"up\": y -= 1; break;
+    case \"down\": y += 1; break;
+    case \"left\": x -= 1; break;
+    case \"right\": x += 1; break;
+  }
+  if (x < 0 || y < 0 || x >= game.width || y >= game.height) return dead(next);
+  const head = [x, y];
+
+  const eats = game.food.length > 0 && key(game.food[0]) === key(head);
+  const occupied = new Set(game.snake.map(key));
+  if (!eats) occupied.delete(key(game.snake[game.snake.length - 1]));
+  if (occupied.has(key(head))) return dead(next);
+
+  const snake = [head, ...game.snake];
+  if (!eats) snake.pop();
+  return { ...game, dir: next, snake, food: eats ? game.food.slice(1) : game.food };
+}",
+      ),
+      #(
+        "Delta and Opposite Tables",
+        "O(n) per step · O(n) space",
+        "The bug was return game on a reversal: the turn was ignored, but so was the tick, and the snake stood still. Ignoring the turn means replacing it with the current heading (next = game.dir) and then moving as usual.",
+        "const DELTA = {
+  up: [0, -1],
+  down: [0, 1],
+  left: [-1, 0],
+  right: [1, 0],
+};
+
+const OPPOSITE = {
+  up: \"down\",
+  down: \"up\",
+  left: \"right\",
+  right: \"left\",
+};
+
+const same = (a, b) => a[0] === b[0] && a[1] === b[1];
+
+function heading(snake) {
+  if (snake.length < 2) return \"right\";
+  const [[hx, hy], [nx, ny]] = snake;
+  if (hx > nx) return \"right\";
+  if (hx < nx) return \"left\";
+  return hy > ny ? \"down\" : \"up\";
+}
+
+export function createGame(width, height, snake, food) {
+  return {
+    width,
+    height,
+    snake: snake.map(([x, y]) => [x, y]),
+    dir: heading(snake),
+    food: food.map(([x, y]) => [x, y]),
+    status: \"playing\",
+  };
+}
+
+export function step(game, dir) {
+  if (game.status === \"dead\") return game;
+  const next = dir === OPPOSITE[game.dir] ? game.dir : dir;
+  const [dx, dy] = DELTA[next];
+  const [hx, hy] = game.snake[0];
+  const head = [hx + dx, hy + dy];
+
+  const offBoard = head[0] < 0 || head[1] < 0 || head[0] >= game.width || head[1] >= game.height;
+  if (offBoard) return { ...game, dir: next, status: \"dead\" };
+
+  const eats = game.food.length > 0 && same(head, game.food[0]);
+  // The tail moves out of the way this tick unless the snake is growing.
+  const body = eats ? game.snake : game.snake.slice(0, -1);
+  if (body.some((part) => same(part, head))) return { ...game, dir: next, status: \"dead\" };
+
+  return {
+    ...game,
+    dir: next,
+    snake: [head, ...body],
+    food: eats ? game.food.slice(1) : game.food,
+  };
+}",
+      ),
+    ],
+    check: Check(
+      signature: "export function createGame(width, height, snake, food)
+
+export function step(game, dir)",
+      starter: "// Fix. A snake game: createGame(width, height, snake, food) starts one and
+// step(game, dir) returns the next state without changing the game it was
+// given. snake is a list of [x, y] cells, head first, and row 0 is the top.
+// A turn straight back the way the snake is heading must be ignored: the
+// snake keeps going. Walls and the snake's own body kill it, and food[0]
+// grows it by one. One rule is wrong. Run it, read what fails, then fix it.
+const DELTA = {
+  up: [0, -1],
+  down: [0, 1],
+  left: [-1, 0],
+  right: [1, 0],
+};
+
+const OPPOSITE = {
+  up: \"down\",
+  down: \"up\",
+  left: \"right\",
+  right: \"left\",
+};
+
+const same = (a, b) => a[0] === b[0] && a[1] === b[1];
+
+function heading(snake) {
+  if (snake.length < 2) return \"right\";
+  const [[hx, hy], [nx, ny]] = snake;
+  if (hx > nx) return \"right\";
+  if (hx < nx) return \"left\";
+  return hy > ny ? \"down\" : \"up\";
+}
+
+export function createGame(width, height, snake, food) {
+  return {
+    width,
+    height,
+    snake: snake.map(([x, y]) => [x, y]),
+    dir: heading(snake),
+    food: food.map(([x, y]) => [x, y]),
+    status: \"playing\",
+  };
+}
+
+export function step(game, dir) {
+  if (game.status === \"dead\") return game;
+  if (dir === OPPOSITE[game.dir]) return game;
+  const [dx, dy] = DELTA[dir];
+  const [hx, hy] = game.snake[0];
+  const head = [hx + dx, hy + dy];
+
+  const offBoard = head[0] < 0 || head[1] < 0 || head[0] >= game.width || head[1] >= game.height;
+  if (offBoard) return { ...game, dir, status: \"dead\" };
+
+  const eats = game.food.length > 0 && same(head, game.food[0]);
+  // The tail moves out of the way this tick unless the snake is growing.
+  const body = eats ? game.snake : game.snake.slice(0, -1);
+  if (body.some((part) => same(part, head))) return { ...game, dir, status: \"dead\" };
+
+  return {
+    ...game,
+    dir,
+    snake: [head, ...body],
+    food: eats ? game.food.slice(1) : game.food,
+  };
+}",
+      harness: "import * as solution from \"./solution\";
+
+const show = (v: unknown) => JSON.stringify(v) ?? \"undefined\";
+
+// A case that throws shows the error as its actual value instead of
+// stopping the whole run: in a fix-and-finish drill the crash is the clue.
+function attempt(f: () => unknown): string {
+  try {
+    return show(f());
+  } catch (error) {
+    return `threw ${error}`;
+  }
+}
+
+type Game = any;
+const view = (g: Game) => ({ status: g.status, dir: g.dir, snake: g.snake, food: g.food });
+
+function play(game: Game, moves: string): Game {
+  const dirs: Record<string, string> = { U: \"up\", D: \"down\", L: \"left\", R: \"right\" };
+  for (const m of moves) game = solution.step(game, dirs[m]);
+  return game;
+}
+
+export function run(): [string, string, string][] {
+  if (typeof solution.createGame !== \"function\" || typeof solution.step !== \"function\") {
+    throw new Error(\"__signature_mismatch__\");
+  }
+  const { createGame, step } = solution;
+  const fresh = () => createGame(5, 5, [[2, 2], [1, 2], [0, 2]], [[4, 4]]);
+  return [
+    [
+      \"createGame reads the heading from head and neck\",
+      show({ status: \"playing\", dir: \"right\", snake: [[2, 2], [1, 2], [0, 2]], food: [[4, 4]] }),
+      attempt(() => view(fresh())),
+    ],
+    [
+      \"a one-cell snake starts heading right\",
+      show(\"right\"),
+      attempt(() => createGame(3, 3, [[1, 1]], []).dir),
+    ],
+    [
+      \"plain move: head forward, tail follows\",
+      show({ status: \"playing\", dir: \"right\", snake: [[3, 2], [2, 2], [1, 2]], food: [[4, 4]] }),
+      attempt(() => view(step(fresh(), \"right\"))),
+    ],
+    [
+      \"turning up moves toward row 0\",
+      show([[2, 1], [2, 2], [1, 2]]),
+      attempt(() => step(fresh(), \"up\").snake),
+    ],
+    [
+      \"eating grows by exactly one and serves the next food\",
+      show({ status: \"playing\", dir: \"right\", snake: [[3, 2], [2, 2], [1, 2], [0, 2]], food: [[0, 0]] }),
+      attempt(() => view(step(createGame(5, 5, [[2, 2], [1, 2], [0, 2]], [[3, 2], [0, 0]]), \"right\"))),
+    ],
+    [
+      \"after the last food the queue is empty and the game goes on\",
+      show({ status: \"playing\", dir: \"right\", snake: [[4, 2], [3, 2], [2, 2], [1, 2]], food: [] }),
+      attempt(() => view(play(createGame(5, 5, [[2, 2], [1, 2], [0, 2]], [[3, 2]]), \"RR\"))),
+    ],
+    [
+      \"hitting the right wall kills, the snake stays put\",
+      show({ status: \"dead\", dir: \"right\", snake: [[4, 2], [3, 2]], food: [] }),
+      attempt(() => view(step(createGame(5, 5, [[4, 2], [3, 2]], []), \"right\"))),
+    ],
+    [
+      \"hitting the top wall kills\",
+      show(\"dead\"),
+      attempt(() => step(createGame(5, 5, [[2, 0], [2, 1]], []), \"up\").status),
+    ],
+    [
+      \"hitting your own body kills\",
+      show(\"dead\"),
+      attempt(
+        () => play(createGame(6, 6, [[2, 2], [1, 2], [0, 2], [0, 3], [1, 3], [2, 3], [3, 3]], []), \"D\").status,
+      ),
+    ],
+    [
+      \"chasing your own tail is legal: it moves away this tick\",
+      show({ status: \"playing\", dir: \"down\", snake: [[1, 2], [1, 1], [2, 1], [2, 2]], food: [] }),
+      attempt(() => view(step(createGame(4, 4, [[1, 1], [2, 1], [2, 2], [1, 2]], []), \"down\"))),
+    ],
+    [
+      \"reversing is ignored: it keeps going the way it was\",
+      show([[3, 2], [2, 2], [1, 2]]),
+      attempt(() => step(fresh(), \"left\").snake),
+    ],
+    [
+      \"a dead game stays dead\",
+      show({ status: \"dead\", dir: \"right\", snake: [[4, 2], [3, 2]], food: [] }),
+      attempt(() => view(play(createGame(5, 5, [[4, 2], [3, 2]], []), \"RUU\"))),
+    ],
+    [
+      \"step does not change the game it was given\",
+      show({ status: \"playing\", dir: \"right\", snake: [[2, 2], [1, 2], [0, 2]], food: [[3, 2]] }),
+      attempt(() => {
+        const game = createGame(5, 5, [[2, 2], [1, 2], [0, 2]], [[3, 2]]);
+        step(game, \"right\");
+        step(game, \"up\");
+        return view(game);
+      }),
+    ],
+  ];
+}",
+      graded: True,
+    ),
+  )
+}
+
+pub fn csn03_finish_step_bite() -> Embedded {
+  Embedded(
+    solutions: [
+      #(
+        "Occupancy Set",
+        "O(n) per step · O(n) space",
+        "Put every body cell in a Set as an \"x,y\" key, delete the tail's key when the snake is not eating, and ask has() for the new head. Same rule as the array check, written as a lookup.",
+        "const key = ([x, y]) => `${x},${y}`;
+
+function heading(snake) {
+  if (snake.length < 2) return \"right\";
+  const [[hx, hy], [nx, ny]] = snake;
+  if (hx !== nx) return hx > nx ? \"right\" : \"left\";
+  return hy > ny ? \"down\" : \"up\";
+}
+
+export function createGame(width, height, snake, food) {
+  return {
+    width,
+    height,
+    snake: snake.map(([x, y]) => [x, y]),
+    dir: heading(snake),
+    food: food.map(([x, y]) => [x, y]),
+    status: \"playing\",
+  };
+}
+
+export function step(game, dir) {
+  if (game.status === \"dead\") return game;
+  const dead = (d) => ({ ...game, dir: d, status: \"dead\" });
+
+  const vertical = (d) => d === \"up\" || d === \"down\";
+  // A turn on the same axis is either straight on or straight back; only a
+  // change of axis is a real turn.
+  const next = vertical(dir) === vertical(game.dir) ? game.dir : dir;
+
+  let [x, y] = game.snake[0];
+  switch (next) {
+    case \"up\": y -= 1; break;
+    case \"down\": y += 1; break;
+    case \"left\": x -= 1; break;
+    case \"right\": x += 1; break;
+  }
+  if (x < 0 || y < 0 || x >= game.width || y >= game.height) return dead(next);
+  const head = [x, y];
+
+  const eats = game.food.length > 0 && key(game.food[0]) === key(head);
+  const occupied = new Set(game.snake.map(key));
+  if (!eats) occupied.delete(key(game.snake[game.snake.length - 1]));
+  if (occupied.has(key(head))) return dead(next);
+
+  const snake = [head, ...game.snake];
+  if (!eats) snake.pop();
+  return { ...game, dir: next, snake, food: eats ? game.food.slice(1) : game.food };
+}",
+      ),
+      #(
+        "Check the Body After the Move",
+        "O(n) per step · O(n) space",
+        "The missing line was if (body.some((part) => same(part, head))) return { ...game, dir: next, status: \"dead\" }. It checks body, the cells the snake will cover after this tick, not the whole snake: without eating the tail has moved away, so chasing it is legal, and with eating it stays, so the same move is a bite.",
+        "const DELTA = {
+  up: [0, -1],
+  down: [0, 1],
+  left: [-1, 0],
+  right: [1, 0],
+};
+
+const OPPOSITE = {
+  up: \"down\",
+  down: \"up\",
+  left: \"right\",
+  right: \"left\",
+};
+
+const same = (a, b) => a[0] === b[0] && a[1] === b[1];
+
+function heading(snake) {
+  if (snake.length < 2) return \"right\";
+  const [[hx, hy], [nx, ny]] = snake;
+  if (hx > nx) return \"right\";
+  if (hx < nx) return \"left\";
+  return hy > ny ? \"down\" : \"up\";
+}
+
+export function createGame(width, height, snake, food) {
+  return {
+    width,
+    height,
+    snake: snake.map(([x, y]) => [x, y]),
+    dir: heading(snake),
+    food: food.map(([x, y]) => [x, y]),
+    status: \"playing\",
+  };
+}
+
+export function step(game, dir) {
+  if (game.status === \"dead\") return game;
+  const next = dir === OPPOSITE[game.dir] ? game.dir : dir;
+  const [dx, dy] = DELTA[next];
+  const [hx, hy] = game.snake[0];
+  const head = [hx + dx, hy + dy];
+
+  const offBoard = head[0] < 0 || head[1] < 0 || head[0] >= game.width || head[1] >= game.height;
+  if (offBoard) return { ...game, dir: next, status: \"dead\" };
+
+  const eats = game.food.length > 0 && same(head, game.food[0]);
+  // The tail moves out of the way this tick unless the snake is growing.
+  const body = eats ? game.snake : game.snake.slice(0, -1);
+  if (body.some((part) => same(part, head))) return { ...game, dir: next, status: \"dead\" };
+
+  return {
+    ...game,
+    dir: next,
+    snake: [head, ...body],
+    food: eats ? game.food.slice(1) : game.food,
+  };
+}",
+      ),
+    ],
+    check: Check(
+      signature: "export function createGame(width, height, snake, food)
+
+export function step(game, dir)",
+      starter: "// Finish. A snake game: createGame(width, height, snake, food) starts one and
+// step(game, dir) returns the next state without changing the game it was
+// given. snake is a list of [x, y] cells, head first, and row 0 is the top.
+// Everything works except running into your own body, which must set status
+// to \"dead\" and leave the snake where it was. Chasing your own tail is legal
+// when the snake is not eating, because the tail moves away on the same tick.
+// Fill in the TODO.
+const DELTA = {
+  up: [0, -1],
+  down: [0, 1],
+  left: [-1, 0],
+  right: [1, 0],
+};
+
+const OPPOSITE = {
+  up: \"down\",
+  down: \"up\",
+  left: \"right\",
+  right: \"left\",
+};
+
+const same = (a, b) => a[0] === b[0] && a[1] === b[1];
+
+function heading(snake) {
+  if (snake.length < 2) return \"right\";
+  const [[hx, hy], [nx, ny]] = snake;
+  if (hx > nx) return \"right\";
+  if (hx < nx) return \"left\";
+  return hy > ny ? \"down\" : \"up\";
+}
+
+export function createGame(width, height, snake, food) {
+  return {
+    width,
+    height,
+    snake: snake.map(([x, y]) => [x, y]),
+    dir: heading(snake),
+    food: food.map(([x, y]) => [x, y]),
+    status: \"playing\",
+  };
+}
+
+export function step(game, dir) {
+  if (game.status === \"dead\") return game;
+  const next = dir === OPPOSITE[game.dir] ? game.dir : dir;
+  const [dx, dy] = DELTA[next];
+  const [hx, hy] = game.snake[0];
+  const head = [hx + dx, hy + dy];
+
+  const offBoard = head[0] < 0 || head[1] < 0 || head[0] >= game.width || head[1] >= game.height;
+  if (offBoard) return { ...game, dir: next, status: \"dead\" };
+
+  const eats = game.food.length > 0 && same(head, game.food[0]);
+  // The tail moves out of the way this tick unless the snake is growing.
+  const body = eats ? game.snake : game.snake.slice(0, -1);
+  // TODO: if the head lands on a cell of the body, the snake dies here.
+
+  return {
+    ...game,
+    dir: next,
+    snake: [head, ...body],
+    food: eats ? game.food.slice(1) : game.food,
+  };
+}",
+      harness: "import * as solution from \"./solution\";
+
+const show = (v: unknown) => JSON.stringify(v) ?? \"undefined\";
+
+// A case that throws shows the error as its actual value instead of
+// stopping the whole run: in a fix-and-finish drill the crash is the clue.
+function attempt(f: () => unknown): string {
+  try {
+    return show(f());
+  } catch (error) {
+    return `threw ${error}`;
+  }
+}
+
+type Game = any;
+const view = (g: Game) => ({ status: g.status, dir: g.dir, snake: g.snake, food: g.food });
+
+function play(game: Game, moves: string): Game {
+  const dirs: Record<string, string> = { U: \"up\", D: \"down\", L: \"left\", R: \"right\" };
+  for (const m of moves) game = solution.step(game, dirs[m]);
+  return game;
+}
+
+export function run(): [string, string, string][] {
+  if (typeof solution.createGame !== \"function\" || typeof solution.step !== \"function\") {
+    throw new Error(\"__signature_mismatch__\");
+  }
+  const { createGame, step } = solution;
+  const fresh = () => createGame(5, 5, [[2, 2], [1, 2], [0, 2]], [[4, 4]]);
+  return [
+    [
+      \"createGame reads the heading from head and neck\",
+      show({ status: \"playing\", dir: \"right\", snake: [[2, 2], [1, 2], [0, 2]], food: [[4, 4]] }),
+      attempt(() => view(fresh())),
+    ],
+    [
+      \"a one-cell snake starts heading right\",
+      show(\"right\"),
+      attempt(() => createGame(3, 3, [[1, 1]], []).dir),
+    ],
+    [
+      \"plain move: head forward, tail follows\",
+      show({ status: \"playing\", dir: \"right\", snake: [[3, 2], [2, 2], [1, 2]], food: [[4, 4]] }),
+      attempt(() => view(step(fresh(), \"right\"))),
+    ],
+    [
+      \"turning up moves toward row 0\",
+      show([[2, 1], [2, 2], [1, 2]]),
+      attempt(() => step(fresh(), \"up\").snake),
+    ],
+    [
+      \"eating grows by exactly one and serves the next food\",
+      show({ status: \"playing\", dir: \"right\", snake: [[3, 2], [2, 2], [1, 2], [0, 2]], food: [[0, 0]] }),
+      attempt(() => view(step(createGame(5, 5, [[2, 2], [1, 2], [0, 2]], [[3, 2], [0, 0]]), \"right\"))),
+    ],
+    [
+      \"after the last food the queue is empty and the game goes on\",
+      show({ status: \"playing\", dir: \"right\", snake: [[4, 2], [3, 2], [2, 2], [1, 2]], food: [] }),
+      attempt(() => view(play(createGame(5, 5, [[2, 2], [1, 2], [0, 2]], [[3, 2]]), \"RR\"))),
+    ],
+    [
+      \"hitting the right wall kills, the snake stays put\",
+      show({ status: \"dead\", dir: \"right\", snake: [[4, 2], [3, 2]], food: [] }),
+      attempt(() => view(step(createGame(5, 5, [[4, 2], [3, 2]], []), \"right\"))),
+    ],
+    [
+      \"hitting the top wall kills\",
+      show(\"dead\"),
+      attempt(() => step(createGame(5, 5, [[2, 0], [2, 1]], []), \"up\").status),
+    ],
+    [
+      \"hitting your own body kills\",
+      show(\"dead\"),
+      attempt(
+        () => play(createGame(6, 6, [[2, 2], [1, 2], [0, 2], [0, 3], [1, 3], [2, 3], [3, 3]], []), \"D\").status,
+      ),
+    ],
+    [
+      \"chasing your own tail is legal: it moves away this tick\",
+      show({ status: \"playing\", dir: \"down\", snake: [[1, 2], [1, 1], [2, 1], [2, 2]], food: [] }),
+      attempt(() => view(step(createGame(4, 4, [[1, 1], [2, 1], [2, 2], [1, 2]], []), \"down\"))),
+    ],
+    [
+      \"eating keeps the tail where it is, so moving into it is a bite\",
+      show(\"dead\"),
+      attempt(() => step(createGame(4, 4, [[1, 1], [2, 1], [2, 2], [1, 2]], [[1, 2]]), \"down\").status),
+    ],
+    [
+      \"reversing is ignored: it keeps going the way it was\",
+      show([[3, 2], [2, 2], [1, 2]]),
+      attempt(() => step(fresh(), \"left\").snake),
+    ],
+    [
+      \"a dead game stays dead\",
+      show({ status: \"dead\", dir: \"right\", snake: [[4, 2], [3, 2]], food: [] }),
+      attempt(() => view(play(createGame(5, 5, [[4, 2], [3, 2]], []), \"RUU\"))),
+    ],
+    [
+      \"step does not change the game it was given\",
+      show({ status: \"playing\", dir: \"right\", snake: [[2, 2], [1, 2], [0, 2]], food: [[3, 2]] }),
+      attempt(() => {
+        const game = createGame(5, 5, [[2, 2], [1, 2], [0, 2]], [[3, 2]]);
+        step(game, \"right\");
+        step(game, \"up\");
+        return view(game);
+      }),
+    ],
+  ];
+}",
+      graded: True,
+    ),
+  )
+}
+
+pub fn ctr01_fix_invert_tree() -> Embedded {
+  Embedded(
+    solutions: [
+      #(
+        "Queue, Swap Each Node",
+        "O(n) time · O(n) space",
+        "Visit every node once, breadth first, and swap its two children with a destructuring swap, which reads both before it writes either. No recursion, so no stack to overflow on a very deep tree.",
+        "export class TreeNode {
+  constructor(val = 0, left = null, right = null) {
+    this.val = val;
+    this.left = left;
+    this.right = right;
+  }
+}
+
+export function invertTree(root) {
+  const queue = root === null ? [] : [root];
+  while (queue.length > 0) {
+    const node = queue.shift();
+    [node.left, node.right] = [node.right, node.left];
+    if (node.left !== null) queue.push(node.left);
+    if (node.right !== null) queue.push(node.right);
+  }
+  return root;
+}",
+      ),
+      #(
+        "Recursion With a Saved Child",
+        "O(n) time · O(h) space",
+        "The bug was a lost pointer: root.left was overwritten with the inverted right subtree, and then the next line inverted root.left again, which by then was that same subtree. Save the original left child in a const before you overwrite it.",
+        "export class TreeNode {
+  constructor(val = 0, left = null, right = null) {
+    this.val = val;
+    this.left = left;
+    this.right = right;
+  }
+}
+
+export function invertTree(root) {
+  if (root === null) return null;
+  const left = root.left;
+  root.left = invertTree(root.right);
+  root.right = invertTree(left);
+  return root;
+}",
+      ),
+    ],
+    check: Check(
+      signature: "export class TreeNode
+  constructor(val = 0, left = null, right = null)
+
+export function invertTree(root)",
+      starter: "// Fix. invertTree(root) mirrors a binary tree in place, swapping the left and
+// right child of every node, and returns the root. It runs, but the tree it
+// gives back has the same subtree on both sides. Run it, read what fails,
+// then fix it.
+export class TreeNode {
+  constructor(val = 0, left = null, right = null) {
+    this.val = val;
+    this.left = left;
+    this.right = right;
+  }
+}
+
+export function invertTree(root) {
+  if (root === null) return null;
+  root.left = invertTree(root.right);
+  root.right = invertTree(root.left);
+  return root;
+}",
+      harness: "import * as solution from \"./solution\";
+
+const show = (v: unknown) => JSON.stringify(v) ?? \"undefined\";
+
+// A case that throws shows the error as its actual value instead of
+// stopping the whole run: in a fix-and-finish drill the crash is the clue.
+function attempt(f: () => unknown): string {
+  try {
+    return show(f());
+  } catch (error) {
+    return `threw ${error}`;
+  }
+}
+
+// LeetCode's level-order form: an array of values with null for a missing
+// child, trailing nulls trimmed.
+const build = (values: (number | null)[]): any => {
+  if (values.length === 0 || values[0] === null) return null;
+  const root = new solution.TreeNode(values[0]!);
+  const queue: any[] = [root];
+  let head = 0;
+  let i = 1;
+  while (head < queue.length && i < values.length) {
+    const node = queue[head++];
+    if (i < values.length) {
+      const value = values[i++];
+      if (value !== null) {
+        node.left = new solution.TreeNode(value);
+        queue.push(node.left);
+      }
+    }
+    if (i < values.length) {
+      const value = values[i++];
+      if (value !== null) {
+        node.right = new solution.TreeNode(value);
+        queue.push(node.right);
+      }
+    }
+  }
+  return root;
+};
+
+const levels = (node: any): (number | null)[] => {
+  const out: (number | null)[] = [];
+  const queue: any[] = [node];
+  let head = 0;
+  while (head < queue.length && out.length < 500) {
+    const current = queue[head++];
+    if (current === null || current === undefined) {
+      out.push(null);
+    } else {
+      out.push(current.val);
+      queue.push(current.left ?? null);
+      queue.push(current.right ?? null);
+    }
+  }
+  while (out.length > 0 && out[out.length - 1] === null) out.pop();
+  return out;
+};
+
+export function run(): [string, string, string][] {
+  if (typeof solution.invertTree !== \"function\" || typeof solution.TreeNode !== \"function\") throw new Error(\"__signature_mismatch__\");
+  const invert = (values: (number | null)[]) => attempt(() => levels(solution.invertTree(build(values))));
+  return [
+    [\"invertTree([4,2,7,1,3,6,9])\", show([4, 7, 2, 9, 6, 3, 1]), invert([4, 2, 7, 1, 3, 6, 9])],
+    [\"invertTree([2,1,3])\", show([2, 3, 1]), invert([2, 1, 3])],
+    [\"invertTree([1,2]) -- one child moves to the other side\", show([1, null, 2]), invert([1, 2])],
+    [\"invertTree([]) -- an empty tree\", show([]), invert([])],
+    [\"invertTree([1]) -- a single node\", show([1]), invert([1])],
+    [
+      \"invertTree twice is the original\",
+      show([4, 2, 7, 1, 3, 6, 9]),
+      attempt(() => levels(solution.invertTree(solution.invertTree(build([4, 2, 7, 1, 3, 6, 9]))))),
+    ],
+  ];
+}",
+      graded: True,
+    ),
+  )
+}
+
+pub fn ctr02_fix_max_depth() -> Embedded {
+  Embedded(
+    solutions: [
+      #(
+        "Explicit Stack",
+        "O(n) time · O(n) space",
+        "Depth first without recursion: push each node with its depth, pop, record the deepest depth seen, and push only the children that exist. Same walk as the recursion, with the stack written out.",
+        "export class TreeNode {
+  constructor(val = 0, left = null, right = null) {
+    this.val = val;
+    this.left = left;
+    this.right = right;
+  }
+}
+
+export function maxDepth(root) {
+  let deepest = 0;
+  const stack = root === null ? [] : [[root, 1]];
+  while (stack.length > 0) {
+    const [node, depth] = stack.pop();
+    deepest = Math.max(deepest, depth);
+    if (node.left !== null) stack.push([node.left, depth + 1]);
+    if (node.right !== null) stack.push([node.right, depth + 1]);
+  }
+  return deepest;
+}",
+      ),
+      #(
+        "Recursion",
+        "O(n) time · O(h) space",
+        "The bug was the base case. Stopping at a leaf handles full trees, but a node with one child still recurses into the missing one, and an empty tree crashes at once. Make the empty tree the base case: maxDepth(null) is 0, and a leaf is then 1 + max(0, 0) by the same rule.",
+        "export class TreeNode {
+  constructor(val = 0, left = null, right = null) {
+    this.val = val;
+    this.left = left;
+    this.right = right;
+  }
+}
+
+export function maxDepth(root) {
+  if (root === null) return 0;
+  return 1 + Math.max(maxDepth(root.left), maxDepth(root.right));
+}",
+      ),
+    ],
+    check: Check(
+      signature: "export class TreeNode
+  constructor(val = 0, left = null, right = null)
+
+export function maxDepth(root)",
+      starter: "// Fix. maxDepth(root) returns the number of nodes on the longest path from
+// the root down to a leaf, and 0 for an empty tree. It works on full trees
+// and crashes on others. Run it, read what fails, then fix it.
+export class TreeNode {
+  constructor(val = 0, left = null, right = null) {
+    this.val = val;
+    this.left = left;
+    this.right = right;
+  }
+}
+
+export function maxDepth(root) {
+  if (root.left === null && root.right === null) return 1;
+  return 1 + Math.max(maxDepth(root.left), maxDepth(root.right));
+}",
+      harness: "import * as solution from \"./solution\";
+
+const show = (v: unknown) => JSON.stringify(v) ?? \"undefined\";
+
+// A case that throws shows the error as its actual value instead of
+// stopping the whole run: in a fix-and-finish drill the crash is the clue.
+function attempt(f: () => unknown): string {
+  try {
+    return show(f());
+  } catch (error) {
+    return `threw ${error}`;
+  }
+}
+
+// LeetCode's level-order form: an array of values with null for a missing
+// child, trailing nulls trimmed.
+const build = (values: (number | null)[]): any => {
+  if (values.length === 0 || values[0] === null) return null;
+  const root = new solution.TreeNode(values[0]!);
+  const queue: any[] = [root];
+  let head = 0;
+  let i = 1;
+  while (head < queue.length && i < values.length) {
+    const node = queue[head++];
+    if (i < values.length) {
+      const value = values[i++];
+      if (value !== null) {
+        node.left = new solution.TreeNode(value);
+        queue.push(node.left);
+      }
+    }
+    if (i < values.length) {
+      const value = values[i++];
+      if (value !== null) {
+        node.right = new solution.TreeNode(value);
+        queue.push(node.right);
+      }
+    }
+  }
+  return root;
+};
+
+export function run(): [string, string, string][] {
+  if (typeof solution.maxDepth !== \"function\" || typeof solution.TreeNode !== \"function\") throw new Error(\"__signature_mismatch__\");
+  const depth = (values: (number | null)[]) => attempt(() => solution.maxDepth(build(values)));
+  return [
+    [\"maxDepth([3,9,20,null,null,15,7])\", show(3), depth([3, 9, 20, null, null, 15, 7])],
+    [\"maxDepth([1])\", show(1), depth([1])],
+    [\"maxDepth([]) -- an empty tree\", show(0), depth([])],
+    [\"maxDepth([1,2]) -- one child missing\", show(2), depth([1, 2])],
+    [\"maxDepth([1,2,null,3]) -- a spindly tree\", show(3), depth([1, 2, null, 3])],
+    [\"maxDepth([1,null,2,null,3,null,4])\", show(4), depth([1, null, 2, null, 3, null, 4])],
+  ];
+}",
+      graded: True,
+    ),
+  )
+}
+
+pub fn ctr03_finish_depth_by_levels() -> Embedded {
+  Embedded(
+    solutions: [
+      #(
+        "Recursion",
+        "O(n) time · O(h) space",
+        "One more than the deeper of the two children, with an empty tree at zero. Shorter, and it uses a stack frame per level of depth.",
+        "export class TreeNode {
+  constructor(val = 0, left = null, right = null) {
+    this.val = val;
+    this.left = left;
+    this.right = right;
+  }
+}
+
+export function maxDepth(root) {
+  if (root === null) return 0;
+  return 1 + Math.max(maxDepth(root.left), maxDepth(root.right));
+}",
+      ),
+      #(
+        "Level by Level",
+        "O(n) time · O(w) space",
+        "The missing lines pushed node.left and node.right onto next when they are not null. Each pass of the while loop handles one whole level, so counting the passes counts the levels. No recursion, so a very deep tree cannot overflow the stack.",
+        "export class TreeNode {
+  constructor(val = 0, left = null, right = null) {
+    this.val = val;
+    this.left = left;
+    this.right = right;
+  }
+}
+
+export function maxDepth(root) {
+  let depth = 0;
+  let level = root === null ? [] : [root];
+  while (level.length > 0) {
+    depth++;
+    const next = [];
+    for (const node of level) {
+      if (node.left !== null) next.push(node.left);
+      if (node.right !== null) next.push(node.right);
+    }
+    level = next;
+  }
+  return depth;
+}",
+      ),
+    ],
+    check: Check(
+      signature: "export class TreeNode
+  constructor(val = 0, left = null, right = null)
+
+export function maxDepth(root)",
+      starter: "// Finish. maxDepth(root) returns the number of levels in a binary tree, and 0
+// for an empty tree. This version uses no recursion: it holds one whole level
+// at a time, counts it, and builds the next level from it. Fill in the TODO.
+export class TreeNode {
+  constructor(val = 0, left = null, right = null) {
+    this.val = val;
+    this.left = left;
+    this.right = right;
+  }
+}
+
+export function maxDepth(root) {
+  let depth = 0;
+  let level = root === null ? [] : [root];
+  while (level.length > 0) {
+    depth++;
+    const next = [];
+    for (const node of level) {
+      // TODO: the next level is made of this node's children. Skip the empty ones.
+    }
+    level = next;
+  }
+  return depth;
+}",
+      harness: "import * as solution from \"./solution\";
+
+const show = (v: unknown) => JSON.stringify(v) ?? \"undefined\";
+
+// A case that throws shows the error as its actual value instead of
+// stopping the whole run: in a fix-and-finish drill the crash is the clue.
+function attempt(f: () => unknown): string {
+  try {
+    return show(f());
+  } catch (error) {
+    return `threw ${error}`;
+  }
+}
+
+// LeetCode's level-order form: an array of values with null for a missing
+// child, trailing nulls trimmed.
+const build = (values: (number | null)[]): any => {
+  if (values.length === 0 || values[0] === null) return null;
+  const root = new solution.TreeNode(values[0]!);
+  const queue: any[] = [root];
+  let head = 0;
+  let i = 1;
+  while (head < queue.length && i < values.length) {
+    const node = queue[head++];
+    if (i < values.length) {
+      const value = values[i++];
+      if (value !== null) {
+        node.left = new solution.TreeNode(value);
+        queue.push(node.left);
+      }
+    }
+    if (i < values.length) {
+      const value = values[i++];
+      if (value !== null) {
+        node.right = new solution.TreeNode(value);
+        queue.push(node.right);
+      }
+    }
+  }
+  return root;
+};
+
+export function run(): [string, string, string][] {
+  if (typeof solution.maxDepth !== \"function\" || typeof solution.TreeNode !== \"function\") throw new Error(\"__signature_mismatch__\");
+  const depth = (values: (number | null)[]) => attempt(() => solution.maxDepth(build(values)));
+  return [
+    [\"maxDepth([3,9,20,null,null,15,7])\", show(3), depth([3, 9, 20, null, null, 15, 7])],
+    [\"maxDepth([]) -- an empty tree\", show(0), depth([])],
+    [\"maxDepth([1])\", show(1), depth([1])],
+    [\"maxDepth([1,2,null,3]) -- left children only\", show(3), depth([1, 2, null, 3])],
+    [\"maxDepth([1,null,2,null,3]) -- right children only\", show(3), depth([1, null, 2, null, 3])],
+    [\"maxDepth([1,2,3,4,5,6,7])\", show(3), depth([1, 2, 3, 4, 5, 6, 7])],
+  ];
+}",
+      graded: True,
+    ),
+  )
+}
+
+pub fn ctr04_fix_same_tree() -> Embedded {
+  Embedded(
+    solutions: [
+      #(
+        "Stack of Pairs",
+        "O(n) time · O(n) space",
+        "Compare the trees in step without recursion: pop a pair, skip it when both are empty, fail when only one is or the values differ, and push both pairs of children.",
+        "export class TreeNode {
+  constructor(val = 0, left = null, right = null) {
+    this.val = val;
+    this.left = left;
+    this.right = right;
+  }
+}
+
+export function isSameTree(p, q) {
+  const pairs = [[p, q]];
+  while (pairs.length > 0) {
+    const [a, b] = pairs.pop();
+    if (a === null && b === null) continue;
+    if (a === null || b === null || a.val !== b.val) return false;
+    pairs.push([a.left, b.left], [a.right, b.right]);
+  }
+  return true;
+}",
+      ),
+      #(
+        "Recursion",
+        "O(n) time · O(h) space",
+        "The bug was the base case: when either tree is empty, the answer is true only if both are. Check both-empty first (true), then either-empty (false), and only then compare values and recurse on both pairs of children.",
+        "export class TreeNode {
+  constructor(val = 0, left = null, right = null) {
+    this.val = val;
+    this.left = left;
+    this.right = right;
+  }
+}
+
+export function isSameTree(p, q) {
+  if (p === null && q === null) return true;
+  if (p === null || q === null) return false;
+  return p.val === q.val && isSameTree(p.left, q.left) && isSameTree(p.right, q.right);
+}",
+      ),
+    ],
+    check: Check(
+      signature: "export class TreeNode
+  constructor(val = 0, left = null, right = null)
+
+export function isSameTree(p, q)",
+      starter: "// Fix. isSameTree(p, q) is true when the two binary trees have the same shape
+// and the same value in every node. It says yes too often. Run it, read what
+// fails, then fix it.
+export class TreeNode {
+  constructor(val = 0, left = null, right = null) {
+    this.val = val;
+    this.left = left;
+    this.right = right;
+  }
+}
+
+export function isSameTree(p, q) {
+  if (p === null || q === null) return true;
+  return p.val === q.val && isSameTree(p.left, q.left) && isSameTree(p.right, q.right);
+}",
+      harness: "import * as solution from \"./solution\";
+
+const show = (v: unknown) => JSON.stringify(v) ?? \"undefined\";
+
+// A case that throws shows the error as its actual value instead of
+// stopping the whole run: in a fix-and-finish drill the crash is the clue.
+function attempt(f: () => unknown): string {
+  try {
+    return show(f());
+  } catch (error) {
+    return `threw ${error}`;
+  }
+}
+
+// LeetCode's level-order form: an array of values with null for a missing
+// child, trailing nulls trimmed.
+const build = (values: (number | null)[]): any => {
+  if (values.length === 0 || values[0] === null) return null;
+  const root = new solution.TreeNode(values[0]!);
+  const queue: any[] = [root];
+  let head = 0;
+  let i = 1;
+  while (head < queue.length && i < values.length) {
+    const node = queue[head++];
+    if (i < values.length) {
+      const value = values[i++];
+      if (value !== null) {
+        node.left = new solution.TreeNode(value);
+        queue.push(node.left);
+      }
+    }
+    if (i < values.length) {
+      const value = values[i++];
+      if (value !== null) {
+        node.right = new solution.TreeNode(value);
+        queue.push(node.right);
+      }
+    }
+  }
+  return root;
+};
+
+export function run(): [string, string, string][] {
+  if (typeof solution.isSameTree !== \"function\" || typeof solution.TreeNode !== \"function\") throw new Error(\"__signature_mismatch__\");
+  const same = (a: (number | null)[], b: (number | null)[]) => attempt(() => solution.isSameTree(build(a), build(b)));
+  return [
+    [\"isSameTree([1,2,3], [1,2,3])\", show(true), same([1, 2, 3], [1, 2, 3])],
+    [\"isSameTree([], [])\", show(true), same([], [])],
+    [\"isSameTree([], [1]) -- one tree is empty\", show(false), same([], [1])],
+    [\"isSameTree([1,2], [1,null,2]) -- same values, mirrored\", show(false), same([1, 2], [1, null, 2])],
+    [\"isSameTree([1,2,1], [1,1,2]) -- children swapped\", show(false), same([1, 2, 1], [1, 1, 2])],
+    [\"isSameTree([1,2,3], [1,2]) -- one tree is missing a node\", show(false), same([1, 2, 3], [1, 2])],
+  ];
+}",
+      graded: True,
+    ),
+  )
+}
+
+pub fn ctr05_finish_level_order() -> Embedded {
+  Embedded(
+    solutions: [
+      #(
+        "Depth-First, Filed by Depth",
+        "O(n) time · O(h) space",
+        "Walk the tree depth first and add each value to the array for its depth, making that array the first time the depth is reached. Left is still visited before right, so each level comes out in order.",
+        "export class TreeNode {
+  constructor(val = 0, left = null, right = null) {
+    this.val = val;
+    this.left = left;
+    this.right = right;
+  }
+}
+
+export function levelOrder(root) {
+  const levels = [];
+  collect(root, 0, levels);
+  return levels;
+}
+
+function collect(node, depth, levels) {
+  if (node === null) return;
+  if (levels.length === depth) levels.push([]);
+  levels[depth].push(node.val);
+  collect(node.left, depth + 1, levels);
+  collect(node.right, depth + 1, levels);
+}",
+      ),
+      #(
+        "Queue With Level Size",
+        "O(n) time · O(w) space",
+        "The missing lines queued node.left and node.right when they exist, left first. Because size was read before the loop, children added during it wait for the next pass, which is what keeps each level in its own array.",
+        "export class TreeNode {
+  constructor(val = 0, left = null, right = null) {
+    this.val = val;
+    this.left = left;
+    this.right = right;
+  }
+}
+
+export function levelOrder(root) {
+  const levels = [];
+  const queue = root === null ? [] : [root];
+  while (queue.length > 0) {
+    const size = queue.length;
+    const level = [];
+    for (let i = 0; i < size; i++) {
+      const node = queue.shift();
+      level.push(node.val);
+      if (node.left !== null) queue.push(node.left);
+      if (node.right !== null) queue.push(node.right);
+    }
+    levels.push(level);
+  }
+  return levels;
+}",
+      ),
+    ],
+    check: Check(
+      signature: "export class TreeNode
+  constructor(val = 0, left = null, right = null)
+
+export function levelOrder(root)",
+      starter: "// Finish. levelOrder(root) returns the values of a binary tree level by
+// level, left to right: [[3], [9, 20], [15, 7]]. The queue holds the nodes
+// still to visit; size, taken before the inner loop, says how many of them
+// belong to the current level. Fill in the TODO.
+export class TreeNode {
+  constructor(val = 0, left = null, right = null) {
+    this.val = val;
+    this.left = left;
+    this.right = right;
+  }
+}
+
+export function levelOrder(root) {
+  const levels = [];
+  const queue = root === null ? [] : [root];
+  while (queue.length > 0) {
+    const size = queue.length;
+    const level = [];
+    for (let i = 0; i < size; i++) {
+      const node = queue.shift();
+      level.push(node.val);
+      // TODO: queue this node's children for the next level, left first.
+    }
+    levels.push(level);
+  }
+  return levels;
+}",
+      harness: "import * as solution from \"./solution\";
+
+const show = (v: unknown) => JSON.stringify(v) ?? \"undefined\";
+
+// A case that throws shows the error as its actual value instead of
+// stopping the whole run: in a fix-and-finish drill the crash is the clue.
+function attempt(f: () => unknown): string {
+  try {
+    return show(f());
+  } catch (error) {
+    return `threw ${error}`;
+  }
+}
+
+// LeetCode's level-order form: an array of values with null for a missing
+// child, trailing nulls trimmed.
+const build = (values: (number | null)[]): any => {
+  if (values.length === 0 || values[0] === null) return null;
+  const root = new solution.TreeNode(values[0]!);
+  const queue: any[] = [root];
+  let head = 0;
+  let i = 1;
+  while (head < queue.length && i < values.length) {
+    const node = queue[head++];
+    if (i < values.length) {
+      const value = values[i++];
+      if (value !== null) {
+        node.left = new solution.TreeNode(value);
+        queue.push(node.left);
+      }
+    }
+    if (i < values.length) {
+      const value = values[i++];
+      if (value !== null) {
+        node.right = new solution.TreeNode(value);
+        queue.push(node.right);
+      }
+    }
+  }
+  return root;
+};
+
+export function run(): [string, string, string][] {
+  if (typeof solution.levelOrder !== \"function\" || typeof solution.TreeNode !== \"function\") throw new Error(\"__signature_mismatch__\");
+  const order = (values: (number | null)[]) => attempt(() => solution.levelOrder(build(values)));
+  return [
+    [\"levelOrder([3,9,20,null,null,15,7])\", show([[3], [9, 20], [15, 7]]), order([3, 9, 20, null, null, 15, 7])],
+    [\"levelOrder([]) -- an empty tree\", show([]), order([])],
+    [\"levelOrder([1])\", show([[1]]), order([1])],
+    [\"levelOrder([1,2,3,4,5,6,7])\", show([[1], [2, 3], [4, 5, 6, 7]]), order([1, 2, 3, 4, 5, 6, 7])],
+    [\"levelOrder([1,null,3,null,4]) -- missing left children\", show([[1], [3], [4]]), order([1, null, 3, null, 4])],
+  ];
+}",
+      graded: True,
+    ),
+  )
+}
+
+pub fn ctr06_fix_validate_bst() -> Embedded {
+  Embedded(
+    solutions: [
+      #(
+        "In-Order Walk",
+        "O(n) time · O(n) space",
+        "A binary search tree is a tree whose in-order walk is strictly increasing. Collect the values in order and check each is bigger than the one before. No ranges to thread, at the cost of an array.",
+        "export class TreeNode {
+  constructor(val = 0, left = null, right = null) {
+    this.val = val;
+    this.left = left;
+    this.right = right;
+  }
+}
+
+export function isValidBST(root) {
+  const values = [];
+  inOrder(root, values);
+  return values.every((value, i) => i === 0 || values[i - 1] < value);
+}
+
+function inOrder(node, values) {
+  if (node === null) return;
+  inOrder(node.left, values);
+  values.push(node.val);
+  inOrder(node.right, values);
+}",
+      ),
+      #(
+        "Range Check",
+        "O(n) time · O(h) space",
+        "The bug was the right-hand call: going right must raise the lower bound to node.val, but it passed low through unchanged, so a node deep in a right subtree was never checked against the ancestor above it. Going left tightens high, going right tightens low.",
+        "export class TreeNode {
+  constructor(val = 0, left = null, right = null) {
+    this.val = val;
+    this.left = left;
+    this.right = right;
+  }
+}
+
+export function isValidBST(root) {
+  return within(root, null, null);
+}
+
+// Every value in this subtree must be above low and below high.
+function within(node, low, high) {
+  if (node === null) return true;
+  if (low !== null && node.val <= low) return false;
+  if (high !== null && node.val >= high) return false;
+  return within(node.left, low, node.val) && within(node.right, node.val, high);
+}",
+      ),
+    ],
+    check: Check(
+      signature: "export class TreeNode
+  constructor(val = 0, left = null, right = null)
+
+export function isValidBST(root)",
+      starter: "// Fix. isValidBST(root) is true when the tree is a binary search tree: every
+// value in a node's left subtree is smaller than the node, and every value in
+// its right subtree is bigger (no equal values). within() carries the range
+// that ancestors allow. It accepts some trees that are not search trees. Run
+// it, read what fails, then fix it.
+export class TreeNode {
+  constructor(val = 0, left = null, right = null) {
+    this.val = val;
+    this.left = left;
+    this.right = right;
+  }
+}
+
+export function isValidBST(root) {
+  return within(root, null, null);
+}
+
+// Every value in this subtree must be above low and below high.
+function within(node, low, high) {
+  if (node === null) return true;
+  if (low !== null && node.val <= low) return false;
+  if (high !== null && node.val >= high) return false;
+  return within(node.left, low, node.val) && within(node.right, low, high);
+}",
+      harness: "import * as solution from \"./solution\";
+
+const show = (v: unknown) => JSON.stringify(v) ?? \"undefined\";
+
+// A case that throws shows the error as its actual value instead of
+// stopping the whole run: in a fix-and-finish drill the crash is the clue.
+function attempt(f: () => unknown): string {
+  try {
+    return show(f());
+  } catch (error) {
+    return `threw ${error}`;
+  }
+}
+
+// LeetCode's level-order form: an array of values with null for a missing
+// child, trailing nulls trimmed.
+const build = (values: (number | null)[]): any => {
+  if (values.length === 0 || values[0] === null) return null;
+  const root = new solution.TreeNode(values[0]!);
+  const queue: any[] = [root];
+  let head = 0;
+  let i = 1;
+  while (head < queue.length && i < values.length) {
+    const node = queue[head++];
+    if (i < values.length) {
+      const value = values[i++];
+      if (value !== null) {
+        node.left = new solution.TreeNode(value);
+        queue.push(node.left);
+      }
+    }
+    if (i < values.length) {
+      const value = values[i++];
+      if (value !== null) {
+        node.right = new solution.TreeNode(value);
+        queue.push(node.right);
+      }
+    }
+  }
+  return root;
+};
+
+export function run(): [string, string, string][] {
+  if (typeof solution.isValidBST !== \"function\" || typeof solution.TreeNode !== \"function\") throw new Error(\"__signature_mismatch__\");
+  const valid = (values: (number | null)[]) => attempt(() => solution.isValidBST(build(values)));
+  return [
+    [\"isValidBST([2,1,3])\", show(true), valid([2, 1, 3])],
+    [\"isValidBST([]) -- an empty tree\", show(true), valid([])],
+    [\"isValidBST([1])\", show(true), valid([1])],
+    [\"isValidBST([5,1,4,null,null,3,6]) -- 4 is right of 5\", show(false), valid([5, 1, 4, null, null, 3, 6])],
+    [\"isValidBST([5,4,6,null,null,3,7]) -- 3 is below 6 but right of 5\", show(false), valid([5, 4, 6, null, null, 3, 7])],
+    [\"isValidBST([2,2]) -- equal values are not allowed\", show(false), valid([2, 2])],
+    [\"isValidBST([8,4,12,2,6,10,14])\", show(true), valid([8, 4, 12, 2, 6, 10, 14])],
+  ];
+}",
+      graded: True,
+    ),
+  )
+}
+
+pub fn ctr07_finish_lca_bst() -> Embedded {
+  Embedded(
+    solutions: [
+      #(
+        "Loop",
+        "O(h) time · O(1) space",
+        "The same walk as a loop: step left while both values are smaller, right while both are bigger, and stop at the first node that splits them. No stack at all.",
+        "export class TreeNode {
+  constructor(val = 0, left = null, right = null) {
+    this.val = val;
+    this.left = left;
+    this.right = right;
+  }
+}
+
+export function lowestCommonAncestor(root, p, q) {
+  let node = root;
+  while (node !== null) {
+    if (p < node.val && q < node.val) node = node.left;
+    else if (p > node.val && q > node.val) node = node.right;
+    else return node.val;
+  }
+  return -1;
+}",
+      ),
+      #(
+        "Recursion on the Ordering",
+        "O(h) time · O(h) space",
+        "The two missing lines returned lowestCommonAncestor(root.left, p, q) and lowestCommonAncestor(root.right, p, q). If both values are on one side, the split point is on that side; the first node where they part ways (or that is one of them) is the answer.",
+        "export class TreeNode {
+  constructor(val = 0, left = null, right = null) {
+    this.val = val;
+    this.left = left;
+    this.right = right;
+  }
+}
+
+export function lowestCommonAncestor(root, p, q) {
+  if (p < root.val && q < root.val) return lowestCommonAncestor(root.left, p, q);
+  if (p > root.val && q > root.val) return lowestCommonAncestor(root.right, p, q);
+  return root.val;
+}",
+      ),
+    ],
+    check: Check(
+      signature: "export class TreeNode
+  constructor(val = 0, left = null, right = null)
+
+export function lowestCommonAncestor(root, p, q)",
+      starter: "// Finish. lowestCommonAncestor(root, p, q) returns the value of the deepest
+// node that has both p and q in its subtree, in a binary search tree that
+// holds both values. A node counts as being in its own subtree. Use the
+// ordering: no need to find p or q first. Fill in the two TODOs.
+export class TreeNode {
+  constructor(val = 0, left = null, right = null) {
+    this.val = val;
+    this.left = left;
+    this.right = right;
+  }
+}
+
+export function lowestCommonAncestor(root, p, q) {
+  if (p < root.val && q < root.val) {
+    // TODO: both values are smaller than root.val. Where is their split point?
+  }
+  if (p > root.val && q > root.val) {
+    // TODO: both values are bigger than root.val.
+  }
+  return root.val;
+}",
+      harness: "import * as solution from \"./solution\";
+
+const show = (v: unknown) => JSON.stringify(v) ?? \"undefined\";
+
+// A case that throws shows the error as its actual value instead of
+// stopping the whole run: in a fix-and-finish drill the crash is the clue.
+function attempt(f: () => unknown): string {
+  try {
+    return show(f());
+  } catch (error) {
+    return `threw ${error}`;
+  }
+}
+
+// LeetCode's level-order form: an array of values with null for a missing
+// child, trailing nulls trimmed.
+const build = (values: (number | null)[]): any => {
+  if (values.length === 0 || values[0] === null) return null;
+  const root = new solution.TreeNode(values[0]!);
+  const queue: any[] = [root];
+  let head = 0;
+  let i = 1;
+  while (head < queue.length && i < values.length) {
+    const node = queue[head++];
+    if (i < values.length) {
+      const value = values[i++];
+      if (value !== null) {
+        node.left = new solution.TreeNode(value);
+        queue.push(node.left);
+      }
+    }
+    if (i < values.length) {
+      const value = values[i++];
+      if (value !== null) {
+        node.right = new solution.TreeNode(value);
+        queue.push(node.right);
+      }
+    }
+  }
+  return root;
+};
+
+const bst = () => build([6, 2, 8, 0, 4, 7, 9, null, null, 3, 5]);
+
+export function run(): [string, string, string][] {
+  if (typeof solution.lowestCommonAncestor !== \"function\" || typeof solution.TreeNode !== \"function\") throw new Error(\"__signature_mismatch__\");
+  const lca = (p: number, q: number) => attempt(() => solution.lowestCommonAncestor(bst(), p, q));
+  return [
+    [\"lowestCommonAncestor(bst, 2, 8) -- split at the root\", show(6), lca(2, 8)],
+    [\"lowestCommonAncestor(bst, 2, 4) -- an ancestor counts\", show(2), lca(2, 4)],
+    [\"lowestCommonAncestor(bst, 3, 5)\", show(4), lca(3, 5)],
+    [\"lowestCommonAncestor(bst, 7, 9)\", show(8), lca(7, 9)],
+    [\"lowestCommonAncestor(bst, 0, 5)\", show(2), lca(0, 5)],
+    [\"lowestCommonAncestor([1], 1, 1)\", show(1), attempt(() => solution.lowestCommonAncestor(build([1]), 1, 1))],
+  ];
+}",
+      graded: True,
+    ),
+  )
+}
+
 pub fn nc01_contains_duplicate() -> Embedded {
   Embedded(
     solutions: [
@@ -21446,6 +24502,27 @@ pub fn by_stem(stem: String) -> Result(Embedded, Nil) {
     "amp7_snake_next_head" -> Ok(amp7_snake_next_head())
     "amp8_snake_turn" -> Ok(amp8_snake_turn())
     "amp9_snake_move" -> Ok(amp9_snake_move())
+    "cbs01_fix_never_ends" -> Ok(cbs01_fix_never_ends())
+    "cbs02_fix_misses_last" -> Ok(cbs02_fix_misses_last())
+    "cbs03_finish_first_position" -> Ok(cbs03_finish_first_position())
+    "cbs04_fix_insert_position" -> Ok(cbs04_fix_insert_position())
+    "cbs05_finish_min_rotated" -> Ok(cbs05_finish_min_rotated())
+    "cbs06_fix_search_rotated" -> Ok(cbs06_fix_search_rotated())
+    "cbs07_finish_koko" -> Ok(cbs07_finish_koko())
+    "cll01_fix_reverse_list" -> Ok(cll01_fix_reverse_list())
+    "cll02_finish_merge_lists" -> Ok(cll02_finish_merge_lists())
+    "cll03_fix_remove_nth" -> Ok(cll03_fix_remove_nth())
+    "cll04_fix_cycle_check" -> Ok(cll04_fix_cycle_check())
+    "csn01_fix_move_mutates" -> Ok(csn01_fix_move_mutates())
+    "csn02_fix_step_reverse" -> Ok(csn02_fix_step_reverse())
+    "csn03_finish_step_bite" -> Ok(csn03_finish_step_bite())
+    "ctr01_fix_invert_tree" -> Ok(ctr01_fix_invert_tree())
+    "ctr02_fix_max_depth" -> Ok(ctr02_fix_max_depth())
+    "ctr03_finish_depth_by_levels" -> Ok(ctr03_finish_depth_by_levels())
+    "ctr04_fix_same_tree" -> Ok(ctr04_fix_same_tree())
+    "ctr05_finish_level_order" -> Ok(ctr05_finish_level_order())
+    "ctr06_fix_validate_bst" -> Ok(ctr06_fix_validate_bst())
+    "ctr07_finish_lca_bst" -> Ok(ctr07_finish_lca_bst())
     "nc01_contains_duplicate" -> Ok(nc01_contains_duplicate())
     "nc02_valid_anagram" -> Ok(nc02_valid_anagram())
     "nc03_two_sum" -> Ok(nc03_two_sum())

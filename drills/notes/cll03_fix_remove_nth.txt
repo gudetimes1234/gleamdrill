@@ -1,0 +1,4 @@
+@kind Two Pointers With a Gap
+@big-o O(n) time · O(1) space
+@order 2
+The bug was an off-by-one in the gap: the loop moved ahead n - 1 times, so behind stopped one node too late and removed the node after the right one (or crashed past the tail). Move ahead n times from the dummy, then walk both until ahead is on the tail. The dummy is what lets the head itself be removed.

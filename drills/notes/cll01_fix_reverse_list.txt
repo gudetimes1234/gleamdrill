@@ -1,0 +1,4 @@
+@kind Three Pointers
+@big-o O(n) time · O(1) space
+@order 2
+The bug was the order of the moves: head.next was overwritten with previous before anyone saved it, so head = head.next stepped backwards and the rest of the list was lost. Save the next node in a const first, then rewrite the link, then step on.

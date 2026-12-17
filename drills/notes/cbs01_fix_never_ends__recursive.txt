@@ -1,0 +1,4 @@
+@kind Recursive Binary Search
+@big-o O(log n) time · O(log n) space
+@order 1
+The same halving with the bounds passed as arguments. Each call must pass a strictly smaller range (mid + 1 or mid - 1), or it recurses forever instead of looping forever.

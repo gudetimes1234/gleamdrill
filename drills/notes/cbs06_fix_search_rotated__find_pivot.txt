@@ -1,0 +1,4 @@
+@kind Find the Pivot, Then Search
+@big-o O(log n) time · O(1) space
+@order 1
+Two plain searches instead of one clever one: find the index of the minimum (the find-minimum search), then binary search the sorted run before it and the sorted run from it. Three loops, each one simple.

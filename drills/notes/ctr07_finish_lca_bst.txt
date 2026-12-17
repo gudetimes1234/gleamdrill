@@ -1,0 +1,4 @@
+@kind Recursion on the Ordering
+@big-o O(h) time · O(h) space
+@order 2
+The two missing lines returned lowestCommonAncestor(root.left, p, q) and lowestCommonAncestor(root.right, p, q). If both values are on one side, the split point is on that side; the first node where they part ways (or that is one of them) is the answer.

@@ -1,0 +1,4 @@
+@kind Recursion
+@big-o O(n) time · O(h) space
+@order 2
+The bug was the base case: when either tree is empty, the answer is true only if both are. Check both-empty first (true), then either-empty (false), and only then compare values and recurse on both pairs of children.

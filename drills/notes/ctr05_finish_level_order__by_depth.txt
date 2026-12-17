@@ -1,0 +1,4 @@
+@kind Depth-First, Filed by Depth
+@big-o O(n) time · O(h) space
+@order 1
+Walk the tree depth first and add each value to the array for its depth, making that array the first time the depth is reached. Left is still visited before right, so each level comes out in order.

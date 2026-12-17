@@ -1,0 +1,4 @@
+@kind One Pass, Sorted Half
+@big-o O(log n) time · O(1) space
+@order 2
+The bug was nums[left] < nums[mid]. When left and mid are the same index, the left half is one item and is sorted, but the strict test said it was not, so the search checked the wrong half and threw away the target. With <= the one-item half counts as sorted.

@@ -1,0 +1,4 @@
+@kind Check the Body After the Move
+@big-o O(n) per step · O(n) space
+@order 2
+The missing line was if (body.some((part) => same(part, head))) return { ...game, dir: next, status: "dead" }. It checks body, the cells the snake will cover after this tick, not the whole snake: without eating the tail has moved away, so chasing it is legal, and with eating it stays, so the same move is a bite.

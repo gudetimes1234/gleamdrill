@@ -1,0 +1,11 @@
+title: Tree traversal
+track: Concepts
+summary: Walk a binary tree by recursion or level by level, with the right base case.
+steps:
+  ctr01_fix_invert_tree
+  ctr02_fix_max_depth
+  ctr03_finish_depth_by_levels
+  ctr04_fix_same_tree
+  ctr05_finish_level_order
+  ctr06_fix_validate_bst
+  ctr07_finish_lca_bst

@@ -1,0 +1,12 @@
+title: Linked list pointers
+track: Concepts
+summary: Walk, build and relink a singly linked list without losing nodes.
+steps:
+  amp42_list_to_array
+  amp41_build_list
+  cll01_fix_reverse_list
+  cll02_finish_merge_lists
+  amp43_kth_from_end
+  cll03_fix_remove_nth
+  cll04_fix_cycle_check
+  amp14_swap_kth_head

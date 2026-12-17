@@ -1,0 +1,4 @@
+@kind Half-Open Lower Bound
+@big-o O(log n) time · O(1) space
+@order 2
+The bug was right = nums.length - 1. The answer can be nums.length (insert after everything), so the range has to include it: start right at nums.length. With right one short, a target bigger than every item comes back one index too early.

@@ -1,0 +1,5 @@
+@kind Linear Scan
+@big-o O(n) time · O(1) space
+@order 1
+@shared/brute-force-baseline
+Walk until a value is smaller than the one before it: that is the drop, and the minimum. No drop means the list was not rotated, so the first item is the minimum. O(n), so it misses the requirement, but it is the baseline the halving beats.

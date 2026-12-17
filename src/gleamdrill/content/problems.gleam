@@ -3,6 +3,7 @@ import gleam/option.{type Option, None}
 import gleam/string
 import gleamdrill/content/problem.{type Category, type Problem, type ProblemRef}
 import gleamdrill/content/problems/amplitude
+import gleamdrill/content/problems/concepts
 import gleamdrill/content/problems/go_refactoring
 import gleamdrill/content/problems/neetcode_elixir
 import gleamdrill/content/problems/neetcode_gleam
@@ -48,6 +49,8 @@ fn build() -> List(Category) {
     amplitude.category(),
     // Syntax warm-ups for the same screen (tsk T382).
     typescript_fluency.category(),
+    // Fix/finish steps grouped by concept, for the coach (tsk T407).
+    concepts.category(),
   ]
 }
 

@@ -1,0 +1,4 @@
+@kind Set of Seen Nodes
+@big-o O(n) time · O(n) space
+@order 1
+Remember every node you visit and stop when one comes round again. It is the nodes that go in the Set, not their values: repeated values are ordinary, a repeated node is the loop. O(n) memory is the cost the two-pointer version removes.

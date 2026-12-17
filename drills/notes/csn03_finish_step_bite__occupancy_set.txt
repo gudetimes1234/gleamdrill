@@ -1,0 +1,4 @@
+@kind Occupancy Set
+@big-o O(n) per step · O(n) space
+@order 1
+Put every body cell in a Set as an "x,y" key, delete the tail's key when the snake is not eating, and ask has() for the new head. Same rule as the array check, written as a lookup.

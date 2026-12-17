@@ -1,0 +1,4 @@
+@kind Recursion
+@big-o O(n + m) time · O(n + m) space
+@order 1
+Take the smaller head and let the recursion merge everything after it. An empty list returns the other one, which is the leftover case for free. No dummy and no tail, at the cost of a stack frame per node.
