@@ -5,12 +5,12 @@ title: help 80x24
  0 study  1 browse  2 queue  3 stats  4 tour  5 settings           neetcode-150
 ╭─ study ──────────────────────────────────────────────────────────────────────╮
 │ 0 due ╭─ keys ───────────────────────────────────────────────────────╮       │
-│ 15 que│ here · study                                                 │       │
-│       │ ↵         start today's sitting                              │       │
-│ ▶ new │ j/k       move                                               │asy    │
-│   new │ g/G       first / last                                       │asy    │
-│   new │ ^d/^u     ten down / up                                      │asy    │
-│   new │ s         queue a starter set                                │asy    │
+│ 15 que│ here · study                                                 ┃       │
+│       │ ↵         start today's sitting                              ┃       │
+│ ▶ new │ j/k       move                                               ┃asy    │
+│   new │ g/G       first / last                                       ┃asy    │
+│   new │ ^d/^u     ten down / up                                      ┃asy    │
+│   new │ s         queue a starter set                                ┃asy    │
 │   new │ m         study more past today's limit                      │asy    │
 │       │ c         concept sessions: 3-4 steps, then a rating         │       │
 │       │ q         quit                                               │       │

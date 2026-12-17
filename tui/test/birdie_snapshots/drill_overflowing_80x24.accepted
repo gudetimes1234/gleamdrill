@@ -1,0 +1,28 @@
+---
+version: 2.0.3
+title: drill overflowing 80x24
+---
+ 0 study  1 browse  2 queue  3 stats  4 tour  5 settings  6 drill  neetcode-150
+╭─ code ───────────────────────────────────────────────────────────────────────╮
+│  1  def containsDuplicate(nums):                                             ┃
+│  2      seen = {value: index for index, value in enumerate(nums) if value is ┃
+│     not None and index >= 0}                                                 ┃
+│  3      pass                                                                 ┃
+│  4      pass                                                                 ┃
+│  5      pass                                                                 │
+│  6      pass                                                                 │
+│  7      pass                                                                 │
+│  8      pass                                                                 │
+│  9      pass                                                                 │
+│ 10      pass                                                                 │
+│ 11      pass                                                                 │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭─ prompt · 1/5 ───────────────────────╮╭─ output ─────────────────────────────╮
+│ Contains Duplicate                   ┃│ ✗ case                               │
+│ Easy · Python · Arrays & Hashing     ┃│     expected True                    │
+│                                      ┃│     got      False                   │
+│ Given an integer array nums, return  ┃│ ✗ case                               │
+│ true if any value appears at least   ┃│     expected True                    │
+│ twice in the array, and return false ││     got      False                   ┃
+╰──────────────────────────────────────╯╰──────────────────────────────────────╯
+e edit  r run  s solution  n skip  tab pane  p prompt  1-4 grade  ? help

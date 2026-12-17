@@ -4,10 +4,10 @@ title: help 40x20
 ---
  0 study  1  2  3  4  5    neetcode-150
 ╭─ keys ───────────────────────────────╮
-│ here · study                         │
-│ ↵         start today's sitting      │
-│ j/k       move                       │
-│ g/G       first / last               │
+│ here · study                         ┃
+│ ↵         start today's sitting      ┃
+│ j/k       move                       ┃
+│ g/G       first / last               ┃
 │ ^d/^u     ten down / up              │
 │ s         queue a starter set        │
 │ m         study more past today's    │

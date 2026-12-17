@@ -14,9 +14,11 @@
 
 import birdie
 import concepts_list
+import etui/geometry
 import gleam/int
 import gleam/list
 import gleam/option.{Some}
+import gleam/string
 import gleam/time/timestamp
 import gleamdrill/model as web
 import gleamdrill_tui/app
@@ -26,6 +28,7 @@ import gleamdrill_tui/screen
 import gleamdrill_tui/store
 import gleamdrill_tui/sys
 import gleamdrill_tui/theme
+import gleamdrill_tui/view
 import screen_text
 
 @external(javascript, "./gleamdrill_tui_test_ffi.mjs", "setEnv")
@@ -200,4 +203,71 @@ pub fn concept_rating_test() -> Nil {
     |> press(["n"])
   })
   |> snap_all("rating", _)
+}
+
+/// A drill with more code and more report than its panes hold: a long line
+/// of code wraps beside its number, and the output, scrolled down past its
+/// end, stops at its last line with a scrollbar.
+fn overflowing() -> app.Model {
+  let m = studying() |> press(["enter"])
+  let assert Some(s) = m.sitting
+  let long =
+    "    seen = {value: index for index, value in enumerate(nums) if value is not None and index >= 0}"
+  let code =
+    ["def containsDuplicate(nums):", long, ..list.repeat("    pass", 24)]
+    |> string.join("\n")
+  let cases =
+    list.map(list.repeat(Nil, 12), fn(_) {
+      web.CaseResult(
+        label: "case",
+        expected: "True",
+        actual: "False",
+        passed: False,
+      )
+    })
+  let m =
+    app.received(m, app.RunFinished(s.run_id, web.Ran(web.Cases(cases), ""))).0
+  let assert Some(s) = m.sitting
+  let m =
+    app.Model(
+      ..m,
+      sitting: Some(app.Sitting(..s, draft: code, pane: app.OutputPane)),
+    )
+  let screen = geometry.rect_new(0, 0, 80, 24)
+  list.fold(list.repeat("j", 80), m, fn(m, key) {
+    view.clamp_scroll(app.keypressed(m, key).0, screen)
+  })
+}
+
+pub fn drill_overflowing_test() -> Nil {
+  let m = fixture(overflowing)
+  [#(80, 24), #(120, 40)]
+  |> list.flat_map(fn(size) {
+    let #(w, h) = size
+    let label =
+      "drill overflowing " <> int.to_string(w) <> "x" <> int.to_string(h)
+    [
+      fn() { screen_text.text(m, w, h) |> birdie.snap(label) },
+      fn() { screen_text.looks(m, w, h) |> birdie.snap(label <> " looks") },
+    ]
+  })
+  |> all_of
+}
+
+pub fn a_pane_scrolls_no_further_than_its_end_test() -> Nil {
+  let m = fixture(overflowing)
+  let screen = geometry.rect_new(0, 0, 80, 24)
+  let output = fn(m: app.Model) {
+    let assert Some(s) = m.sitting
+    s.scroll.2
+  }
+  // Scrolled down past the end: it stops where the last line is at the
+  // bottom, and stays there.
+  let end = output(m)
+  assert end > 0
+  let again = view.clamp_scroll(app.keypressed(m, "j").0, screen)
+  assert output(again) == end
+  // One up is one up, at once.
+  let back = view.clamp_scroll(app.keypressed(m, "k").0, screen)
+  assert output(back) == end - 1
 }

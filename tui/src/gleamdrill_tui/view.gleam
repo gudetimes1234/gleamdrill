@@ -58,6 +58,14 @@ type Line {
   Line(text: String, look: Style)
   /// `text` is the runs' text, joined.
   Spans(text: String, runs: List(#(String, Style)))
+  /// A line of code after its gutter (`width` cells: the line number). It
+  /// wraps beside the gutter, so a wrapped line keeps its number and its
+  /// continuation rows start under the code, not under the number.
+  Gutter(
+    gutter: List(#(String, Style)),
+    width: Int,
+    runs: List(#(String, Style)),
+  )
 }
 
 fn plain(t: Theme, text: String) -> Line {
@@ -121,6 +129,23 @@ fn wrapped(content: List(Line), width: Int) -> List(Line) {
   use line <- list.flat_map(content)
   case line {
     Spans(_, runs) -> wrapped_runs(runs, width)
+    Gutter(gutter, gutter_width, runs) -> {
+      let blank = [#(string.repeat(" ", gutter_width), style.default_style())]
+      wrapped_runs(runs, int.max(1, width - gutter_width))
+      |> list.index_map(fn(row, i) {
+        let lead = case i {
+          0 -> gutter
+          _ -> blank
+        }
+        let runs = case row {
+          Spans(_, runs) -> runs
+          Line(text, look) -> [#(text, look)]
+          Gutter(_, _, runs) -> runs
+        }
+        let runs = list.append(lead, runs)
+        Spans(string.concat(list.map(runs, fn(run) { run.0 })), runs)
+      })
+    }
     Line(line_text, line_look) -> {
       use row <- list.flat_map(string.split(
         text.expand_tabs(line_text, 4),
@@ -295,7 +320,7 @@ fn lines(buf: Buffer, area: Rect, content: List(Line), offset: Int) -> Buffer {
           line_text,
           line_look,
         )
-      Spans(_, runs) ->
+      Spans(_, runs) | Gutter(_, _, runs) ->
         print_runs(
           buf,
           area.position.x,
@@ -305,6 +330,65 @@ fn lines(buf: Buffer, area: Rect, content: List(Line), offset: Int) -> Buffer {
         )
     }
   })
+}
+
+/// The furthest a pane of `content` scrolls in `area`: its last row at the
+/// bottom, and no further.
+fn most_scroll(content: List(Line), area: Rect) -> Int {
+  int.max(0, list.length(wrapped(content, area.size.width)) - area.size.height)
+}
+
+/// A pane's content from `offset`, clamped so the last row can reach the
+/// bottom and go no further, with a scrollbar on `frame`'s right border
+/// when it doesn't all fit.
+fn scrolled(
+  t: Theme,
+  buf: Buffer,
+  frame: Rect,
+  area: Rect,
+  content: List(Line),
+  offset: Int,
+  active: Bool,
+) -> Buffer {
+  let rows = wrapped(content, area.size.width)
+  let total = list.length(rows)
+  let offset =
+    int.clamp(offset, min: 0, max: int.max(0, total - area.size.height))
+  buf
+  |> lines(area, rows, offset)
+  |> scrollbar(t, frame, total, offset, area.size.height, active)
+}
+
+/// A scrollbar on `frame`'s right border: its thumb as long as the share of
+/// `total` rows that `visible` shows, as far down as `offset` is. Nothing
+/// when everything fits. The thumb is a heavy line, so it reads without
+/// colour.
+fn scrollbar(
+  buf: Buffer,
+  t: Theme,
+  frame: Rect,
+  total: Int,
+  offset: Int,
+  visible: Int,
+  active: Bool,
+) -> Buffer {
+  let track = frame.size.height - 2
+  case total <= visible || track < 2 || frame.size.width < 2 {
+    True -> buf
+    False -> {
+      let thumb = int.clamp(track * visible / total, min: 1, max: track)
+      let at = { track - thumb } * offset / int.max(1, total - visible)
+      let x = frame.position.x + frame.size.width - 1
+      let thumb_look = case active {
+        True -> look(t, theme.Accent)
+        False -> look(t, theme.Subtle)
+      }
+      list.repeat(Nil, thumb)
+      |> list.index_fold(buf, fn(buf, _, i) {
+        print(buf, x, frame.position.y + 1 + at + i, 1, "┃", thumb_look)
+      })
+    }
+  }
 }
 
 /// A rounded panel; the area inside it, a column in from each border and a
@@ -1611,18 +1695,14 @@ fn pane_view(
       )
     CodePane, Some(e), _ if !s.revealed ->
       editor_view(t, buf, inner, e, s.problem.language, s.pane == CodePane)
-    PromptPane, _, _ -> #(
-      lines(buf, inner, prompt_lines(t, s), prompt_scroll),
-      None,
-    )
-    CodePane, _, _ -> #(
-      lines(buf, inner, code_lines(t, s, marked_line(m, s)), code_scroll),
-      None,
-    )
-    OutputPane, _, _ -> #(
-      lines(buf, inner, output_lines(m, s), output_scroll),
-      None,
-    )
+    _, _, _ -> {
+      let #(content, offset) = case pane {
+        PromptPane -> #(prompt_lines(t, s), prompt_scroll)
+        CodePane -> #(code_lines(t, s, marked_line(m, s)), code_scroll)
+        OutputPane -> #(output_lines(m, s), output_scroll)
+      }
+      #(scrolled(t, buf, area, inner, content, offset, s.pane == pane), None)
+    }
   }
 }
 
@@ -1791,15 +1871,11 @@ fn numbered_marked(
   let width = string.length(int.to_string(list.length(rows)))
   list.index_map(rows, fn(runs, i) {
     let number = text.pad_left(int.to_string(i + 1), width)
-    let runs = case marked == Some(i + 1) {
-      True -> [
-        #(number, bold(t, theme.Warning)),
-        #(" ▶", bold(t, theme.Warning)),
-        ..runs
-      ]
-      False -> [#(number <> "  ", look(t, theme.Dim)), ..runs]
+    let gutter = case marked == Some(i + 1) {
+      True -> [#(number <> " ▶", bold(t, theme.Warning))]
+      False -> [#(number <> "  ", look(t, theme.Dim))]
     }
-    Spans(string.concat(list.map(runs, fn(run) { run.0 })), runs)
+    Gutter(gutter, width + 2, runs)
   })
 }
 
@@ -2183,7 +2259,13 @@ fn popup(
   height: Int,
   label: String,
 ) -> #(Buffer, Rect) {
-  let area = case body.size.width < popup_min_width {
+  let area = popup_area(body, width, height)
+  framed(t, fill(buf, area), area, label, True)
+}
+
+/// Where an overlay `width` by `height` goes in `body`.
+fn popup_area(body: Rect, width: Int, height: Int) -> Rect {
+  case body.size.width < popup_min_width {
     True -> body
     False -> {
       let w = int.min(width, body.size.width - 2)
@@ -2196,7 +2278,16 @@ fn popup(
       )
     }
   }
-  framed(t, fill(buf, area), area, label, True)
+}
+
+/// Inside a panel's border and its padding, as `framed` leaves it.
+fn inside(frame: Rect) -> Rect {
+  geometry.rect_new(
+    frame.position.x + 2,
+    frame.position.y + 1,
+    int.max(0, frame.size.width - 4),
+    int.max(0, frame.size.height - 2),
+  )
 }
 
 fn chooser_view(
@@ -2240,7 +2331,19 @@ fn chooser_view(
 
 /// `?`: the keys, grouped as herdr groups them. What works here first, then
 /// what the prefix does. Two columns where there is room.
-fn help(buf: Buffer, screen: Rect, m: Model, scroll: Int) -> Buffer {
+/// The `?` overlay laid out: where it goes, its two columns (or one), and
+/// the line under them.
+type HelpPage {
+  HelpPage(
+    area: Rect,
+    two: Bool,
+    left: List(Line),
+    right: List(Line),
+    footer: List(Line),
+  )
+}
+
+fn help_page(m: Model, screen: Rect) -> HelpPage {
   let t = m.theme
   let name = keys.tmux_name(m.prefix_key)
   let two = screen.size.width >= 96
@@ -2299,37 +2402,50 @@ fn help(buf: Buffer, screen: Rect, m: Model, scroll: Int) -> Buffer {
     True -> int.max(list.length(left), list.length(right))
     False -> list.length(left) + list.length(right)
   }
-  let #(buf, inner) =
-    popup(
-      t,
-      buf,
-      screen,
-      case two {
-        True -> 100
-        False -> 64
-      },
-      rows + 3,
-      "keys",
-    )
-  let body = shrink_bottom(inner, 1)
-  let buf = case two {
+  let width = case two {
+    True -> 100
+    False -> 64
+  }
+  HelpPage(popup_area(screen, width, rows + 3), two, left, right, footer)
+}
+
+/// The keys' part of the overlay: inside its border, less the bottom line.
+fn help_body(page: HelpPage) -> Rect {
+  shrink_bottom(inside(page.area), 1)
+}
+
+/// The furthest the overlay scrolls.
+fn help_most(page: HelpPage) -> Int {
+  let body = help_body(page)
+  case page.two {
+    True ->
+      int.max(
+        0,
+        int.max(list.length(page.left), list.length(page.right))
+          - body.size.height,
+      )
+    False -> most_scroll(list.append(page.left, page.right), body)
+  }
+}
+
+fn help(buf: Buffer, screen: Rect, m: Model, scroll: Int) -> Buffer {
+  let t = m.theme
+  let page = help_page(m, screen)
+  let #(buf, inner) = framed(t, fill(buf, page.area), page.area, "keys", True)
+  let body = help_body(page)
+  let at = int.min(scroll, help_most(page))
+  let buf = case page.two {
     True -> {
       let assert [l, _, r] =
         geometry.split(Horizontal, body, [Percentage(50), Length(2), Fill])
-      let at = int.min(scroll, int.max(0, rows - body.size.height))
-      buf |> lines(l, left, at) |> lines(r, right, at)
+      buf |> lines(l, page.left, at) |> lines(r, page.right, at)
     }
-    False -> {
-      let content = list.append(left, right)
-      let most =
-        int.max(
-          0,
-          list.length(wrapped(content, body.size.width)) - body.size.height,
-        )
-      lines(buf, body, content, int.min(scroll, most))
-    }
+    False -> lines(buf, body, list.append(page.left, page.right), at)
   }
-  lines(buf, bottom_row(inner), footer, 0)
+  let total = help_most(page) + body.size.height
+  buf
+  |> scrollbar(t, page.area, total, at, body.size.height, True)
+  |> lines(bottom_row(inner), page.footer, 0)
 }
 
 fn shrink_bottom(area: Rect, rows: Int) -> Rect {
@@ -2395,6 +2511,50 @@ fn login_view(
     False -> geometry.Position(inner.position.x + 10 + width_of(login.email), y)
   }
   #(buf, Some(cursor))
+}
+
+// --- keeping scrolls in range ----------------------------------------------------
+
+/// The model with every scroll in range for a frame `screen`: a pane's and
+/// the help's offset at most what puts their last row at the bottom. The
+/// view clamps as it draws too; this keeps the stored offset from running
+/// on past the end, so scrolling back answers at once. The loop calls it
+/// after each key.
+pub fn clamp_scroll(m: Model, screen: Rect) -> Model {
+  let body = app.body(screen)
+  let m = case m.help {
+    Some(at) ->
+      app.Model(..m, help: Some(int.min(at, help_most(help_page(m, body)))))
+    None -> m
+  }
+  case m.screen, m.sitting {
+    Drill, Some(s) if !s.done && !s.waiting -> {
+      let t = m.theme
+      let panes = app.layout(m, s, body).panes
+      let keep = fn(at, pane) {
+        case list.key_find(panes, pane) {
+          // Not on screen: left as it is.
+          Error(Nil) -> at
+          Ok(frame) -> {
+            let content = case pane {
+              PromptPane -> prompt_lines(t, s)
+              CodePane -> code_lines(t, s, marked_line(m, s))
+              OutputPane -> output_lines(m, s)
+            }
+            int.min(at, most_scroll(content, inside(frame)))
+          }
+        }
+      }
+      let #(prompt, code, output) = s.scroll
+      let scroll = #(
+        keep(prompt, PromptPane),
+        keep(code, CodePane),
+        keep(output, OutputPane),
+      )
+      app.Model(..m, sitting: Some(app.Sitting(..s, scroll:)))
+    }
+    _, _ -> m
+  }
 }
 
 // --- the tab bar and the key bar --------------------------------------------------
