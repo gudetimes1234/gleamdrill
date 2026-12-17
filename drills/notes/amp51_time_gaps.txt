@@ -1,0 +1,4 @@
+@kind slice(1) and map
+@big-o O(n) time · O(n) space
+@order 2
+slice(1) drops the first time, which has nothing before it. Element i of the slice is times[i + 1], so its previous time is times[i]: the index map hands you is already the right one.

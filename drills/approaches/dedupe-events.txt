@@ -1,0 +1,44 @@
+== nudge
+For each event you only need to answer one question: has an earlier event already used this insert_id? What structure answers "have I seen this before?" in O(1), and what do you do with an event that has no insert_id at all?
+== walk
+# Walk the events in arrival order, pushing the ones you keep into a new array.
+hint: Why build a new array instead of splicing out duplicates as you go?
+why: Splicing changes the caller's array and shifts every later index, which is easy to get wrong. Pushing into a fresh array leaves the input alone and keeps arrival order for free.
+code:
+const kept = [];
+for (const event of events) {
+  kept.push(event);
+}
+# Remember every insert_id you have kept in a Set, and skip an event whose id is already there.
+hint: Why a Set and not a search through kept?
+why: Set.has is O(1), so the whole pass is O(n). Searching kept for each event is a scan per event, which is O(n²).
+code:
+const seen = new Set();
+const kept = [];
+for (const event of events) {
+  if (seen.has(event.insert_id)) continue;
+  seen.add(event.insert_id);
+  kept.push(event);
+}
+# Keep every event that has no insert_id.
+hint: What goes wrong if two events with no insert_id both reach the Set?
+why: Both have undefined as their id, so the second looks like a retry of the first and is dropped. Without an id there is no proof they are the same event, so keep them all and only use the Set when an id is present.
+code:
+const id = event.insert_id;
+if (id !== undefined) {
+  if (seen.has(id)) continue;
+  seen.add(id);
+}
+kept.push(event);
+# Edge cases: empty input, three copies of one id, a retry whose other fields differ.
+hint: When a retry has a different time, which copy do you keep?
+why: The first one to arrive. The rule is about insert_id only; the other fields do not matter. Three copies keep one, and an empty input returns a new empty array.
+== pseudocode
+seen = empty set
+kept = []
+for each event, in arrival order:
+    if it has an insert_id:
+        if seen has it: skip
+        add it to seen
+    append event to kept
+return kept

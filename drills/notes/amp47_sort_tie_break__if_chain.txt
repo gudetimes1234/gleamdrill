@@ -1,0 +1,4 @@
+@kind if, Then the Tie
+@big-o O(u log u) time · O(1) extra space
+@order 1
+Counts first, ids only on a tie, written as an if. a[0] < b[0] is plain string order, which is what amp15 asks for; it never returns 0 because two pairs never share an id.

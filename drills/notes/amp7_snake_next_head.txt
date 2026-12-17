@@ -1,0 +1,4 @@
+@kind Delta Table
+@big-o O(1) time · O(1) space
+@order 2
+A table maps each direction to the step it takes, so nextHead is one lookup and one addition, and the rule "up is y - 1" is written once, where you can see it. inBounds keeps the far edge honest: the board has width columns numbered 0 to width - 1, so x < width, never x <= width. Returning a fresh array keeps the caller's head unchanged, which matters as soon as the snake keeps that same array in its body.

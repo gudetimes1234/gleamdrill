@@ -1,0 +1,4 @@
+@kind Two Pointers
+@big-o O(n) time · O(1) space
+@order 2
+Give ahead a k-node lead, then move both one step at a time. When ahead falls off the end, behind is k nodes from it. One pass and no length; amp14's swap starts the same way, stopping one node earlier.

@@ -1,0 +1,4 @@
+@kind every With an Index
+@big-o O(1) time · O(1) space
+@order 1
+every hands the callback each element and its index, so value === b[i] checks the arrays element by element. It works for any length, which a point does not need.

@@ -1,0 +1,4 @@
+@kind Set has
+@big-o O(1) time · O(1) space
+@order 2
+Build the same key the Set was filled with and ask has. A Set lookup costs the same however long the snake grows, which is why amp11 keeps one.

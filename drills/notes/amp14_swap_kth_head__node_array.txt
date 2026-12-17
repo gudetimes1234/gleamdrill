@@ -1,0 +1,5 @@
+@kind Array of Nodes
+@big-o O(n) time · O(n) space
+@order 1
+@shared/brute-force-baseline
+Push every node into an array, swap slot 0 with slot n - k, then relink every next from the array, with the last one set to null. It moves nodes, not values, and has no adjacent special case because every link is rewritten. It breaks the O(1) memory rule, which is why it is the baseline: say it first, then say what the pointer versions save.

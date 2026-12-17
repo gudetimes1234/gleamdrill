@@ -1,0 +1,4 @@
+@kind Switch
+@big-o O(1) time · O(1) space
+@order 1
+A switch on the direction, changing a copy of x or y. It says the same thing as the table in more lines, and an unknown direction falls through and returns the head unmoved rather than throwing. inBounds is written as two ranges, 0 <= x && x < width, which reads like the maths and puts both edges of each range side by side, so the strict < on the far edge is hard to miss.

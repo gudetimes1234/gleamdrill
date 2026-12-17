@@ -1,0 +1,4 @@
+@kind Array Destructuring
+@big-o O(1) time · O(1) space
+@order 2
+const [dx, dy] = DELTA[dir] names both halves of the pair in one line. The brackets on the left are a pattern, not a new array: element 0 lands in dx and element 1 in dy.

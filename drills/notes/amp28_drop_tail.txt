@@ -1,0 +1,4 @@
+@kind slice With a Negative End
+@big-o O(n) time · O(n) space
+@order 2
+slice(start, end) copies up to but not including end, and a negative end counts from the back: -1 means "stop before the last one". On an empty or one-cell snake it gives []. pop would also drop the tail, but from the caller's array.

@@ -1,0 +1,4 @@
+@kind Guard, Then split
+@big-o O(n) time · O(n) space
+@order 2
+split always returns at least one piece: what is left after the last comma, even when that is nothing. So an empty input needs its own line. Dictionary encoding (amp13) trips on exactly this.

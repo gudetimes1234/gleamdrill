@@ -1,0 +1,4 @@
+@kind Map and Sort
+@big-o O(n + u log u) time · O(u) space
+@order 3
+One pass fills a Map from user id to count, skipping events of the wrong type. Spreading the Map gives [userId, count] pairs, already the shape of the answer. Sort by count descending, and when counts tie, by user id ascending: b[1] - a[1] is 0 on a tie, so || falls through to the id comparison. Compare ids with < rather than subtracting, because they are strings. The sort only touches the u users, not the n events.

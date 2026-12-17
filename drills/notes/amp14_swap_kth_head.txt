@@ -1,0 +1,4 @@
+@kind Two Pointers, One Pass
+@big-o O(n) time · O(1) space
+@order 3
+Send ahead k nodes past the head. If it falls off the end, k == n and the head is its own target. Otherwise move ahead and before together until ahead is the tail: the gap never changes, so before stops on the node whose next is the target. In general three links change: before.next = head, head.next = target.next, target.next = the old head.next. When the target is the second node, before is the head itself, and the general order leaves the target pointing at itself. Handle it apart: head.next = target.next, target.next = head. Return target as the new head.

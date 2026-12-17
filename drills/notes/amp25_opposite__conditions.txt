@@ -1,0 +1,4 @@
+@kind Spelled Out
+@big-o O(1) time · O(1) space
+@order 1
+Every pair as its own condition. Correct, but each pair is written twice over and a typo in one line hides well.

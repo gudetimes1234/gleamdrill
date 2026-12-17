@@ -1,0 +1,4 @@
+@kind split, Then Rejoin
+@big-o O(n) time · O(n) space
+@order 1
+Split on every colon, keep the first piece, and glue the rest back with the colons they lost. With no colon, rest is [] and joins to "".

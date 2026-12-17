@@ -1,0 +1,4 @@
+@kind Map With size
+@big-o O(n) time · O(u) space
+@order 2
+A Map remembers insertion order, so the first time a word is set is its place in the dictionary. Before the set, index.size is how many words came earlier, which is the new word's index. Check has first or a repeat would move.

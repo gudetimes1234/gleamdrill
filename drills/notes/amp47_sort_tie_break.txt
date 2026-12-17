@@ -1,0 +1,4 @@
+@kind Comparator With ||
+@big-o O(u log u) time · O(1) extra space
+@order 2
+A comparator returns a negative number to put a first. b[1] - a[1] sorts counts high to low and is 0 on a tie, and 0 is falsy, so || moves on to the id. localeCompare returns the negative, zero or positive number a comparator needs for strings.

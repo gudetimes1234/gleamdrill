@@ -1,0 +1,4 @@
+@kind Key Table
+@big-o O(1) time · O(1) space
+@order 2
+A Map from key to direction holds every binding in one place, so adding WASD capitals is one line each, and a Map has no inherited keys, so a press like "constructor" cannot match by accident the way it can on a plain object. Then the checks run in order: a dead game, an unknown key or the same direction returns the game as it is; a reversal is ignored only when there is a neck to run into; anything else returns a new object with the new dir. Spreading the game is what keeps turn pure: writing game.dir = dir would change the caller's state, and a React app comparing references would never see the turn.

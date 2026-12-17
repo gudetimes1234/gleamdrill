@@ -1,0 +1,4 @@
+@kind map(Number)
+@big-o O(n) time · O(n) space
+@order 2
+Number is a function that takes one argument, so it can go straight into map. map(parseInt) calls parseInt("1", 1), base 1, which is NaN: the index lands in the radix slot.

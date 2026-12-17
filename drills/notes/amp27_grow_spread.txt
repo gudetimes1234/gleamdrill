@@ -1,0 +1,4 @@
+@kind Array Spread
+@big-o O(n) time · O(n) space
+@order 2
+...snake inside a new array literal copies the cells in, after head. The old array is left as it was, so the previous game state stays valid. The copy is shallow: the [x, y] cells are shared, which is fine because nothing changes them.

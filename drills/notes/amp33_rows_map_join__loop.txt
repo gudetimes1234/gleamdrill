@@ -1,0 +1,4 @@
+@kind Nested Loops
+@big-o O(w·h) time · O(w·h) space
+@order 1
+Build each line one character at a time and push it. The same work as map and join with the bookkeeping showing.

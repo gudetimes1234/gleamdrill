@@ -1,0 +1,4 @@
+@kind Set of "x,y" Keys
+@big-o O(n) time · O(n) space
+@order 1
+Arrays are compared by reference, so turn each cell into a string key and let a Set do the comparing. The key needs a separator: `${x}${y}` makes [1, 12] and [11, 2] both "112". Building the set is O(n), so for one question it is no faster than a scan; it pays off when the game keeps the set from tick to tick and only adds the head and removes the tail, which makes every collision check O(1). That is the shape Snake Scores uses.

@@ -1,0 +1,4 @@
+@kind For Loop
+@big-o O(n) time · O(1) space
+@order 1
+The starter: return true from inside the loop, false after it. Correct, and three lines longer than the question it answers.

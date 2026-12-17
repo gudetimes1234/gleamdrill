@@ -1,0 +1,4 @@
+@kind Map and ??
+@big-o O(n) time · O(u) space
+@order 2
+get on a missing key is undefined, and undefined + 1 is NaN. ?? 0 turns the first sighting into 0, so one line counts both new and seen users. The Map keeps users in the order they first appear.

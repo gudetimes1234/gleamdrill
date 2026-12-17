@@ -1,0 +1,4 @@
+@kind slice(1)
+@big-o O(n) time · O(n) space
+@order 2
+slice(1) copies everything from index 1 on. An empty or one-item queue gives [], so the game needs no special case when the food runs out.

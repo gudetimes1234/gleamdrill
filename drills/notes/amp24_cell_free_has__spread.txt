@@ -1,0 +1,4 @@
+@kind Spread and includes
+@big-o O(n) time · O(n) space
+@order 1
+Copies the Set into an array and searches it from the front. Same answer, but it throws away the reason for having a Set.

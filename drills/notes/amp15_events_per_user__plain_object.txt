@@ -1,0 +1,4 @@
+@kind Object Tally
+@big-o O(n + u log u) time · O(u) space
+@order 2
+Filter, then reduce into a plain object keyed by user id, and let Object.entries hand back the [userId, count] pairs. Same cost as the Map version. Start the object from Object.create(null) so an id like "constructor" or "__proto__" does not collide with built-in keys, and know that every key comes back as a string: a numeric user_id would turn into "42".

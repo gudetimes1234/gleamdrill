@@ -1,0 +1,4 @@
+@kind for...of
+@big-o O(u) time · O(u) space
+@order 1
+Iterate the Map and destructure each pair. This is what the spread does inside.

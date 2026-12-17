@@ -1,0 +1,4 @@
+@kind Count Then Walk
+@big-o O(n) time · O(1) space
+@order 2
+Two passes. The first counts n; if k == n the target is the head and you return it. The second walks to the node just before the target, at 0-based position n - k - 1. Then relink three pointers, or two when the target is the second node. Same answer as the two pointer version and just as fast in big O; the only cost is reading the list twice, which an interviewer may ask you to avoid.

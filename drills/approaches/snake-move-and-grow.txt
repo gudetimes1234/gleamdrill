@@ -1,0 +1,40 @@
+== nudge
+This is a fix-and-finish: run the starter first and sort the failing cases into groups, one group per bug. Then read move() as one tick in order (move the head, check the walls, check the food, build the new state) and ask which step each group of failures points at.
+== walk
+# Run the starter and group the failures before you edit.
+hint: One case says "threw" instead of giving a value. What does the crash tell you?
+why: It reads food[0] when the queue is empty, and undefined[0] throws. The other red cases come from two more bugs: the snake never grows, and it can walk one cell off the right and bottom edges. Naming the three bugs before you change a line is what the interviewer is watching for.
+# Fix the far wall: valid x is 0 to width - 1.
+hint: The starter checks head[0] > game.width. Which cell does that let through?
+why: x === width. A board with width columns numbers them 0 to width - 1, so x === width is already off the board. The same goes for y and height. The case that catches it is a snake at x = 4 on a 5-wide board moving right.
+code:
+const offBoard = head[0] < 0 || head[1] < 0 || head[0] >= game.width || head[1] >= game.height;
+if (offBoard) return { ...game, status: "dead" };
+# Guard an empty food queue before reading food[0].
+hint: After the last food is eaten, what is game.food[0]?
+why: undefined, and reading undefined[0] throws. Checking food.length first makes "no food left" a tick like any other, which it is: the game goes on.
+code:
+const eats = game.food.length > 0 && same(head, game.food[0]);
+# Keep the tail on a tick that eats.
+hint: What does "grow by one" mean for the tail on this tick?
+why: The tail stays where it was. The starter always drops the last cell, so the head reaches the food and the snake stays the same length. Choosing the body with one ternary (all of it when eating, all but the last cell otherwise) says the rule in one line.
+code:
+const body = eats ? game.snake : game.snake.slice(0, -1);
+# Build a new state, and leave a dead game alone.
+hint: Does anything in your move change game.snake or game.food in place?
+why: slice and spread make new arrays, so nothing does. If you reach for unshift and pop instead, copy the array first, or the caller's snake moves too. A dead game returns itself at the top.
+code:
+if (game.status === "dead") return game;
+return { ...game, snake: [head, ...body], food: eats ? game.food.slice(1) : game.food };
+# Say the edge cases out loud.
+hint: What would you tell the interviewer you checked?
+why: Every direction, every wall at its far edge, eating, eating the last food, no food at all, a one-cell snake, a dead game, and that the input is never changed. Self-collision is left out of this drill on purpose; say where it would go (after the food check, against body).
+== pseudocode
+move(game):
+    if game is dead: return game
+    head = snake[0] moved one cell in game.dir
+    if head is off the board (x < 0, y < 0, x >= width, y >= height):
+        return game with status dead
+    eats = food is not empty and head == food[0]
+    body = eats ? snake : snake without its last cell
+    return new game: snake = [head, ...body], food = eats ? food minus its first : food

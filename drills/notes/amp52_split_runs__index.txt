@@ -1,0 +1,4 @@
+@kind Compare With times[i - 1]
+@big-o O(n) time · O(n) space
+@order 1
+Compare each time with the one before it in the input instead. Same runs; it reads the previous time from times rather than from the run.

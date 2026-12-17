@@ -1,0 +1,4 @@
+@kind Count, Then Walk
+@big-o O(n) time · O(1) space
+@order 1
+Count the nodes, then walk n - k steps from the head. Two passes instead of one, same big O, and the easiest version to get right under pressure.

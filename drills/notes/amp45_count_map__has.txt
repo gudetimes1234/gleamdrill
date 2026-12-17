@@ -1,0 +1,4 @@
+@kind has, Then set
+@big-o O(n) time · O(u) space
+@order 1
+Two branches: bump a user you have seen, start a new one at 1. The ?? version folds them into one line.

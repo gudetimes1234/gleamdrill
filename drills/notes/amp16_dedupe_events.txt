@@ -1,0 +1,4 @@
+@kind Seen Set
+@big-o O(n) time · O(n) space
+@order 2
+Walk the events once with a Set of insert_ids already kept. An id in the Set is a retry, so skip it; otherwise add it and keep the event. Arrival order comes for free because you push in the order you read. An event with no insert_id never touches the Set: there is nothing to match it against, so dropping it would lose real data. This is the same Set the mock-1 store keeps in #seenInsertIds, only scoped to one call.

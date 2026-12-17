@@ -1,0 +1,4 @@
+@kind Array of Seen Ids
+@big-o O(n²) time · O(n) space
+@order 1
+The starter. Correct, but includes walks the whole seen list for every event.

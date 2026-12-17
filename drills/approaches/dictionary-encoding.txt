@@ -1,0 +1,64 @@
+== nudge
+Each word needs a number, and the same word must get the same number every time, in the order words first show up. What structure answers "have I seen this word, and what number did it get?" without scanning everything so far? And for decode, what single character tells you where the dictionary ends?
+== walk
+# Split the input on commas, and handle the empty input first.
+hint: What does "".split(",") give you?
+why: [""], one empty word. Without an early return the empty input would encode as ":0" instead of "". Returning "" up front keeps the rule the prompt states.
+code:
+if (input === "") return "";
+const words = input.split(",");
+# Start with indexOf on the dictionary array, the version you can always write.
+hint: How do you tell a new word from one you have seen, using only the dictionary array?
+why: dictionary.indexOf(word) is -1 for a new word, so push it and use its new position. It is correct, but each lookup scans up to d words, so the whole pass is O(n·d).
+code:
+const dictionary = [];
+const indices = [];
+for (const word of words) {
+  let index = dictionary.indexOf(word);
+  if (index === -1) {
+    index = dictionary.length;
+    dictionary.push(word);
+  }
+  indices.push(index);
+}
+# Improve: keep a Map from word to index next to the array.
+hint: Why keep the array at all once you have the Map?
+why: The Map makes each lookup O(1), and the array keeps the dictionary in order of first appearance for the output. A new word's index is dictionary.length at the moment you push it.
+code:
+const index = new Map();
+for (const word of words) {
+  if (!index.has(word)) {
+    index.set(word, dictionary.length);
+    dictionary.push(word);
+  }
+  indices.push(index.get(word));
+}
+# Join the two parts: the dictionary with commas, a colon, the indices with commas.
+hint: Why is a colon safe as the separator between the two parts?
+why: Words never hold a colon, so decode can split on it and know the left side is the dictionary and the right side is the indices.
+code:
+return dictionary.join(",") + ":" + indices.join(",");
+# Decode: split once on the colon, then map each index back through the dictionary.
+hint: What goes wrong if you read the index part one character at a time?
+why: Index 10 would read as 1 then 0. Split the index part on commas and turn each piece into a number, so any index works.
+code:
+if (compressed === "") return "";
+const [dictionaryPart, indexPart] = compressed.split(":");
+const dictionary = dictionaryPart.split(",");
+return indexPart.split(",").map((i) => dictionary[Number(i)]).join(",");
+# Edge cases: one word, all the same, all different, words that are prefixes of each other.
+hint: Why do "a" and "ab" never get confused?
+why: You compare whole words after splitting, never substrings, so "a" and "ab" are different keys. A solution built on string replace would break here, which is a good reason to split first.
+== pseudocode
+encode(input):
+    if input is empty: return ""
+    dictionary = [], index = map word -> position, indices = []
+    for each word in input split on ",":
+        if word not in index: index[word] = length of dictionary, append word to dictionary
+        append index[word] to indices
+    return dictionary joined by "," + ":" + indices joined by ","
+decode(compressed):
+    if compressed is empty: return ""
+    split on ":" into dictionary part and index part
+    dictionary = dictionary part split on ","
+    return each number in index part, looked up in dictionary, joined by ","

@@ -187,3 +187,14 @@ merge-settings	Merge Settings
 next-light	Next Light
 parse-command	Parse Command
 parse-config-safely	Parse Config Safely
+snake-next-head	Snake: Next Head
+snake-turn-keys	Snake: Turn Keys
+snake-move-and-grow	Snake: Move and Grow
+snake-bite-your-tail	Snake: Bite Your Tail
+snake-scores	Snake Scores
+snake-draw-the-board	Snake: Draw the Board
+dictionary-encoding	Dictionary Encoding
+swap-kth-from-end-with-head	Swap Kth From End With Head
+events-per-user	Events Per User
+dedupe-events	Dedupe Events
+sessionize	Sessionize

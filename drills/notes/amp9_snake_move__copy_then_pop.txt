@@ -1,0 +1,4 @@
+@kind Copy, Then Push and Pop
+@big-o O(n) per tick · O(n) space
+@order 1
+The version most people write in a hurry, made safe: copy the snake once, unshift the new head and pop the tail unless it eats. unshift and pop change an array in place, so the copy is what keeps the caller's game unchanged; without slice() this would move the snake behind the caller's back. food[0] ?? [] turns an empty queue into a pair of undefined coordinates that match nothing, instead of a crash. An if-chain on the direction stands in for the table.

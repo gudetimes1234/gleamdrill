@@ -1,0 +1,5 @@
+@kind Array Scan
+@big-o O(n) per move · O(n) space
+@order 1
+@shared/brute-force-baseline
+The snake as a head-first array, rebuilt every move: the body after the move is the whole snake when it eats and the snake without its tail otherwise, and a bite is a some() over that body. It is the move() and hitsBody() drills glued together, which makes it the quickest correct version to write. Each move scans and copies the snake, so a long game costs O(moves × length); the queue and set bring that down to O(1) a move.

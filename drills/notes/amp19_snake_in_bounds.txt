@@ -1,0 +1,4 @@
+@kind Four Comparisons
+@big-o O(1) time · O(1) space
+@order 2
+Columns run from 0 to width - 1, so x < width says the same thing without the - 1. Writing >= 0 and < width as a pair is the habit that stops off-by-one bugs at the edges.

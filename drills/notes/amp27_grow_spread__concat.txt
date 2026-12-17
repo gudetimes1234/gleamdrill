@@ -1,0 +1,4 @@
+@kind concat
+@big-o O(n) time · O(n) space
+@order 1
+concat also builds a new array and leaves both inputs alone. It is the pre-spread way to write the same thing.

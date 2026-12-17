@@ -1,0 +1,48 @@
+== nudge
+A session belongs to one user, so start by getting each user's events on their own, in time order. Then walk them with one open session: when does the next event join it, and when does it close it and start another?
+== walk
+# Group each user's event times into their own array.
+hint: Why collect times into new arrays instead of sorting the events you were given?
+why: Sorting the input in place changes the caller's array. Arrays you built yourself are yours to sort.
+code:
+const byUser = new Map();
+for (const event of events) {
+  const times = byUser.get(event.user_id);
+  if (times) times.push(event.time);
+  else byUser.set(event.user_id, [event.time]);
+}
+# Visit users in id order and sort each user's times.
+hint: Why does sort need a comparator for the times but not for the user ids?
+why: Without one, sort compares as strings, so 100 would come before 20. User ids are strings already, so the default order is the one you want.
+code:
+for (const userId of [...byUser.keys()].sort()) {
+  const times = byUser.get(userId).sort((a, b) => a - b);
+}
+# Open a session at the first time, then extend it or close it at each later time.
+hint: Is the gap measured from the session's start or from the previous event?
+why: From the previous event, which is the session's end so far. Events at minutes 0, 20, 40 and 60 with a 30-minute gap are one session, even though 60 is far from 0.
+code:
+let current = { userId, start: times[0], end: times[0], count: 1 };
+for (const time of times.slice(1)) {
+  if (time - current.end > gapMs) {
+    result.push(current);
+    current = { userId, start: time, end: time, count: 1 };
+  } else {
+    current.end = time;
+    current.count++;
+  }
+}
+result.push(current);
+# Edge cases: empty input, one event, a gap of exactly gapMs, two events at the same time.
+hint: A gap of exactly gapMs: same session or a new one?
+why: Same session. The rule says a new one starts only when the gap is more than gapMs, so the test is > and not >=. One event is a session whose start and end are equal, and two events at the same time both count.
+== pseudocode
+group event times by user (new arrays)
+for each user, in id order:
+    sort their times ascending
+    open a session at the first time
+    for each later time:
+        if time - session.end > gapMs: close it, open a new one at time
+        else: session.end = time, session.count += 1
+    close the last session
+return the closed sessions

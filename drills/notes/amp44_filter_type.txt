@@ -1,0 +1,4 @@
+@kind filter
+@big-o O(n) time · O(n) space
+@order 2
+filter keeps the elements its callback returns true for, in order, in a new array. The callback is the if from the loop and nothing else.

@@ -1,0 +1,4 @@
+@kind Backwards Loop
+@big-o O(n) time · O(n) space
+@order 1
+The same walk from the back, with a counting loop. Each new node points at the list built so far.

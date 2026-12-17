@@ -1,0 +1,4 @@
+@kind split, Then filter
+@big-o O(n) time · O(n) space
+@order 1
+Throw the empty pieces away after splitting. Fine here because a word is never empty, but it would also hide a real "a,,b" in the input.

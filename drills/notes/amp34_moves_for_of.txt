@@ -1,0 +1,4 @@
+@kind for...of Over a String
+@big-o O(n) time · O(1) space
+@order 2
+for...of works on anything iterable, and a string yields its characters. No index to declare, bound or get off by one. for...in would give you the indexes, as strings, which is the classic mix-up.

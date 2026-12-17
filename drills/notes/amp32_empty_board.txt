@@ -1,0 +1,4 @@
+@kind Array.from With a Length
+@big-o O(w·h) time · O(w·h) space
+@order 2
+Array.from({ length: height }, fn) calls fn once per row, so every row is a fresh array. Array(height).fill(row) would put the same row object in every slot, and painting one cell would paint the whole column.

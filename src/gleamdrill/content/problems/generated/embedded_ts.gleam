@@ -4,6 +4,1275 @@
 import gleamdrill/content/problem.{Check}
 import gleamdrill/content/problems/generated/embedded.{type Embedded, Embedded}
 
+pub fn amp10_snake_bite() -> Embedded {
+  Embedded(
+    solutions: [
+      #(
+        "Set of \"x,y\" Keys",
+        "O(n) time · O(n) space",
+        "Arrays are compared by reference, so turn each cell into a string key and let a Set do the comparing. The key needs a separator: `${x}${y}` makes [1, 12] and [11, 2] both \"112\". Building the set is O(n), so for one question it is no faster than a scan; it pays off when the game keeps the set from tick to tick and only adds the head and removes the tail, which makes every collision check O(1). That is the shape Snake Scores uses.",
+        "// The comma matters: without it [1, 12] and [11, 2] would both be \"112\".
+const key = ([x, y]) => `${x},${y}`;
+
+export function hitsBody(snake, head, eating) {
+  const occupied = new Set(snake.map(key));
+  if (!eating) occupied.delete(key(snake[snake.length - 1]));
+  return occupied.has(key(head));
+}",
+      ),
+      #(
+        "Body After the Move",
+        "O(n) time · O(n) space",
+        "Check against the body as it will be once the move is done: the whole snake when eating, the snake without its tail otherwise. With that one choice the \"tail leaves\" rule needs no special case. The comparison is by coordinates, because two arrays with the same numbers are still different objects: snake.includes(head) is always false. slice copies, so the snake you were given is not touched; snake.pop() would have been shorter and wrong.",
+        "const same = (a, b) => a[0] === b[0] && a[1] === b[1];
+
+export function hitsBody(snake, head, eating) {
+  // The body after the move: the tail stays only when the snake eats.
+  const body = eating ? snake : snake.slice(0, -1);
+  return body.some((cell) => same(cell, head));
+}",
+      ),
+    ],
+    check: Check(
+      signature: "export function hitsBody(snake, head, eating)",
+      starter: "// hitsBody(snake, head, eating) says whether the snake bites itself on this
+// move. snake is its cells before the move, head first, each [x, y]; head is
+// the cell the head is about to move into; eating is true when that cell has
+// the food.
+//
+// Return true when head lands on a cell the body will still occupy after the
+// move. On a move that does not eat, the tail leaves its cell this tick, so
+// moving into the current tail cell is fine. On a move that eats, the tail
+// stays, so the same move is a bite.
+//
+// Do not change the snake you were given.
+export function hitsBody(snake, head, eating) {
+  // todo
+  return false;
+}",
+      harness: "import * as solution from \"./solution\";
+
+const show = (v: unknown) => JSON.stringify(v) ?? \"undefined\";
+
+function attempt(f: () => unknown): string {
+  try {
+    return show(f());
+  } catch (error) {
+    return `threw ${error}`;
+  }
+}
+
+type Point = [number, number];
+
+// A snake heading left that has curled round on itself:
+//   . . . .
+//   . H o .
+//   . t o .      H head at [1, 1], t tail at [1, 2]
+//   . . . .
+const curl: Point[] = [[1, 1], [2, 1], [2, 2], [1, 2]];
+
+export function run(): [string, string, string][] {
+  if (typeof solution.hitsBody !== \"function\") throw new Error(\"__signature_mismatch__\");
+  const hits = (snake: Point[], head: Point, eating: boolean) => () => solution.hitsBody(snake, head, eating);
+  const long: Point[] = [[2, 2], [1, 2], [0, 2], [0, 3], [1, 3], [2, 3], [3, 3]];
+  return [
+    [\"an empty cell is no hit\", show(false), attempt(hits(curl, [1, 0], false))],
+    [\"landing on the neck is a hit\", show(true), attempt(hits(curl, [2, 1], false))],
+    [\"landing in the middle of the body is a hit\", show(true), attempt(hits(long, [1, 3], false))],
+    [\"moving into the tail cell is fine when not eating\", show(false), attempt(hits(curl, [1, 2], false))],
+    [\"moving into the tail cell is a bite when eating\", show(true), attempt(hits(curl, [1, 2], true))],
+    [\"a two-cell snake turning back onto its tail is safe\", show(false), attempt(hits([[1, 0], [0, 0]], [0, 0], false))],
+    [\"the same turn while eating is a bite\", show(true), attempt(hits([[1, 0], [0, 0]], [0, 0], true))],
+    [
+      \"eating on an empty cell is no hit\",
+      show(false),
+      attempt(hits(curl, [0, 1], true)),
+    ],
+    [
+      \"a one-cell snake never bites itself without eating\",
+      show(false),
+      attempt(hits([[3, 3]], [3, 3], false)),
+    ],
+    [
+      \"x and y are not interchangeable: [2, 0] is not [0, 2]\",
+      show(false),
+      attempt(hits([[1, 2], [0, 2], [0, 3]], [2, 0], false)),
+    ],
+    [
+      \"[1, 12] and [11, 2] are different cells\",
+      show(false),
+      attempt(hits([[11, 3], [11, 2], [10, 2]], [1, 12], false)),
+    ],
+    [
+      \"hitsBody does not change the snake it was given\",
+      show(curl),
+      attempt(() => {
+        const given: Point[] = JSON.parse(JSON.stringify(curl));
+        solution.hitsBody(given, [1, 2], false);
+        solution.hitsBody(given, [1, 2], true);
+        return given;
+      }),
+    ],
+  ];
+}",
+      graded: True,
+    ),
+  )
+}
+
+pub fn amp11_snake_scores() -> Embedded {
+  Embedded(
+    solutions: [
+      #(
+        "Array Scan",
+        "O(n) per move · O(n) space",
+        "The honest baseline the clever version has to beat. It is the problem statement written out, so it is the one you can always reach for when the optimisation will not come — and having it next to the fast version makes clear exactly what the fast version buys.
+
+The snake as a head-first array, rebuilt every move: the body after the move is the whole snake when it eats and the snake without its tail otherwise, and a bite is a some() over that body. It is the move() and hitsBody() drills glued together, which makes it the quickest correct version to write. Each move scans and copies the snake, so a long game costs O(moves × length); the queue and set bring that down to O(1) a move.",
+        "export function snakeScores(width, height, food, moves) {
+  let snake = [[0, 0]]; // head first
+  let eaten = 0;
+  const scores = [];
+  for (const move of moves) {
+    if (scores.at(-1) === -1) {
+      scores.push(-1);
+      continue;
+    }
+    let [x, y] = snake[0];
+    if (move === \"U\") y--;
+    if (move === \"D\") y++;
+    if (move === \"L\") x--;
+    if (move === \"R\") x++;
+    const next = food[eaten];
+    const eats = next !== undefined && next[0] === x && next[1] === y;
+    const body = eats ? snake : snake.slice(0, -1);
+    const offBoard = x < 0 || y < 0 || x >= width || y >= height;
+    if (offBoard || body.some(([bx, by]) => bx === x && by === y)) {
+      scores.push(-1);
+      continue;
+    }
+    if (eats) eaten++;
+    snake = [[x, y], ...body];
+    scores.push(eaten);
+  }
+  return scores;
+}",
+      ),
+      #(
+        "Queue and Occupancy Set",
+        "O(1) per move · O(n) space",
+        "The standard answer to LeetCode 353. The body is a queue from tail to head: a new head is pushed on the end, and the tail is taken from the front by moving an index forward, so no array is ever shifted. A Set of \"x,y\" keys mirrors the queue, so the bite check is one has(). The order inside a move is the whole trick: wall first, then decide whether it eats, then take the tail out of the set if it does not, and only then check the set for the new head. That order is what lets the snake move into the cell its tail is leaving. Once the game is over, the flag turns every later move into -1.",
+        "const STEP = { U: [0, -1], D: [0, 1], L: [-1, 0], R: [1, 0] };
+const key = (x, y) => `${x},${y}`;
+
+export function snakeScores(width, height, food, moves) {
+  // body runs tail to head; cells before `tail` have already left the board.
+  const body = [[0, 0]];
+  let tail = 0;
+  const occupied = new Set([key(0, 0)]);
+  let eaten = 0;
+  let over = false;
+  const scores = [];
+
+  for (const move of moves) {
+    if (over) {
+      scores.push(-1);
+      continue;
+    }
+    const [hx, hy] = body[body.length - 1];
+    const [dx, dy] = STEP[move];
+    const x = hx + dx;
+    const y = hy + dy;
+    if (x < 0 || y < 0 || x >= width || y >= height) {
+      over = true;
+      scores.push(-1);
+      continue;
+    }
+    const eats = eaten < food.length && food[eaten][0] === x && food[eaten][1] === y;
+    if (eats) {
+      eaten++;
+    } else {
+      const [tx, ty] = body[tail++];
+      occupied.delete(key(tx, ty));
+    }
+    if (occupied.has(key(x, y))) {
+      over = true;
+      scores.push(-1);
+      continue;
+    }
+    body.push([x, y]);
+    occupied.add(key(x, y));
+    scores.push(eaten);
+  }
+  return scores;
+}",
+      ),
+    ],
+    check: Check(
+      signature: "export function snakeScores(width, height, food, moves)",
+      starter: "// Play a whole game of Snake from a list of moves (LeetCode 353, \"Design
+// Snake Game\", as one function, with points as [x, y]; row 0 is the top).
+//
+// The board is width by height. The snake starts as one cell at [0, 0].
+// food is a list of [x, y] cells that appear one at a time: food[0] first,
+// then food[1] once food[0] is eaten, and so on. moves is a string of
+// \"U\", \"D\", \"L\" and \"R\".
+//
+// Return one number per move: the score (food eaten so far) after that move,
+// or -1 for the move that ends the game and for every move after it. The game
+// ends when the head leaves the board or lands on the body. On a move that
+// does not eat, the tail leaves its cell, so moving into it is fine; on a
+// move that eats, the tail stays.
+export function snakeScores(width, height, food, moves) {
+  // todo
+  return [];
+}",
+      harness: "import * as solution from \"./solution\";
+
+const show = (v: unknown) => JSON.stringify(v) ?? \"undefined\";
+
+function attempt(f: () => unknown): string {
+  try {
+    return show(f());
+  } catch (error) {
+    return `threw ${error}`;
+  }
+}
+
+type Point = [number, number];
+
+export function run(): [string, string, string][] {
+  if (typeof solution.snakeScores !== \"function\") throw new Error(\"__signature_mismatch__\");
+  const play = (width: number, height: number, food: Point[], moves: string) => () =>
+    solution.snakeScores(width, height, food, moves);
+  return [
+    // LeetCode's example, with its [row, col] food turned into [x, y].
+    [\"LeetCode's example\", show([0, 0, 1, 1, 2, -1]), attempt(play(3, 2, [[2, 1], [1, 0]], \"RDRULU\"))],
+    [\"no moves, no scores\", show([]), attempt(play(3, 3, [[1, 0]], \"\"))],
+    [\"no food: the score stays 0\", show([0, 0, 0, 0]), attempt(play(3, 3, [], \"RDLU\"))],
+    [\"the top wall on the first move\", show([-1]), attempt(play(3, 3, [], \"U\"))],
+    [\"the right wall ends it, and every move after is -1\", show([0, -1, -1, -1]), attempt(play(2, 3, [], \"RRDD\"))],
+    [\"y equal to height is off the board\", show([0, 0, -1]), attempt(play(3, 2, [], \"RDD\"))],
+    [
+      \"food appears one at a time: the second is not there until the first is eaten\",
+      show([0, 0, 1, 1, 2]),
+      attempt(play(3, 2, [[2, 1], [1, 0]], \"RRDLU\")),
+    ],
+    [
+      \"a snake that fills the board can chase its own tail\",
+      show([1, 2, 3, 3, 3, 3, 3, 3]),
+      attempt(play(2, 2, [[1, 0], [1, 1], [0, 1]], \"RDLURDLU\")),
+    ],
+    [
+      \"biting the body ends it\",
+      show([1, 2, 3, 4, -1, -1]),
+      attempt(play(3, 3, [[1, 0], [2, 0], [2, 1], [1, 1]], \"RRDLUR\")),
+    ],
+    [
+      \"a two-cell snake can turn straight back onto its tail\",
+      show([1, 1, 1]),
+      attempt(play(3, 1, [[1, 0]], \"RLR\")),
+    ],
+    [\"a one-cell snake can turn straight back\", show([0, 0, 0]), attempt(play(3, 3, [], \"RLR\"))],
+    [
+      \"eating every food, then playing on\",
+      show([1, 2, 2, 2]),
+      attempt(play(4, 2, [[1, 0], [2, 0]], \"RRRD\")),
+    ],
+  ];
+}",
+      graded: True,
+    ),
+  )
+}
+
+pub fn amp12_snake_render() -> Embedded {
+  Embedded(
+    solutions: [
+      #(
+        "Per-Cell Lookup",
+        "O(width × height + n) time · O(n) space",
+        "Walk every cell and ask what is on it, in order of who wins: the head (H, or X when dead), then the body, then the food, then a dot. A Set of \"x,y\" keys makes the body check O(1), and food[0] is one key, null when there is no food. The precedence is written as the order of the if-statements, which is easy to read and to change, and the strings are built row by row with no grid to index.",
+        "const key = (x, y) => `${x},${y}`;
+
+export function render(game) {
+  const { width, height, snake, food, status } = game;
+  const head = key(...snake[0]);
+  const body = new Set(snake.slice(1).map(([x, y]) => key(x, y)));
+  const meal = food.length > 0 ? key(...food[0]) : null;
+
+  // Ask each cell what is on it, in order of who wins.
+  const cell = (x, y) => {
+    const k = key(x, y);
+    if (k === head) return status === \"dead\" ? \"X\" : \"H\";
+    if (body.has(k)) return \"o\";
+    if (k === meal) return \"*\";
+    return \".\";
+  };
+
+  const rows = [];
+  for (let y = 0; y < height; y++) {
+    let row = \"\";
+    for (let x = 0; x < width; x++) row += cell(x, y);
+    rows.push(row);
+  }
+  return rows;
+}",
+      ),
+      #(
+        "Grid Fill",
+        "O(width × height + n) time · O(width × height) space",
+        "Make a height × width grid of dots, then paint on it back to front: the food, the body, and the head last, so the head wins a cell it shares with the food. grid[y][x] is the line to say out loud: rows come first, so y picks the row and x the column. Array.from with a function builds a new row for each line; Array(height).fill(Array(width)) would put the same row on every line, and painting one cell would paint a whole column. Join each row into a string at the end.",
+        "export function render(game) {
+  const { width, height, snake, food, status } = game;
+  const grid = Array.from({ length: height }, () => Array(width).fill(\".\"));
+  // Paint back to front: whatever is drawn last wins its cell.
+  if (food.length > 0) {
+    const [fx, fy] = food[0];
+    grid[fy][fx] = \"*\";
+  }
+  for (const [x, y] of snake.slice(1)) grid[y][x] = \"o\";
+  const [hx, hy] = snake[0];
+  grid[hy][hx] = status === \"dead\" ? \"X\" : \"H\";
+  return grid.map((row) => row.join(\"\"));
+}",
+      ),
+    ],
+    check: Check(
+      signature: "export function render(game)",
+      starter: "// Draw a snake game as text. A game is { width, height, snake, dir, food,
+// status }: snake is a list of [x, y] cells, head first, and row 0 is the
+// top; food[0] is the food on the board; status is \"playing\" or \"dead\".
+//
+// render(game) returns height strings (one per row, top row first), each
+// width characters long:
+//   \".\"  an empty cell
+//   \"H\"  the head, or \"X\" instead when status is \"dead\"
+//   \"o\"  every other snake cell
+//   \"*\"  food[0] only; the rest of the food is not on the board yet
+// The head is drawn over the food when they share a cell. Do not change the
+// game you were given.
+export function render(game) {
+  // todo
+  return [];
+}",
+      harness: "import * as solution from \"./solution\";
+
+const show = (v: unknown) => JSON.stringify(v) ?? \"undefined\";
+
+function attempt(f: () => unknown): string {
+  try {
+    return show(f());
+  } catch (error) {
+    return `threw ${error}`;
+  }
+}
+
+type Point = [number, number];
+type Game = {
+  width: number;
+  height: number;
+  snake: Point[];
+  dir: \"up\" | \"down\" | \"left\" | \"right\";
+  food: Point[];
+  status: \"playing\" | \"dead\";
+};
+
+const game = (width: number, height: number, snake: Point[], food: Point[] = [], status: Game[\"status\"] = \"playing\"): Game => ({
+  width,
+  height,
+  snake,
+  dir: \"right\",
+  food,
+  status,
+});
+
+export function run(): [string, string, string][] {
+  if (typeof solution.render !== \"function\") throw new Error(\"__signature_mismatch__\");
+  const draw = (g: Game) => () => solution.render(g);
+  return [
+    [\"a one-cell snake in the top-left corner\", show([\"H..\", \"...\"]), attempt(draw(game(3, 2, [[0, 0]])))],
+    [\"rows are y and columns are x\", show([\"....\", \"...H\"]), attempt(draw(game(4, 2, [[3, 1]])))],
+    [\"the body is drawn as o\", show([\"....\", \"ooH.\", \"....\"]), attempt(draw(game(4, 3, [[2, 1], [1, 1], [0, 1]])))],
+    [
+      \"a bent snake\",
+      show([\".H.\", \".oo\", \"..o\"]),
+      attempt(draw(game(3, 3, [[1, 0], [1, 1], [2, 1], [2, 2]]))),
+    ],
+    [
+      \"only food[0] is on the board\",
+      show([\"*..\", \".H.\", \"...\"]),
+      attempt(draw(game(3, 3, [[1, 1]], [[0, 0], [2, 2]]))),
+    ],
+    [\"no food, no star\", show([\"...\", \"oH.\", \"...\"]), attempt(draw(game(3, 3, [[1, 1], [0, 1]], [])))],
+    [
+      \"a dead snake shows X for its head\",
+      show([\"*..\", \".oX\"]),
+      attempt(draw(game(3, 2, [[2, 1], [1, 1]], [[0, 0]], \"dead\"))),
+    ],
+    [
+      \"the head is drawn over the food\",
+      show([\"oH.\", \"...\"]),
+      attempt(draw(game(3, 2, [[1, 0], [0, 0]], [[1, 0], [2, 1]]))),
+    ],
+    [\"a 1 by 1 board\", show([\"H\"]), attempt(draw(game(1, 1, [[0, 0]])))],
+    [\"one long row\", show([\"*...oH\"]), attempt(draw(game(6, 1, [[5, 0], [4, 0]], [[0, 0]])))],
+    [
+      \"the bottom-right corner\",
+      show([\".....\", \".....\", \"....o\", \"*...H\"]),
+      attempt(draw(game(5, 4, [[4, 3], [4, 2]], [[0, 3]]))),
+    ],
+    [
+      \"render does not change the game it was given\",
+      show(game(3, 2, [[1, 0], [0, 0]], [[2, 1], [0, 1]])),
+      attempt(() => {
+        const given = game(3, 2, [[1, 0], [0, 0]], [[2, 1], [0, 1]]);
+        solution.render(given);
+        return given;
+      }),
+    ],
+  ];
+}",
+      graded: True,
+    ),
+  )
+}
+
+pub fn amp13_dictionary_encoding() -> Embedded {
+  Embedded(
+    solutions: [
+      #(
+        "Array indexOf",
+        "O(n·d) time · O(n) space",
+        "The honest baseline the clever version has to beat. It is the problem statement written out, so it is the one you can always reach for when the optimisation will not come — and having it next to the fast version makes clear exactly what the fast version buys.
+
+Keep the dictionary as a plain array and ask it dictionary.indexOf(word) for every word. The array is the output order for free, and -1 tells you the word is new. The cost is the scan: with d unique words each lookup is O(d), so n words cost O(n·d), which turns quadratic when most words are distinct. decode is already linear and is the same as in the Map version.",
+        "export function encode(input) {
+  if (input === \"\") return \"\";
+  const dictionary = [];
+  const indices = [];
+  for (const word of input.split(\",\")) {
+    // A linear scan of the dictionary for every word: O(d) each time.
+    let index = dictionary.indexOf(word);
+    if (index === -1) {
+      index = dictionary.length;
+      dictionary.push(word);
+    }
+    indices.push(index);
+  }
+  return dictionary.join(\",\") + \":\" + indices.join(\",\");
+}
+
+export function decode(compressed) {
+  if (compressed === \"\") return \"\";
+  const [dictionaryPart, indexPart] = compressed.split(\":\");
+  const dictionary = dictionaryPart.split(\",\");
+  return indexPart
+    .split(\",\")
+    .map((index) => dictionary[Number(index)])
+    .join(\",\");
+}",
+      ),
+      #(
+        "Map Word to Index",
+        "O(n) time · O(n) space",
+        "Keep two things side by side: the dictionary array, which fixes the output order, and a Map from word to its position, which answers \"seen it, and where?\" in O(1). A new word gets index dictionary.length and is pushed; a known word reuses its index. Join the dictionary with commas, add a colon, join the indices with commas. decode splits once on the colon (words never hold one), splits both halves on commas, and maps each index back through the dictionary with Number(index), so \"10\" reads as ten and not as \"1\" then \"0\". Say the empty input rule out loud: \"\".split(\",\") is [\"\"], so without the early return you would encode \"\" as \":0\".",
+        "export function encode(input) {
+  if (input === \"\") return \"\";
+  const dictionary = [];
+  const index = new Map(); // word -> its position in dictionary
+  const indices = [];
+  for (const word of input.split(\",\")) {
+    if (!index.has(word)) {
+      index.set(word, dictionary.length);
+      dictionary.push(word);
+    }
+    indices.push(index.get(word));
+  }
+  return dictionary.join(\",\") + \":\" + indices.join(\",\");
+}
+
+export function decode(compressed) {
+  if (compressed === \"\") return \"\";
+  // Words never hold a colon, so the first one is the only one.
+  const [dictionaryPart, indexPart] = compressed.split(\":\");
+  const dictionary = dictionaryPart.split(\",\");
+  return indexPart
+    .split(\",\")
+    .map((index) => dictionary[Number(index)])
+    .join(\",\");
+}",
+      ),
+    ],
+    check: Check(
+      signature: "export function encode(input)
+
+export function decode(compressed)",
+      starter: "// The input is words separated by commas. Every word is non-empty and has no
+// comma or colon in it. encode builds a dictionary of the unique words in the
+// order they first appear, swaps each word for its 0-based index, and returns
+// the dictionary joined by commas, a colon, then the indices joined by commas:
+//   \"USA,USA,Mexico,Canada,Mexico\" -> \"USA,Mexico,Canada:0,0,1,2,1\"
+// decode gets only that string and rebuilds the original exactly.
+// An empty input encodes to \"\" and decodes to \"\".
+export function encode(input) {
+  // todo
+  return \"\";
+}
+
+export function decode(compressed) {
+  // todo
+  return \"\";
+}",
+      harness: "import * as solution from \"./solution\";
+
+const show = (v: unknown) => JSON.stringify(v) ?? \"undefined\";
+
+function attempt(f: () => unknown): string {
+  try {
+    return show(f());
+  } catch (error) {
+    return `threw ${error}`;
+  }
+}
+
+const EXAMPLE = \"USA,USA,USA,USA,Mexico,Canada,Mexico,Mexico,Mexico\";
+
+// Inputs that must come back exactly after encode then decode.
+const ROUND_TRIPS: string[] = [
+  EXAMPLE,
+  \"solo\",
+  \"a,a,a,a\",
+  \"x,y,z\",
+  \"\",
+  \"red,green,blue,cyan,magenta,red\",
+  \"a,ab,a,abc,ab\",
+  \"USA,usa,USA\",
+  \"w0,w1,w2,w3,w4,w5,w6,w7,w8,w9,w10,w11,w10,w0\",
+];
+
+export function run(): [string, string, string][] {
+  if (typeof solution.encode !== \"function\") throw new Error(\"__signature_mismatch__\");
+  if (typeof solution.decode !== \"function\") throw new Error(\"__signature_mismatch__\");
+  const encode = (input: string) => () => solution.encode(input);
+  const decode = (compressed: string) => () => solution.decode(compressed);
+  return [
+    [\"encode the example\", show(\"USA,Mexico,Canada:0,0,0,0,1,2,1,1,1\"), attempt(encode(EXAMPLE))],
+    [\"decode the example\", show(EXAMPLE), attempt(decode(\"USA,Mexico,Canada:0,0,0,0,1,2,1,1,1\"))],
+    [\"encode one word\", show(\"solo:0\"), attempt(encode(\"solo\"))],
+    [\"encode the same word every time\", show(\"a:0,0,0\"), attempt(encode(\"a,a,a\"))],
+    [\"encode all different words\", show(\"x,y,z:0,1,2\"), attempt(encode(\"x,y,z\"))],
+    [\"the dictionary is in order of first appearance, not sorted\", show(\"pear,apple:0,1,0\"), attempt(encode(\"pear,apple,pear\"))],
+    [\"a word repeated far apart gets its first index back\", show(\"red,green,blue,cyan:0,1,2,3,0\"), attempt(encode(\"red,green,blue,cyan,red\"))],
+    [\"words that are prefixes of each other stay apart\", show(\"a,ab,abc:0,1,0,2,1\"), attempt(encode(\"a,ab,a,abc,ab\"))],
+    [\"an empty input encodes to an empty string\", show(\"\"), attempt(encode(\"\"))],
+    [\"an empty string decodes to an empty input\", show(\"\"), attempt(decode(\"\"))],
+    [\"decode an index with two digits\", show(\"k,a,k\"), attempt(decode(\"a,b,c,d,e,f,g,h,i,j,k:10,0,10\"))],
+    [\"every input comes back exactly after a round trip\", show(ROUND_TRIPS), attempt(() => ROUND_TRIPS.map((s) => solution.decode(solution.encode(s))))],
+  ];
+}",
+      graded: True,
+    ),
+  )
+}
+
+pub fn amp14_swap_kth_head() -> Embedded {
+  Embedded(
+    solutions: [
+      #(
+        "Array of Nodes",
+        "O(n) time · O(n) space",
+        "The honest baseline the clever version has to beat. It is the problem statement written out, so it is the one you can always reach for when the optimisation will not come — and having it next to the fast version makes clear exactly what the fast version buys.
+
+Push every node into an array, swap slot 0 with slot n - k, then relink every next from the array, with the last one set to null. It moves nodes, not values, and has no adjacent special case because every link is rewritten. It breaks the O(1) memory rule, which is why it is the baseline: say it first, then say what the pointer versions save.",
+        "export function swapKthWithHead(head, k) {
+  // O(n) memory: hold every node, swap two slots, then relink the lot.
+  const nodes = [];
+  for (let node = head; node !== null; node = node.next) nodes.push(node);
+  const t = nodes.length - k;
+  [nodes[0], nodes[t]] = [nodes[t], nodes[0]];
+  for (let i = 0; i < nodes.length; i++) nodes[i].next = nodes[i + 1] ?? null;
+  return nodes[0];
+}",
+      ),
+      #(
+        "Count Then Walk",
+        "O(n) time · O(1) space",
+        "Two passes. The first counts n; if k == n the target is the head and you return it. The second walks to the node just before the target, at 0-based position n - k - 1. Then relink three pointers, or two when the target is the second node. Same answer as the two pointer version and just as fast in big O; the only cost is reading the list twice, which an interviewer may ask you to avoid.",
+        "export function swapKthWithHead(head, k) {
+  // First pass: count the nodes.
+  let n = 0;
+  for (let node = head; node !== null; node = node.next) n++;
+  if (k === n) return head;
+
+  // Second pass: the target is node n - k (0-based), so stop one before it.
+  let before = head;
+  for (let i = 1; i < n - k; i++) before = before.next;
+  const target = before.next;
+
+  if (before === head) {
+    head.next = target.next;
+    target.next = head;
+    return target;
+  }
+  const afterHead = head.next;
+  before.next = head;
+  head.next = target.next;
+  target.next = afterHead;
+  return target;
+}",
+      ),
+      #(
+        "Two Pointers, One Pass",
+        "O(n) time · O(1) space",
+        "Send ahead k nodes past the head. If it falls off the end, k == n and the head is its own target. Otherwise move ahead and before together until ahead is the tail: the gap never changes, so before stops on the node whose next is the target. In general three links change: before.next = head, head.next = target.next, target.next = the old head.next. When the target is the second node, before is the head itself, and the general order leaves the target pointing at itself. Handle it apart: head.next = target.next, target.next = head. Return target as the new head.",
+        "export function swapKthWithHead(head, k) {
+  // Put ahead k nodes past the head. Null means k == n: the target is the head.
+  let ahead = head;
+  for (let i = 0; i < k; i++) ahead = ahead.next;
+  if (ahead === null) return head;
+
+  // Move both until ahead is the tail. The gap stays k, so before ends one
+  // node short of the k-th from the end: the node whose next is the target.
+  let before = head;
+  while (ahead.next !== null) {
+    ahead = ahead.next;
+    before = before.next;
+  }
+  const target = before.next;
+
+  // Adjacent: the target is the second node, and its before is the head.
+  if (before === head) {
+    head.next = target.next;
+    target.next = head;
+    return target;
+  }
+  const afterHead = head.next;
+  before.next = head;
+  head.next = target.next;
+  target.next = afterHead;
+  return target;
+}",
+      ),
+    ],
+    check: Check(
+      signature: "export function swapKthWithHead(head, k)",
+      starter: "// head is the first node of a singly linked list of { val, next } nodes, and
+// 1 <= k <= n. Swap the k-th node from the end with the head by relinking
+// next pointers: never change a node's val, and use O(1) extra memory.
+// Return the new head. When k == n the target is the head: return it as is.
+//   1 -> 2 -> 3 -> 4 -> 5 -> 6, k = 2  ->  5 -> 2 -> 3 -> 4 -> 1 -> 6
+export function swapKthWithHead(head, k) {
+  // todo
+  return head;
+}",
+      harness: "import * as solution from \"./solution\";
+
+type ListNode = { val: number; next: ListNode | null };
+
+const show = (v: unknown) => JSON.stringify(v) ?? \"undefined\";
+
+function attempt(f: () => unknown): string {
+  try {
+    return show(f());
+  } catch (error) {
+    return `threw ${error}`;
+  }
+}
+
+// Builds the list, swaps, and reads it back as vals. Besides the vals it checks
+// that the original nodes were relinked: none made, none changed, and the
+// nodes themselves (not just their vals) are in the swapped order.
+function swapped(vals: number[], k: number): () => unknown {
+  return () => {
+    const originals: ListNode[] = vals.map((val) => ({ val, next: null }));
+    originals.forEach((node, i) => (node.next = originals[i + 1] ?? null));
+
+    const head = solution.swapKthWithHead(originals[0], k) as ListNode | null;
+
+    const seen: ListNode[] = [];
+    for (let node = head; node !== null && node !== undefined; node = node.next) {
+      seen.push(node);
+      if (seen.length > vals.length) return \"the list loops back on itself\";
+    }
+    if (originals.some((node, i) => node.val !== vals[i])) return \"values were swapped, not nodes\";
+    if (seen.some((node) => !originals.includes(node))) return \"new nodes were made, not relinked\";
+
+    const order = originals.slice();
+    const t = vals.length - k;
+    [order[0], order[t]] = [order[t], order[0]];
+    const result = seen.map((node) => node.val);
+    const sameVals = show(result) === show(order.map((node) => node.val));
+    if (sameVals && seen.some((node, i) => node !== order[i])) return \"right vals, but the nodes did not move\";
+    return result;
+  };
+}
+
+const ONE_TO_SIX = [1, 2, 3, 4, 5, 6];
+
+export function run(): [string, string, string][] {
+  if (typeof solution.swapKthWithHead !== \"function\") throw new Error(\"__signature_mismatch__\");
+  return [
+    [\"k = 1 swaps the head with the tail\", show([6, 2, 3, 4, 5, 1]), attempt(swapped(ONE_TO_SIX, 1))],
+    [\"k = 2 swaps the head with the second to last\", show([5, 2, 3, 4, 1, 6]), attempt(swapped(ONE_TO_SIX, 2))],
+    [\"k = 5: the target is right after the head\", show([2, 1, 3, 4, 5, 6]), attempt(swapped(ONE_TO_SIX, 5))],
+    [\"k = n: the target is the head, nothing changes\", show(ONE_TO_SIX), attempt(swapped(ONE_TO_SIX, 6))],
+    [\"the middle of an odd length list\", show([3, 2, 1, 4, 5]), attempt(swapped([1, 2, 3, 4, 5], 3))],
+    [\"a single node\", show([7]), attempt(swapped([7], 1))],
+    [\"two nodes, k = 1\", show([2, 1]), attempt(swapped([1, 2], 1))],
+    [\"two nodes, k = 2\", show([1, 2]), attempt(swapped([1, 2], 2))],
+    [\"three nodes, k = 1\", show([3, 2, 1]), attempt(swapped([1, 2, 3], 1))],
+    [\"three nodes, k = 2: the target is right after the head\", show([2, 1, 3]), attempt(swapped([1, 2, 3], 2))],
+    [\"a longer list\", show([8, 2, 3, 4, 5, 6, 7, 1, 9, 10]), attempt(swapped([1, 2, 3, 4, 5, 6, 7, 8, 9, 10], 3))],
+    [\"equal vals still have to move as nodes\", show([4, 9, 4, 4]), attempt(swapped([4, 9, 4, 4], 1))],
+  ];
+}",
+      graded: True,
+    ),
+  )
+}
+
+pub fn amp15_events_per_user() -> Embedded {
+  Embedded(
+    solutions: [
+      #(
+        "Brute Force",
+        "O(u·n) time · O(u) space",
+        "List the distinct users, then for each one scan every event again and count theirs. It is the question written out word for word, so it is easy to get right, but u users means u full passes. Write it only if the map version will not come, and say out loud that a map removes the repeated scans.",
+        "export function countByUser(events, eventType) {
+  const wanted = events.filter((event) => eventType === undefined || event.event_type === eventType);
+  const users = [];
+  for (const event of wanted) {
+    if (!users.includes(event.user_id)) users.push(event.user_id);
+  }
+  // For every user, scan the whole list again and count their events.
+  const rows = [];
+  for (const userId of users) {
+    let count = 0;
+    for (const event of wanted) {
+      if (event.user_id === userId) count++;
+    }
+    rows.push([userId, count]);
+  }
+  return rows.sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1));
+}",
+      ),
+      #(
+        "Object Tally",
+        "O(n + u log u) time · O(u) space",
+        "Filter, then reduce into a plain object keyed by user id, and let Object.entries hand back the [userId, count] pairs. Same cost as the Map version. Start the object from Object.create(null) so an id like \"constructor\" or \"__proto__\" does not collide with built-in keys, and know that every key comes back as a string: a numeric user_id would turn into \"42\".",
+        "export function countByUser(events, eventType) {
+  const counts = events
+    .filter((event) => eventType === undefined || event.event_type === eventType)
+    .reduce((tally, event) => {
+      tally[event.user_id] = (tally[event.user_id] ?? 0) + 1;
+      return tally;
+    }, Object.create(null));
+  // Object.entries gives [key, value] pairs, the shape the answer wants.
+  return Object.entries(counts).sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1));
+}",
+      ),
+      #(
+        "Map and Sort",
+        "O(n + u log u) time · O(u) space",
+        "One pass fills a Map from user id to count, skipping events of the wrong type. Spreading the Map gives [userId, count] pairs, already the shape of the answer. Sort by count descending, and when counts tie, by user id ascending: b[1] - a[1] is 0 on a tie, so || falls through to the id comparison. Compare ids with < rather than subtracting, because they are strings. The sort only touches the u users, not the n events.",
+        "export function countByUser(events, eventType) {
+  const counts = new Map();
+  for (const event of events) {
+    if (eventType !== undefined && event.event_type !== eventType) continue;
+    counts.set(event.user_id, (counts.get(event.user_id) ?? 0) + 1);
+  }
+  // Most events first; a tie goes to the smaller user id. Two entries never
+  // share a user id, so the id comparison never has to return 0.
+  return [...counts].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1));
+}",
+      ),
+    ],
+    check: Check(
+      signature: "export function countByUser(events, eventType)",
+      starter: "// Events look like { user_id, event_type, time, insert_id }. Count each user's
+// events, keeping only those whose event_type is eventType when one is given
+// (undefined means every type). Return [[userId, count], ...] with the biggest
+// count first and ties by userId ascending. Do not change the input.
+export function countByUser(events, eventType) {
+  // todo
+  return [];
+}",
+      harness: "import * as solution from \"./solution\";
+
+type Event = { user_id: string; event_type: string; time: number; insert_id?: string };
+
+const show = (v: unknown) => JSON.stringify(v) ?? \"undefined\";
+
+function attempt(f: () => unknown): string {
+  try {
+    return show(f());
+  } catch (error) {
+    return `threw ${error}`;
+  }
+}
+
+// \"u1:view u2:cart\" is u1 did view_item, then u2 did add_to_cart, a minute apart.
+const types: Record<string, string> = { view: \"view_item\", cart: \"add_to_cart\", buy: \"checkout\" };
+const events = (spec: string): Event[] =>
+  spec.split(\" \").filter(Boolean).map((part, i) => {
+    const [user_id, short] = part.split(\":\");
+    return { user_id, event_type: types[short] ?? short, time: 1767603600000 + i * 60000, insert_id: `e${i}` };
+  });
+
+export function run(): [string, string, string][] {
+  if (typeof solution.countByUser !== \"function\") throw new Error(\"__signature_mismatch__\");
+  const count = (spec: string, eventType?: string) => () => solution.countByUser(events(spec), eventType);
+  const unchanged = () => {
+    const input = events(\"u2:view u1:cart u2:buy u1:view\");
+    const before = JSON.stringify(input);
+    solution.countByUser(input, \"view_item\");
+    solution.countByUser(input, undefined);
+    return JSON.stringify(input) === before ? \"unchanged\" : \"changed\";
+  };
+  return [
+    [\"no events\", show([]), attempt(count(\"\"))],
+    [\"one event\", show([[\"u1\", 1]]), attempt(count(\"u1:view\"))],
+    [\"no event type counts every type\", show([[\"u1\", 3], [\"u2\", 1]]), attempt(count(\"u1:view u1:cart u2:view u1:buy\"))],
+    [\"only the given event type\", show([[\"u2\", 2], [\"u1\", 1]]), attempt(count(\"u1:view u2:view u1:cart u2:view u2:cart\", \"view_item\"))],
+    [\"a user with none of that type is left out\", show([[\"u1\", 1]]), attempt(count(\"u1:buy u2:view u2:cart\", \"checkout\"))],
+    [\"a type nobody did gives an empty list\", show([]), attempt(count(\"u1:view u2:cart\", \"refund\"))],
+    [\"most events first\", show([[\"u3\", 3], [\"u1\", 2], [\"u2\", 1]]), attempt(count(\"u1:view u2:view u3:view u1:view u3:view u3:view\"))],
+    [\"a tie goes to the smaller user id\", show([[\"a\", 2], [\"b\", 2], [\"c\", 1]]), attempt(count(\"c:view b:view b:view a:view a:view\"))],
+    [\"ties sort below bigger counts\", show([[\"z\", 3], [\"m\", 1], [\"n\", 1]]), attempt(count(\"n:view z:view m:view z:view z:view\"))],
+    [\"does not change the input\", show(\"unchanged\"), attempt(unchanged)],
+  ];
+}",
+      graded: True,
+    ),
+  )
+}
+
+pub fn amp16_dedupe_events() -> Embedded {
+  Embedded(
+    solutions: [
+      #(
+        "Brute Force",
+        "O(n²) time · O(n) space",
+        "Keep an event when findIndex says it is the first one with its insert_id. One filter line, and it reads like the rule, but findIndex scans from the start for every event, so a batch of n events costs about n²/2 comparisons. Fine for a batch of ten; an SDK sends up to a thousand at a time, and a server sees millions.",
+        "export function dedupe(events) {
+  // Keep an event when it is the first one carrying its insert_id. findIndex
+  // scans from the start every time, which is what makes this O(n²).
+  return events.filter(
+    (event, i) =>
+      event.insert_id === undefined ||
+      events.findIndex((other) => other.insert_id === event.insert_id) === i,
+  );
+}",
+      ),
+      #(
+        "Seen Set",
+        "O(n) time · O(n) space",
+        "Walk the events once with a Set of insert_ids already kept. An id in the Set is a retry, so skip it; otherwise add it and keep the event. Arrival order comes for free because you push in the order you read. An event with no insert_id never touches the Set: there is nothing to match it against, so dropping it would lose real data. This is the same Set the mock-1 store keeps in #seenInsertIds, only scoped to one call.",
+        "export function dedupe(events) {
+  const seen = new Set();
+  const kept = [];
+  for (const event of events) {
+    const id = event.insert_id;
+    // No insert_id: nothing to compare it against, so it always stays.
+    if (id !== undefined) {
+      if (seen.has(id)) continue;
+      seen.add(id);
+    }
+    kept.push(event);
+  }
+  return kept;
+}",
+      ),
+    ],
+    check: Check(
+      signature: "export function dedupe(events)",
+      starter: "// SDKs retry failed sends, so the same event can arrive twice with the same
+// insert_id. Keep the first event for each insert_id, in arrival order. An
+// event with no insert_id is always kept. Return a new array and do not change
+// the input.
+export function dedupe(events) {
+  // todo
+  return [];
+}",
+      harness: "import * as solution from \"./solution\";
+
+type Event = { user_id: string; event_type: string; time: number; insert_id?: string };
+
+const show = (v: unknown) => JSON.stringify(v) ?? \"undefined\";
+
+function attempt(f: () => unknown): string {
+  try {
+    return show(f());
+  } catch (error) {
+    return `threw ${error}`;
+  }
+}
+
+const T = 1767603600000;
+const ev = (insert_id: string | undefined, time: number, user_id = \"u1\", event_type = \"view_item\"): Event =>
+  insert_id === undefined ? { user_id, event_type, time } : { user_id, event_type, time, insert_id };
+
+export function run(): [string, string, string][] {
+  if (typeof solution.dedupe !== \"function\") throw new Error(\"__signature_mismatch__\");
+  const { dedupe } = solution;
+  const a = ev(\"a\", T);
+  const b = ev(\"b\", T + 1000, \"u2\", \"add_to_cart\");
+  const c = ev(\"c\", T + 2000);
+  const aRetry = ev(\"a\", T + 5000);
+  const bare = ev(undefined, T + 3000);
+  const unchanged = () => {
+    const input = [a, aRetry, bare, b, ev(\"b\", T + 9000)];
+    const before = JSON.stringify(input);
+    dedupe(input);
+    return JSON.stringify(input) === before ? \"unchanged\" : \"changed\";
+  };
+  const fresh = () => {
+    const input = [a, b, c];
+    return dedupe(input) === input ? \"same array\" : \"new array\";
+  };
+  return [
+    [\"no events\", show([]), attempt(() => dedupe([]))],
+    [\"one event\", show([a]), attempt(() => dedupe([a]))],
+    [\"no repeats keeps everything in order\", show([a, b, c]), attempt(() => dedupe([a, b, c]))],
+    [\"a retry is dropped\", show([a, b]), attempt(() => dedupe([a, b, { ...a }]))],
+    [\"the first copy wins even when the retry differs\", show([a, b]), attempt(() => dedupe([a, b, aRetry]))],
+    [\"three copies keep one\", show([b, a]), attempt(() => dedupe([b, a, { ...a }, { ...b }, aRetry]))],
+    [\"arrival order is kept, not time order\", show([c, a, b]), attempt(() => dedupe([c, a, b, { ...c }]))],
+    [\"an event with no insert_id is always kept\", show([bare, a, { ...bare }]), attempt(() => dedupe([bare, a, { ...bare }, { ...a }]))],
+    [\"only no-insert_id events\", show([bare, bare, bare]), attempt(() => dedupe([bare, bare, bare]))],
+    [\"returns a new array\", show(\"new array\"), attempt(fresh)],
+    [\"does not change the input\", show(\"unchanged\"), attempt(unchanged)],
+  ];
+}",
+      graded: True,
+    ),
+  )
+}
+
+pub fn amp17_sessions() -> Embedded {
+  Embedded(
+    solutions: [
+      #(
+        "Sort Once and Walk",
+        "O(n log n) time · O(n) space",
+        "Copy the events and sort the copy by user id, then by time. Now each user's events sit together in time order, and one walk does the rest: extend the open session when the event has the same user and a gap of at most gapMs, otherwise open a new one. No grouping step, but the comparator has two keys and the walk has to notice a change of user as well as a long gap. Sorting a copy, not the input, is what keeps the caller's array as it was.",
+        "export function sessions(events, gapMs) {
+  // One sort on a copy puts each user's events together, in time order.
+  const sorted = [...events].sort((a, b) =>
+    a.user_id !== b.user_id ? (a.user_id < b.user_id ? -1 : 1) : a.time - b.time,
+  );
+  const result = [];
+  let current = null;
+  for (const event of sorted) {
+    if (current && current.userId === event.user_id && event.time - current.end <= gapMs) {
+      current.end = event.time;
+      current.count++;
+    } else {
+      // A new user, or too long a gap: open a session. It is already in
+      // result, so later events extend it in place.
+      current = { userId: event.user_id, start: event.time, end: event.time, count: 1 };
+      result.push(current);
+    }
+  }
+  return result;
+}",
+      ),
+      #(
+        "Group Then Sort",
+        "O(n log n) time · O(n) space",
+        "Group each user's times into their own array with a Map, then sort each array. The arrays are new, so sorting them never touches the input. For each user in sorted id order, walk the times keeping one open session: a gap of more than gapMs since the previous event (the session's end, not its start) closes it and opens the next. Each user's sessions come out in start order, so the result needs no final sort. The strict > is the whole boundary rule: exactly gapMs stays in.",
+        "export function sessions(events, gapMs) {
+  // Each user's times in a fresh array, so sorting them leaves the input alone.
+  const byUser = new Map();
+  for (const event of events) {
+    const times = byUser.get(event.user_id);
+    if (times) times.push(event.time);
+    else byUser.set(event.user_id, [event.time]);
+  }
+
+  const result = [];
+  for (const userId of [...byUser.keys()].sort()) {
+    const times = byUser.get(userId).sort((a, b) => a - b);
+    let current = { userId, start: times[0], end: times[0], count: 1 };
+    for (const time of times.slice(1)) {
+      // Measure from the previous event (current.end), not from the start.
+      if (time - current.end > gapMs) {
+        result.push(current);
+        current = { userId, start: time, end: time, count: 1 };
+      } else {
+        current.end = time;
+        current.count++;
+      }
+    }
+    result.push(current);
+  }
+  return result;
+}",
+      ),
+    ],
+    check: Check(
+      signature: "export function sessions(events, gapMs)",
+      starter: "// Group each user's events into sessions by time. Events may arrive out of
+// order. A new session starts when the gap since that user's previous event is
+// more than gapMs; a gap of exactly gapMs stays in the same session. Return
+// [{ userId, start, end, count }] sorted by userId, then start. Do not change
+// the input.
+export function sessions(events, gapMs) {
+  // todo
+  return [];
+}",
+      harness: "import * as solution from \"./solution\";
+
+type Event = { user_id: string; event_type: string; time: number; insert_id?: string };
+type Session = { userId: string; start: number; end: number; count: number };
+
+const show = (v: unknown) => JSON.stringify(v) ?? \"undefined\";
+
+function attempt(f: () => unknown): string {
+  try {
+    return show(f());
+  } catch (error) {
+    return `threw ${error}`;
+  }
+}
+
+// Times are minutes after a fixed instant; the gap is 30 minutes.
+const T = 1767603600000;
+const MIN = 60000;
+const GAP = 30 * MIN;
+const at = (minutes: number) => T + minutes * MIN;
+
+// \"u1@0 u1@10 u2@5\" is u1 at minute 0, u1 at minute 10, u2 at minute 5.
+const events = (spec: string): Event[] =>
+  spec.split(\" \").filter(Boolean).map((part, i) => {
+    const [user_id, minutes] = part.split(\"@\");
+    return { user_id, event_type: \"view_item\", time: at(Number(minutes)), insert_id: `e${i}` };
+  });
+
+const session = (userId: string, start: number, end: number, count: number): Session => ({
+  userId,
+  start: at(start),
+  end: at(end),
+  count,
+});
+
+// Key order is not part of the answer: rebuild each session in one order.
+const tidy = (out: unknown) =>
+  Array.isArray(out)
+    ? out.map((s) => ({ userId: s?.userId, start: s?.start, end: s?.end, count: s?.count }))
+    : out;
+
+export function run(): [string, string, string][] {
+  if (typeof solution.sessions !== \"function\") throw new Error(\"__signature_mismatch__\");
+  const split = (spec: string, gapMs = GAP) => () => tidy(solution.sessions(events(spec), gapMs));
+  const unchanged = () => {
+    const input = events(\"u2@40 u1@0 u2@0 u1@90 u1@10\");
+    const before = JSON.stringify(input);
+    solution.sessions(input, GAP);
+    return JSON.stringify(input) === before ? \"unchanged\" : \"changed\";
+  };
+  const exactlyOver = () => {
+    const input: Event[] = [
+      { user_id: \"u1\", event_type: \"view_item\", time: T },
+      { user_id: \"u1\", event_type: \"view_item\", time: T + GAP + 1 },
+    ];
+    return tidy(solution.sessions(input, GAP));
+  };
+  return [
+    [\"no events\", show([]), attempt(split(\"\"))],
+    [\"one event is a session that starts and ends at once\", show([session(\"u1\", 0, 0, 1)]), attempt(split(\"u1@0\"))],
+    [\"events close together are one session\", show([session(\"u1\", 0, 25, 3)]), attempt(split(\"u1@0 u1@10 u1@25\"))],
+    [\"a long gap starts a new session\", show([session(\"u1\", 0, 10, 2), session(\"u1\", 50, 50, 1)]), attempt(split(\"u1@0 u1@10 u1@50\"))],
+    [\"a gap of exactly gapMs stays in the session\", show([session(\"u1\", 0, 30, 2)]), attempt(split(\"u1@0 u1@30\"))],
+    [\"one ms over gapMs splits\", show([{ userId: \"u1\", start: T, end: T, count: 1 }, { userId: \"u1\", start: T + GAP + 1, end: T + GAP + 1, count: 1 }]), attempt(exactlyOver)],
+    [\"the gap is from the previous event, not the session start\", show([session(\"u1\", 0, 60, 4)]), attempt(split(\"u1@0 u1@20 u1@40 u1@60\"))],
+    [\"out-of-order times are sorted first\", show([session(\"u1\", 0, 20, 3), session(\"u1\", 100, 110, 2)]), attempt(split(\"u1@110 u1@20 u1@0 u1@100 u1@10\"))],
+    [\"two events at the same time both count\", show([session(\"u1\", 5, 5, 2)]), attempt(split(\"u1@5 u1@5\"))],
+    [\"each user has their own sessions, sorted by user id\", show([session(\"a\", 0, 10, 2), session(\"b\", 0, 0, 1), session(\"c\", 0, 0, 1)]), attempt(split(\"c@0 b@0 a@10 a@0\"))],
+    [\"interleaved users do not share a session\", show([session(\"u1\", 0, 60, 3), session(\"u2\", 15, 15, 1), session(\"u2\", 100, 100, 1)]), attempt(split(\"u1@0 u2@15 u1@30 u1@60 u2@100\"))],
+    [\"does not change the input\", show(\"unchanged\"), attempt(unchanged)],
+  ];
+}",
+      graded: True,
+    ),
+  )
+}
+
+pub fn amp18_snake_delta() -> Embedded {
+  Embedded(
+    solutions: [
+      #(
+        "Index Twice",
+        "O(1) time · O(1) space",
+        "The starter. It works, but it looks DELTA[dir] up twice, and [0] and [1] do not say which one is x.",
+        "const DELTA = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
+
+export function step(head, dir) {
+  return [head[0] + DELTA[dir][0], head[1] + DELTA[dir][1]];
+}",
+      ),
+      #(
+        "Array Destructuring",
+        "O(1) time · O(1) space",
+        "const [dx, dy] = DELTA[dir] names both halves of the pair in one line. The brackets on the left are a pattern, not a new array: element 0 lands in dx and element 1 in dy.",
+        "const DELTA = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
+
+export function step(head, dir) {
+  const [dx, dy] = DELTA[dir];
+  return [head[0] + dx, head[1] + dy];
+}",
+      ),
+    ],
+    check: Check(
+      signature: "export function step(head, dir)",
+      starter: "const DELTA = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
+
+// Works. Rewrite it with const [dx, dy] = DELTA[dir].
+export function step(head, dir) {
+  return [head[0] + DELTA[dir][0], head[1] + DELTA[dir][1]];
+}",
+      harness: "import * as solution from \"./solution\";
+
+const show = (v: unknown) => JSON.stringify(v) ?? \"undefined\";
+
+// A case that throws shows the error as its actual value instead of
+// stopping the whole run.
+function attempt(f: () => unknown): string {
+  try {
+    return show(f());
+  } catch (error) {
+    return `threw ${error}`;
+  }
+}
+
+// The style checks read the exported code with its comments taken out. Bun
+// and Sucrase reprint some syntax (`new Map()` can come back as `new Map`,
+// `??` as `_nullishCoalesce(`), so the patterns allow for both.
+const code = Object.values(solution)
+  .filter((value) => typeof value === \"function\")
+  .map(String)
+  .join(\"\\n\")
+  .replace(/\\/\\*[\\s\\S]*?\\*\\//g, \"\")
+  .replace(/\\/\\/.*$/gm, \"\");
+const uses = (pattern: RegExp, what: string): [string, string, string] => [
+  `style: uses ${what}`,
+  \"yes\",
+  pattern.test(code) ? \"yes\" : \"no\",
+];
+const avoids = (pattern: RegExp, what: string): [string, string, string] => [
+  `style: no ${what}`,
+  \"yes\",
+  pattern.test(code) ? \"no\" : \"yes\",
+];
+
+export function run(): [string, string, string][] {
+  if (typeof solution.step !== \"function\") throw new Error(\"__signature_mismatch__\");
+  const { step } = solution;
+  return [
+    [\"up from [2, 2] is [2, 1]\", show([2, 1]), attempt(() => step([2, 2], \"up\"))],
+    [\"right from [0, 0] is [1, 0]\", show([1, 0]), attempt(() => step([0, 0], \"right\"))],
+    [\"left from [0, 3] goes off the board to [-1, 3]\", show([-1, 3]), attempt(() => step([0, 3], \"left\"))],
+    [
+      \"the head it was given is unchanged\",
+      show([4, 4]),
+      attempt(() => {
+        const head = [4, 4];
+        step(head, \"down\");
+        return head;
+      }),
+    ],
+    uses(/(const|let)\\s*\\[\\s*\\w+\\s*,\\s*\\w+\\s*\\]\\s*=\\s*DELTA\\s*\\[/, \"const [dx, dy] = DELTA[dir]\"),
+    avoids(/DELTA\\s*\\[\\s*\\w+\\s*\\]\\s*\\[/, \"DELTA[dir][0]\"),
+  ];
+}",
+      graded: True,
+    ),
+  )
+}
+
+pub fn amp19_snake_in_bounds() -> Embedded {
+  Embedded(
+    solutions: [
+      #(
+        "Off the Board",
+        "O(1) time · O(1) space",
+        "The same test turned around: name the four ways off the board, then negate. This is the shape amp9's move uses, where leaving the board is the case you act on.",
+        "export function inBounds([x, y], width, height) {
+  const offBoard = x < 0 || y < 0 || x >= width || y >= height;
+  return !offBoard;
+}",
+      ),
+      #(
+        "Four Comparisons",
+        "O(1) time · O(1) space",
+        "Columns run from 0 to width - 1, so x < width says the same thing without the - 1. Writing >= 0 and < width as a pair is the habit that stops off-by-one bugs at the edges.",
+        "export function inBounds([x, y], width, height) {
+  return x >= 0 && y >= 0 && x < width && y < height;
+}",
+      ),
+    ],
+    check: Check(
+      signature: "export function inBounds([x, y], width, height)",
+      starter: "// True when [x, y] is on a width-by-height board.
+export function inBounds([x, y], width, height) {
+  // todo
+  return true;
+}",
+      harness: "import * as solution from \"./solution\";
+
+const show = (v: unknown) => JSON.stringify(v) ?? \"undefined\";
+
+// A case that throws shows the error as its actual value instead of
+// stopping the whole run.
+function attempt(f: () => unknown): string {
+  try {
+    return show(f());
+  } catch (error) {
+    return `threw ${error}`;
+  }
+}
+
+// The style checks read the exported code with its comments taken out. Bun
+// and Sucrase reprint some syntax (`new Map()` can come back as `new Map`,
+// `??` as `_nullishCoalesce(`), so the patterns allow for both.
+const code = Object.values(solution)
+  .filter((value) => typeof value === \"function\")
+  .map(String)
+  .join(\"\\n\")
+  .replace(/\\/\\*[\\s\\S]*?\\*\\//g, \"\")
+  .replace(/\\/\\/.*$/gm, \"\");
+const uses = (pattern: RegExp, what: string): [string, string, string] => [
+  `style: uses ${what}`,
+  \"yes\",
+  pattern.test(code) ? \"yes\" : \"no\",
+];
+const avoids = (pattern: RegExp, what: string): [string, string, string] => [
+  `style: no ${what}`,
+  \"yes\",
+  pattern.test(code) ? \"no\" : \"yes\",
+];
+
+export function run(): [string, string, string][] {
+  if (typeof solution.inBounds !== \"function\") throw new Error(\"__signature_mismatch__\");
+  const { inBounds } = solution;
+  return [
+    [
+      \"all four corners of a 5 by 4 board are on it\",
+      show([true, true, true, true]),
+      attempt(() => [inBounds([0, 0], 5, 4), inBounds([4, 0], 5, 4), inBounds([0, 3], 5, 4), inBounds([4, 3], 5, 4)]),
+    ],
+    [\"x equal to width is off the board\", show(false), attempt(() => inBounds([5, 2], 5, 4))],
+    [\"y equal to height is off the board\", show(false), attempt(() => inBounds([2, 4], 5, 4))],
+    [\"a negative x or y is off the board\", show([false, false]), attempt(() => [inBounds([-1, 2], 5, 4), inBounds([2, -1], 5, 4)])],
+    avoids(/(width|height)\\s*-\\s*1/, \"width - 1\"),
+  ];
+}",
+      graded: True,
+    ),
+  )
+}
+
 pub fn amp1_snake() -> Embedded {
   Embedded(
     solutions: [
@@ -313,6 +1582,825 @@ export function run(): [string, string, string][] {
   )
 }
 
+pub fn amp20_same_point() -> Embedded {
+  Embedded(
+    solutions: [
+      #(
+        "every With an Index",
+        "O(1) time · O(1) space",
+        "every hands the callback each element and its index, so value === b[i] checks the arrays element by element. It works for any length, which a point does not need.",
+        "export function samePoint(a, b) {
+  return a.every((value, i) => value === b[i]);
+}",
+      ),
+      #(
+        "Compare Elements",
+        "O(1) time · O(1) space",
+        "=== on two arrays compares references: it is true only for the very same array. A point has two numbers, so compare the two numbers. amp9 and amp10 keep this as a one-line helper called same.",
+        "export function samePoint(a, b) {
+  return a[0] === b[0] && a[1] === b[1];
+}",
+      ),
+    ],
+    check: Check(
+      signature: "export function samePoint(a, b)",
+      starter: "// True when the points a and b are the same cell.
+export function samePoint(a, b) {
+  // todo
+  return a === b;
+}",
+      harness: "import * as solution from \"./solution\";
+
+const show = (v: unknown) => JSON.stringify(v) ?? \"undefined\";
+
+// A case that throws shows the error as its actual value instead of
+// stopping the whole run.
+function attempt(f: () => unknown): string {
+  try {
+    return show(f());
+  } catch (error) {
+    return `threw ${error}`;
+  }
+}
+
+// The style checks read the exported code with its comments taken out. Bun
+// and Sucrase reprint some syntax (`new Map()` can come back as `new Map`,
+// `??` as `_nullishCoalesce(`), so the patterns allow for both.
+const code = Object.values(solution)
+  .filter((value) => typeof value === \"function\")
+  .map(String)
+  .join(\"\\n\")
+  .replace(/\\/\\*[\\s\\S]*?\\*\\//g, \"\")
+  .replace(/\\/\\/.*$/gm, \"\");
+const uses = (pattern: RegExp, what: string): [string, string, string] => [
+  `style: uses ${what}`,
+  \"yes\",
+  pattern.test(code) ? \"yes\" : \"no\",
+];
+const avoids = (pattern: RegExp, what: string): [string, string, string] => [
+  `style: no ${what}`,
+  \"yes\",
+  pattern.test(code) ? \"no\" : \"yes\",
+];
+
+export function run(): [string, string, string][] {
+  if (typeof solution.samePoint !== \"function\") throw new Error(\"__signature_mismatch__\");
+  const { samePoint } = solution;
+  return [
+    [\"two copies of [1, 2] are the same point\", show(true), attempt(() => samePoint([1, 2], [1, 2]))],
+    [\"a different y is a different point\", show(false), attempt(() => samePoint([1, 2], [1, 3]))],
+    [\"[1, 2] and [2, 1] are different points\", show(false), attempt(() => samePoint([1, 2], [2, 1]))],
+    [
+      \"the same array is the same point\",
+      show(true),
+      attempt(() => {
+        const p = [4, 4];
+        return samePoint(p, p);
+      }),
+    ],
+    avoids(/\\ba\\s*===\\s*b\\b/, \"a === b\"),
+  ];
+}",
+      graded: True,
+    ),
+  )
+}
+
+pub fn amp21_on_snake_some() -> Embedded {
+  Embedded(
+    solutions: [
+      #(
+        "For Loop",
+        "O(n) time · O(1) space",
+        "The starter: return true from inside the loop, false after it. Correct, and three lines longer than the question it answers.",
+        "export function onSnake(snake, point) {
+  for (const [x, y] of snake) {
+    if (x === point[0] && y === point[1]) return true;
+  }
+  return false;
+}",
+      ),
+      #(
+        "Array some",
+        "O(n) time · O(1) space",
+        "some asks the question the loop was spelling out: does any cell match? It stops at the first match, as the early return did, and gives false for an empty snake. The callback destructures each cell as [x, y].",
+        "export function onSnake(snake, point) {
+  return snake.some(([x, y]) => x === point[0] && y === point[1]);
+}",
+      ),
+    ],
+    check: Check(
+      signature: "export function onSnake(snake, point)",
+      starter: "// Works. Rewrite it with some.
+export function onSnake(snake, point) {
+  for (const [x, y] of snake) {
+    if (x === point[0] && y === point[1]) return true;
+  }
+  return false;
+}",
+      harness: "import * as solution from \"./solution\";
+
+const show = (v: unknown) => JSON.stringify(v) ?? \"undefined\";
+
+// A case that throws shows the error as its actual value instead of
+// stopping the whole run.
+function attempt(f: () => unknown): string {
+  try {
+    return show(f());
+  } catch (error) {
+    return `threw ${error}`;
+  }
+}
+
+// The style checks read the exported code with its comments taken out. Bun
+// and Sucrase reprint some syntax (`new Map()` can come back as `new Map`,
+// `??` as `_nullishCoalesce(`), so the patterns allow for both.
+const code = Object.values(solution)
+  .filter((value) => typeof value === \"function\")
+  .map(String)
+  .join(\"\\n\")
+  .replace(/\\/\\*[\\s\\S]*?\\*\\//g, \"\")
+  .replace(/\\/\\/.*$/gm, \"\");
+const uses = (pattern: RegExp, what: string): [string, string, string] => [
+  `style: uses ${what}`,
+  \"yes\",
+  pattern.test(code) ? \"yes\" : \"no\",
+];
+const avoids = (pattern: RegExp, what: string): [string, string, string] => [
+  `style: no ${what}`,
+  \"yes\",
+  pattern.test(code) ? \"no\" : \"yes\",
+];
+
+export function run(): [string, string, string][] {
+  if (typeof solution.onSnake !== \"function\") throw new Error(\"__signature_mismatch__\");
+  const { onSnake } = solution;
+  return [
+    [\"the point is the head\", show(true), attempt(() => onSnake([[2, 2], [1, 2], [0, 2]], [2, 2]))],
+    [\"the point is the tail\", show(true), attempt(() => onSnake([[2, 2], [1, 2], [0, 2]], [0, 2]))],
+    [\"the point is not on the snake\", show(false), attempt(() => onSnake([[2, 2], [1, 2]], [2, 1]))],
+    [\"an empty snake covers nothing\", show(false), attempt(() => onSnake([], [0, 0]))],
+    uses(/\\.some\\s*\\(/, \".some\"),
+    avoids(/\\bfor\\s*\\(/, \"for loop\"),
+  ];
+}",
+      graded: True,
+    ),
+  )
+}
+
+pub fn amp22_point_key() -> Embedded {
+  Embedded(
+    solutions: [
+      #(
+        "String Plus",
+        "O(1) time · O(1) space",
+        "Same string, built with +. It works because a string on one side turns the number into a string, which is also why 1 + 2 + \",\" is \"3,\" and not \"12,\".",
+        "export function pointKey([x, y]) {
+  return x + \",\" + y;
+}",
+      ),
+      #(
+        "Template Literal",
+        "O(1) time · O(1) space",
+        "Backticks, with ${...} around each value. Arrays are never equal to each other, but strings are, so a key like \"3,4\" is how a point goes into a Set or a Map. The comma matters: without it [1, 12] and [11, 2] would both be \"112\".",
+        "export function pointKey([x, y]) {
+  return `${x},${y}`;
+}",
+      ),
+    ],
+    check: Check(
+      signature: "export function pointKey([x, y])",
+      starter: "// \"x,y\" for the point [x, y], to use as a Set or Map key.
+export function pointKey([x, y]) {
+  // todo
+  return \"\";
+}",
+      harness: "import * as solution from \"./solution\";
+
+const show = (v: unknown) => JSON.stringify(v) ?? \"undefined\";
+
+// A case that throws shows the error as its actual value instead of
+// stopping the whole run.
+function attempt(f: () => unknown): string {
+  try {
+    return show(f());
+  } catch (error) {
+    return `threw ${error}`;
+  }
+}
+
+// The style checks read the exported code with its comments taken out. Bun
+// and Sucrase reprint some syntax (`new Map()` can come back as `new Map`,
+// `??` as `_nullishCoalesce(`), so the patterns allow for both.
+const code = Object.values(solution)
+  .filter((value) => typeof value === \"function\")
+  .map(String)
+  .join(\"\\n\")
+  .replace(/\\/\\*[\\s\\S]*?\\*\\//g, \"\")
+  .replace(/\\/\\/.*$/gm, \"\");
+const uses = (pattern: RegExp, what: string): [string, string, string] => [
+  `style: uses ${what}`,
+  \"yes\",
+  pattern.test(code) ? \"yes\" : \"no\",
+];
+const avoids = (pattern: RegExp, what: string): [string, string, string] => [
+  `style: no ${what}`,
+  \"yes\",
+  pattern.test(code) ? \"no\" : \"yes\",
+];
+
+export function run(): [string, string, string][] {
+  if (typeof solution.pointKey !== \"function\") throw new Error(\"__signature_mismatch__\");
+  const { pointKey } = solution;
+  return [
+    [\"[3, 4] is \\\"3,4\\\"\", show(\"3,4\"), attempt(() => pointKey([3, 4]))],
+    [\"[0, 0] is \\\"0,0\\\"\", show(\"0,0\"), attempt(() => pointKey([0, 0]))],
+    [\"a negative x keeps its sign\", show(\"-1,10\"), attempt(() => pointKey([-1, 10]))],
+    [\"[1, 12] and [11, 2] get different keys\", show([\"1,12\", \"11,2\"]), attempt(() => [pointKey([1, 12]), pointKey([11, 2])])],
+    uses(/`[^`]*\\$\\{/, \"a template literal\"),
+    avoids(/\\+/, \"+\"),
+  ];
+}",
+      graded: True,
+    ),
+  )
+}
+
+pub fn amp23_occupied_set() -> Embedded {
+  Embedded(
+    solutions: [
+      #(
+        "Add in a Loop",
+        "O(n) time · O(n) space",
+        "An empty Set and one add per cell. Same result; the constructor version skips the loop.",
+        "export function occupied(snake) {
+  const keys = new Set();
+  for (const [x, y] of snake) keys.add(`${x},${y}`);
+  return keys;
+}",
+      ),
+      #(
+        "Set From an Array",
+        "O(n) time · O(n) space",
+        "new Set(iterable) adds every element of what it is given, so map the cells to keys and hand the array over. The Set holds strings, not [x, y] arrays, because a Set compares arrays by reference and would never find a fresh [x, y].",
+        "export function occupied(snake) {
+  return new Set(snake.map(([x, y]) => `${x},${y}`));
+}",
+      ),
+    ],
+    check: Check(
+      signature: "export function occupied(snake)",
+      starter: "// A Set of \"x,y\" keys, one per snake cell.
+export function occupied(snake) {
+  // todo
+  return new Set();
+}",
+      harness: "import * as solution from \"./solution\";
+
+const show = (v: unknown) => JSON.stringify(v) ?? \"undefined\";
+
+// A case that throws shows the error as its actual value instead of
+// stopping the whole run.
+function attempt(f: () => unknown): string {
+  try {
+    return show(f());
+  } catch (error) {
+    return `threw ${error}`;
+  }
+}
+
+// The style checks read the exported code with its comments taken out. Bun
+// and Sucrase reprint some syntax (`new Map()` can come back as `new Map`,
+// `??` as `_nullishCoalesce(`), so the patterns allow for both.
+const code = Object.values(solution)
+  .filter((value) => typeof value === \"function\")
+  .map(String)
+  .join(\"\\n\")
+  .replace(/\\/\\*[\\s\\S]*?\\*\\//g, \"\")
+  .replace(/\\/\\/.*$/gm, \"\");
+const uses = (pattern: RegExp, what: string): [string, string, string] => [
+  `style: uses ${what}`,
+  \"yes\",
+  pattern.test(code) ? \"yes\" : \"no\",
+];
+const avoids = (pattern: RegExp, what: string): [string, string, string] => [
+  `style: no ${what}`,
+  \"yes\",
+  pattern.test(code) ? \"no\" : \"yes\",
+];
+
+export function run(): [string, string, string][] {
+  if (typeof solution.occupied !== \"function\") throw new Error(\"__signature_mismatch__\");
+  const { occupied } = solution;
+  return [
+    [\"it returns a Set\", show(true), attempt(() => occupied([[0, 0]]) instanceof Set)],
+    [\"three cells give three keys\", show([\"0,2\", \"1,2\", \"2,2\"]), attempt(() => [...occupied([[2, 2], [1, 2], [0, 2]])].sort())],
+    [\"an empty snake gives an empty Set\", show([]), attempt(() => [...occupied([])])],
+    uses(/new Set\\s*\\(\\s*\\w+\\s*\\.\\s*map\\s*\\(/, \"new Set(snake.map(...))\"),
+  ];
+}",
+      graded: True,
+    ),
+  )
+}
+
+pub fn amp24_cell_free_has() -> Embedded {
+  Embedded(
+    solutions: [
+      #(
+        "Spread and includes",
+        "O(n) time · O(n) space",
+        "Copies the Set into an array and searches it from the front. Same answer, but it throws away the reason for having a Set.",
+        "export function isFree(occupied, [x, y]) {
+  return ![...occupied].includes(`${x},${y}`);
+}",
+      ),
+      #(
+        "Set has",
+        "O(1) time · O(1) space",
+        "Build the same key the Set was filled with and ask has. A Set lookup costs the same however long the snake grows, which is why amp11 keeps one.",
+        "export function isFree(occupied, [x, y]) {
+  return !occupied.has(`${x},${y}`);
+}",
+      ),
+    ],
+    check: Check(
+      signature: "export function isFree(occupied, [x, y])",
+      starter: "// True when the key of [x, y] is not in the Set occupied.
+export function isFree(occupied, [x, y]) {
+  // todo
+  return false;
+}",
+      harness: "import * as solution from \"./solution\";
+
+const show = (v: unknown) => JSON.stringify(v) ?? \"undefined\";
+
+// A case that throws shows the error as its actual value instead of
+// stopping the whole run.
+function attempt(f: () => unknown): string {
+  try {
+    return show(f());
+  } catch (error) {
+    return `threw ${error}`;
+  }
+}
+
+// The style checks read the exported code with its comments taken out. Bun
+// and Sucrase reprint some syntax (`new Map()` can come back as `new Map`,
+// `??` as `_nullishCoalesce(`), so the patterns allow for both.
+const code = Object.values(solution)
+  .filter((value) => typeof value === \"function\")
+  .map(String)
+  .join(\"\\n\")
+  .replace(/\\/\\*[\\s\\S]*?\\*\\//g, \"\")
+  .replace(/\\/\\/.*$/gm, \"\");
+const uses = (pattern: RegExp, what: string): [string, string, string] => [
+  `style: uses ${what}`,
+  \"yes\",
+  pattern.test(code) ? \"yes\" : \"no\",
+];
+const avoids = (pattern: RegExp, what: string): [string, string, string] => [
+  `style: no ${what}`,
+  \"yes\",
+  pattern.test(code) ? \"no\" : \"yes\",
+];
+
+export function run(): [string, string, string][] {
+  if (typeof solution.isFree !== \"function\") throw new Error(\"__signature_mismatch__\");
+  const { isFree } = solution;
+  return [
+    [\"a cell nobody covers is free\", show(true), attempt(() => isFree(new Set([\"0,0\", \"1,0\"]), [2, 0]))],
+    [\"a covered cell is not free\", show(false), attempt(() => isFree(new Set([\"0,0\", \"1,0\"]), [1, 0]))],
+    [\"every cell is free on an empty board\", show(true), attempt(() => isFree(new Set(), [0, 0]))],
+    [\"[1, 12] is free when only \\\"11,2\\\" is taken\", show(true), attempt(() => isFree(new Set([\"11,2\"]), [1, 12]))],
+    uses(/\\.has\\s*\\(/, \".has\"),
+  ];
+}",
+      graded: True,
+    ),
+  )
+}
+
+pub fn amp25_opposite() -> Embedded {
+  Embedded(
+    solutions: [
+      #(
+        "Spelled Out",
+        "O(1) time · O(1) space",
+        "Every pair as its own condition. Correct, but each pair is written twice over and a typo in one line hides well.",
+        "export function isReverse(current, next) {
+  return (
+    (current === \"up\" && next === \"down\") ||
+    (current === \"down\" && next === \"up\") ||
+    (current === \"left\" && next === \"right\") ||
+    (current === \"right\" && next === \"left\")
+  );
+}",
+      ),
+      #(
+        "Lookup Object",
+        "O(1) time · O(1) space",
+        "The four pairs are data, so write them down once as an object and index it: OPPOSITE[current] is the one direction that would reverse. amp8's turn uses the same table to ignore a turn into the neck.",
+        "const OPPOSITE = { up: \"down\", down: \"up\", left: \"right\", right: \"left\" };
+
+export function isReverse(current, next) {
+  return OPPOSITE[current] === next;
+}",
+      ),
+    ],
+    check: Check(
+      signature: "export function isReverse(current, next)",
+      starter: "// True when next points straight back the way current points.
+export function isReverse(current, next) {
+  // todo
+  return false;
+}",
+      harness: "import * as solution from \"./solution\";
+
+const show = (v: unknown) => JSON.stringify(v) ?? \"undefined\";
+
+// A case that throws shows the error as its actual value instead of
+// stopping the whole run.
+function attempt(f: () => unknown): string {
+  try {
+    return show(f());
+  } catch (error) {
+    return `threw ${error}`;
+  }
+}
+
+// The style checks read the exported code with its comments taken out. Bun
+// and Sucrase reprint some syntax (`new Map()` can come back as `new Map`,
+// `??` as `_nullishCoalesce(`), so the patterns allow for both.
+const code = Object.values(solution)
+  .filter((value) => typeof value === \"function\")
+  .map(String)
+  .join(\"\\n\")
+  .replace(/\\/\\*[\\s\\S]*?\\*\\//g, \"\")
+  .replace(/\\/\\/.*$/gm, \"\");
+const uses = (pattern: RegExp, what: string): [string, string, string] => [
+  `style: uses ${what}`,
+  \"yes\",
+  pattern.test(code) ? \"yes\" : \"no\",
+];
+const avoids = (pattern: RegExp, what: string): [string, string, string] => [
+  `style: no ${what}`,
+  \"yes\",
+  pattern.test(code) ? \"no\" : \"yes\",
+];
+
+export function run(): [string, string, string][] {
+  if (typeof solution.isReverse !== \"function\") throw new Error(\"__signature_mismatch__\");
+  const { isReverse } = solution;
+  return [
+    [\"down reverses up\", show(true), attempt(() => isReverse(\"up\", \"down\"))],
+    [\"left reverses right\", show(true), attempt(() => isReverse(\"right\", \"left\"))],
+    [\"a quarter turn is not a reverse\", show(false), attempt(() => isReverse(\"up\", \"left\"))],
+    [\"the same direction is not a reverse\", show(false), attempt(() => isReverse(\"up\", \"up\"))],
+    uses(/\\w+\\s*\\[\\s*current\\s*\\]/, \"OPPOSITE[current]\"),
+    avoids(/\\bif\\b|\\bswitch\\b/, \"if or switch\"),
+  ];
+}",
+      graded: True,
+    ),
+  )
+}
+
+pub fn amp26_key_to_dir() -> Embedded {
+  Embedded(
+    solutions: [
+      #(
+        "Check for undefined",
+        "O(1) time · O(1) space",
+        "What ?? does, written out: read the key once, and turn undefined into null by hand.",
+        "const KEYS = { ArrowUp: \"up\", w: \"up\", ArrowDown: \"down\", s: \"down\", ArrowLeft: \"left\", a: \"left\", ArrowRight: \"right\", d: \"right\" };
+
+export function keyToDir(key) {
+  const dir = KEYS[key];
+  return dir === undefined ? null : dir;
+}",
+      ),
+      #(
+        "Nullish Coalescing",
+        "O(1) time · O(1) space",
+        "?? uses the right side only when the left is null or undefined, so a real direction passes through and a missing key becomes null. || would also replace \"\" and 0, which is wrong when those are real values. One catch with a plain object: KEYS[\"toString\"] finds a built-in method, which is why amp8 keeps its keys in a Map.",
+        "const KEYS = { ArrowUp: \"up\", w: \"up\", ArrowDown: \"down\", s: \"down\", ArrowLeft: \"left\", a: \"left\", ArrowRight: \"right\", d: \"right\" };
+
+export function keyToDir(key) {
+  return KEYS[key] ?? null;
+}",
+      ),
+    ],
+    check: Check(
+      signature: "export function keyToDir(key)",
+      starter: "const KEYS = { ArrowUp: \"up\", w: \"up\", ArrowDown: \"down\", s: \"down\", ArrowLeft: \"left\", a: \"left\", ArrowRight: \"right\", d: \"right\" };
+
+// The direction for key, or null for any other key.
+export function keyToDir(key) {
+  // todo
+  return null;
+}",
+      harness: "import * as solution from \"./solution\";
+
+const show = (v: unknown) => JSON.stringify(v) ?? \"undefined\";
+
+// A case that throws shows the error as its actual value instead of
+// stopping the whole run.
+function attempt(f: () => unknown): string {
+  try {
+    return show(f());
+  } catch (error) {
+    return `threw ${error}`;
+  }
+}
+
+// The style checks read the exported code with its comments taken out. Bun
+// and Sucrase reprint some syntax (`new Map()` can come back as `new Map`,
+// `??` as `_nullishCoalesce(`), so the patterns allow for both.
+const code = Object.values(solution)
+  .filter((value) => typeof value === \"function\")
+  .map(String)
+  .join(\"\\n\")
+  .replace(/\\/\\*[\\s\\S]*?\\*\\//g, \"\")
+  .replace(/\\/\\/.*$/gm, \"\");
+const uses = (pattern: RegExp, what: string): [string, string, string] => [
+  `style: uses ${what}`,
+  \"yes\",
+  pattern.test(code) ? \"yes\" : \"no\",
+];
+const avoids = (pattern: RegExp, what: string): [string, string, string] => [
+  `style: no ${what}`,
+  \"yes\",
+  pattern.test(code) ? \"no\" : \"yes\",
+];
+
+export function run(): [string, string, string][] {
+  if (typeof solution.keyToDir !== \"function\") throw new Error(\"__signature_mismatch__\");
+  const { keyToDir } = solution;
+  return [
+    [\"ArrowUp is up\", show(\"up\"), attempt(() => keyToDir(\"ArrowUp\"))],
+    [\"d is right\", show(\"right\"), attempt(() => keyToDir(\"d\"))],
+    [\"an unknown key is null, not undefined\", show(null), attempt(() => keyToDir(\"x\"))],
+    [\"an empty key is null\", show(null), attempt(() => keyToDir(\"\"))],
+    uses(/\\?\\?\\s*null|_nullishCoalesce\\(/, \"?? null\"),
+  ];
+}",
+      graded: True,
+    ),
+  )
+}
+
+pub fn amp27_grow_spread() -> Embedded {
+  Embedded(
+    solutions: [
+      #(
+        "concat",
+        "O(n) time · O(n) space",
+        "concat also builds a new array and leaves both inputs alone. It is the pre-spread way to write the same thing.",
+        "export function grow(snake, head) {
+  return [head].concat(snake);
+}",
+      ),
+      #(
+        "Array Spread",
+        "O(n) time · O(n) space",
+        "...snake inside a new array literal copies the cells in, after head. The old array is left as it was, so the previous game state stays valid. The copy is shallow: the [x, y] cells are shared, which is fine because nothing changes them.",
+        "export function grow(snake, head) {
+  return [head, ...snake];
+}",
+      ),
+    ],
+    check: Check(
+      signature: "export function grow(snake, head)",
+      starter: "// A new snake: head first, then every cell of snake.
+export function grow(snake, head) {
+  // todo
+  return snake;
+}",
+      harness: "import * as solution from \"./solution\";
+
+const show = (v: unknown) => JSON.stringify(v) ?? \"undefined\";
+
+// A case that throws shows the error as its actual value instead of
+// stopping the whole run.
+function attempt(f: () => unknown): string {
+  try {
+    return show(f());
+  } catch (error) {
+    return `threw ${error}`;
+  }
+}
+
+// The style checks read the exported code with its comments taken out. Bun
+// and Sucrase reprint some syntax (`new Map()` can come back as `new Map`,
+// `??` as `_nullishCoalesce(`), so the patterns allow for both.
+const code = Object.values(solution)
+  .filter((value) => typeof value === \"function\")
+  .map(String)
+  .join(\"\\n\")
+  .replace(/\\/\\*[\\s\\S]*?\\*\\//g, \"\")
+  .replace(/\\/\\/.*$/gm, \"\");
+const uses = (pattern: RegExp, what: string): [string, string, string] => [
+  `style: uses ${what}`,
+  \"yes\",
+  pattern.test(code) ? \"yes\" : \"no\",
+];
+const avoids = (pattern: RegExp, what: string): [string, string, string] => [
+  `style: no ${what}`,
+  \"yes\",
+  pattern.test(code) ? \"no\" : \"yes\",
+];
+
+export function run(): [string, string, string][] {
+  if (typeof solution.grow !== \"function\") throw new Error(\"__signature_mismatch__\");
+  const { grow } = solution;
+  return [
+    [\"the head goes in front\", show([[2, 0], [1, 0], [0, 0]]), attempt(() => grow([[1, 0], [0, 0]], [2, 0]))],
+    [\"an empty snake becomes just the head\", show([[5, 5]]), attempt(() => grow([], [5, 5]))],
+    [
+      \"the snake it was given is unchanged\",
+      show([[1, 0]]),
+      attempt(() => {
+        const snake = [[1, 0]];
+        grow(snake, [2, 0]);
+        return snake;
+      }),
+    ],
+    uses(/\\[\\s*\\w+\\s*,\\s*\\.\\.\\.\\s*\\w+\\s*\\]/, \"[head, ...snake]\"),
+    avoids(/\\.unshift\\s*\\(/, \"unshift\"),
+  ];
+}",
+      graded: True,
+    ),
+  )
+}
+
+pub fn amp28_drop_tail() -> Embedded {
+  Embedded(
+    solutions: [
+      #(
+        "For Loop",
+        "O(n) time · O(n) space",
+        "The starter: copy every index but the last. The < snake.length - 1 bound is the part slice(0, -1) lets you stop thinking about.",
+        "export function dropTail(snake) {
+  const body = [];
+  for (let i = 0; i < snake.length - 1; i++) body.push(snake[i]);
+  return body;
+}",
+      ),
+      #(
+        "slice With a Negative End",
+        "O(n) time · O(n) space",
+        "slice(start, end) copies up to but not including end, and a negative end counts from the back: -1 means \"stop before the last one\". On an empty or one-cell snake it gives []. pop would also drop the tail, but from the caller's array.",
+        "export function dropTail(snake) {
+  return snake.slice(0, -1);
+}",
+      ),
+    ],
+    check: Check(
+      signature: "export function dropTail(snake)",
+      starter: "// Works. Rewrite it with slice.
+export function dropTail(snake) {
+  const body = [];
+  for (let i = 0; i < snake.length - 1; i++) body.push(snake[i]);
+  return body;
+}",
+      harness: "import * as solution from \"./solution\";
+
+const show = (v: unknown) => JSON.stringify(v) ?? \"undefined\";
+
+// A case that throws shows the error as its actual value instead of
+// stopping the whole run.
+function attempt(f: () => unknown): string {
+  try {
+    return show(f());
+  } catch (error) {
+    return `threw ${error}`;
+  }
+}
+
+// The style checks read the exported code with its comments taken out. Bun
+// and Sucrase reprint some syntax (`new Map()` can come back as `new Map`,
+// `??` as `_nullishCoalesce(`), so the patterns allow for both.
+const code = Object.values(solution)
+  .filter((value) => typeof value === \"function\")
+  .map(String)
+  .join(\"\\n\")
+  .replace(/\\/\\*[\\s\\S]*?\\*\\//g, \"\")
+  .replace(/\\/\\/.*$/gm, \"\");
+const uses = (pattern: RegExp, what: string): [string, string, string] => [
+  `style: uses ${what}`,
+  \"yes\",
+  pattern.test(code) ? \"yes\" : \"no\",
+];
+const avoids = (pattern: RegExp, what: string): [string, string, string] => [
+  `style: no ${what}`,
+  \"yes\",
+  pattern.test(code) ? \"no\" : \"yes\",
+];
+
+export function run(): [string, string, string][] {
+  if (typeof solution.dropTail !== \"function\") throw new Error(\"__signature_mismatch__\");
+  const { dropTail } = solution;
+  return [
+    [\"three cells become the first two\", show([[2, 0], [1, 0]]), attempt(() => dropTail([[2, 0], [1, 0], [0, 0]]))],
+    [\"one cell becomes none\", show([]), attempt(() => dropTail([[0, 0]]))],
+    [\"an empty snake stays empty\", show([]), attempt(() => dropTail([]))],
+    [
+      \"the snake it was given is unchanged\",
+      show([[1, 0], [0, 0]]),
+      attempt(() => {
+        const snake = [[1, 0], [0, 0]];
+        dropTail(snake);
+        return snake;
+      }),
+    ],
+    uses(/\\.slice\\s*\\(\\s*0\\s*,\\s*-\\s*1\\s*\\)/, \"slice(0, -1)\"),
+    avoids(/\\bfor\\s*\\(|\\bwhile\\s*\\(|\\.pop\\s*\\(/, \"loop or pop\"),
+  ];
+}",
+      graded: True,
+    ),
+  )
+}
+
+pub fn amp29_tail_at() -> Embedded {
+  Embedded(
+    solutions: [
+      #(
+        "length - 1",
+        "O(1) time · O(1) space",
+        "The starter, and the only way before at arrived. It names snake twice, which is easy to get wrong when the array has a longer name.",
+        "export function tail(snake) {
+  return snake[snake.length - 1];
+}",
+      ),
+      #(
+        "Array at",
+        "O(1) time · O(1) space",
+        "at takes a negative index and counts from the end, so at(-1) is the last element. On an empty array it gives undefined, the same as the length - 1 version.",
+        "export function tail(snake) {
+  return snake.at(-1);
+}",
+      ),
+    ],
+    check: Check(
+      signature: "export function tail(snake)",
+      starter: "// Works. Rewrite it with at.
+export function tail(snake) {
+  return snake[snake.length - 1];
+}",
+      harness: "import * as solution from \"./solution\";
+
+const show = (v: unknown) => JSON.stringify(v) ?? \"undefined\";
+
+// A case that throws shows the error as its actual value instead of
+// stopping the whole run.
+function attempt(f: () => unknown): string {
+  try {
+    return show(f());
+  } catch (error) {
+    return `threw ${error}`;
+  }
+}
+
+// The style checks read the exported code with its comments taken out. Bun
+// and Sucrase reprint some syntax (`new Map()` can come back as `new Map`,
+// `??` as `_nullishCoalesce(`), so the patterns allow for both.
+const code = Object.values(solution)
+  .filter((value) => typeof value === \"function\")
+  .map(String)
+  .join(\"\\n\")
+  .replace(/\\/\\*[\\s\\S]*?\\*\\//g, \"\")
+  .replace(/\\/\\/.*$/gm, \"\");
+const uses = (pattern: RegExp, what: string): [string, string, string] => [
+  `style: uses ${what}`,
+  \"yes\",
+  pattern.test(code) ? \"yes\" : \"no\",
+];
+const avoids = (pattern: RegExp, what: string): [string, string, string] => [
+  `style: no ${what}`,
+  \"yes\",
+  pattern.test(code) ? \"no\" : \"yes\",
+];
+
+export function run(): [string, string, string][] {
+  if (typeof solution.tail !== \"function\") throw new Error(\"__signature_mismatch__\");
+  const { tail } = solution;
+  return [
+    [\"the last of three cells\", show([0, 0]), attempt(() => tail([[2, 0], [1, 0], [0, 0]]))],
+    [\"a one-cell snake is its own tail\", show([3, 3]), attempt(() => tail([[3, 3]]))],
+    [\"an empty snake has no tail\", show(undefined), attempt(() => tail([]))],
+    uses(/\\.at\\s*\\(\\s*-\\s*1\\s*\\)/, \"at(-1)\"),
+    avoids(/\\.length\\s*-\\s*1/, \"length - 1\"),
+  ];
+}",
+      graded: True,
+    ),
+  )
+}
+
 pub fn amp2_schema_validator() -> Embedded {
   Embedded(
     solutions: [
@@ -511,6 +2599,868 @@ export function run(): [string, string, string][] {
   )
 }
 
+pub fn amp30_next_food_slice() -> Embedded {
+  Embedded(
+    solutions: [
+      #(
+        "Rest Destructuring",
+        "O(n) time · O(n) space",
+        "The leading comma skips element 0 and ...rest collects the others into a new array. Handy when you want the first item too: const [first, ...rest] = food.",
+        "export function nextFood(food) {
+  const [, ...rest] = food;
+  return rest;
+}",
+      ),
+      #(
+        "slice(1)",
+        "O(n) time · O(n) space",
+        "slice(1) copies everything from index 1 on. An empty or one-item queue gives [], so the game needs no special case when the food runs out.",
+        "export function nextFood(food) {
+  return food.slice(1);
+}",
+      ),
+    ],
+    check: Check(
+      signature: "export function nextFood(food)",
+      starter: "// The food queue after food[0] is eaten, as a new array.
+export function nextFood(food) {
+  // todo
+  return food;
+}",
+      harness: "import * as solution from \"./solution\";
+
+const show = (v: unknown) => JSON.stringify(v) ?? \"undefined\";
+
+// A case that throws shows the error as its actual value instead of
+// stopping the whole run.
+function attempt(f: () => unknown): string {
+  try {
+    return show(f());
+  } catch (error) {
+    return `threw ${error}`;
+  }
+}
+
+// The style checks read the exported code with its comments taken out. Bun
+// and Sucrase reprint some syntax (`new Map()` can come back as `new Map`,
+// `??` as `_nullishCoalesce(`), so the patterns allow for both.
+const code = Object.values(solution)
+  .filter((value) => typeof value === \"function\")
+  .map(String)
+  .join(\"\\n\")
+  .replace(/\\/\\*[\\s\\S]*?\\*\\//g, \"\")
+  .replace(/\\/\\/.*$/gm, \"\");
+const uses = (pattern: RegExp, what: string): [string, string, string] => [
+  `style: uses ${what}`,
+  \"yes\",
+  pattern.test(code) ? \"yes\" : \"no\",
+];
+const avoids = (pattern: RegExp, what: string): [string, string, string] => [
+  `style: no ${what}`,
+  \"yes\",
+  pattern.test(code) ? \"no\" : \"yes\",
+];
+
+export function run(): [string, string, string][] {
+  if (typeof solution.nextFood !== \"function\") throw new Error(\"__signature_mismatch__\");
+  const { nextFood } = solution;
+  return [
+    [\"the first food goes\", show([[2, 2], [3, 3]]), attempt(() => nextFood([[1, 1], [2, 2], [3, 3]]))],
+    [\"the last food leaves an empty queue\", show([]), attempt(() => nextFood([[1, 1]]))],
+    [\"an empty queue stays empty\", show([]), attempt(() => nextFood([]))],
+    [
+      \"the queue it was given is unchanged\",
+      show([[1, 1], [2, 2]]),
+      attempt(() => {
+        const food = [[1, 1], [2, 2]];
+        nextFood(food);
+        return food;
+      }),
+    ],
+    uses(/\\.slice\\s*\\(\\s*1\\s*\\)/, \"slice(1)\"),
+    avoids(/\\.shift\\s*\\(/, \"shift\"),
+  ];
+}",
+      graded: True,
+    ),
+  )
+}
+
+pub fn amp31_with_dir_spread() -> Embedded {
+  Embedded(
+    solutions: [
+      #(
+        "Object.assign",
+        "O(k) time · O(k) space for k fields",
+        "Copies game into a fresh {} and then dir over it. The empty object first matters: Object.assign(game, { dir }) would change the caller's game.",
+        "export function withDir(game, dir) {
+  return Object.assign({}, game, { dir });
+}",
+      ),
+      #(
+        "Object Spread",
+        "O(k) time · O(k) space for k fields",
+        "...game copies every field, and dir after it overrides the old one: later keys win. dir alone is shorthand for dir: dir. The game passed in is untouched, which is what lets step return a new state.",
+        "export function withDir(game, dir) {
+  return { ...game, dir };
+}",
+      ),
+    ],
+    check: Check(
+      signature: "export function withDir(game, dir)",
+      starter: "// Rewrite it with object spread. It copies fields by name, so it drops any it
+// does not know about.
+export function withDir(game, dir) {
+  return { width: game.width, height: game.height, snake: game.snake, dir: dir, food: game.food, status: game.status };
+}",
+      harness: "import * as solution from \"./solution\";
+
+const show = (v: unknown) => JSON.stringify(v) ?? \"undefined\";
+
+// A case that throws shows the error as its actual value instead of
+// stopping the whole run.
+function attempt(f: () => unknown): string {
+  try {
+    return show(f());
+  } catch (error) {
+    return `threw ${error}`;
+  }
+}
+
+// The style checks read the exported code with its comments taken out. Bun
+// and Sucrase reprint some syntax (`new Map()` can come back as `new Map`,
+// `??` as `_nullishCoalesce(`), so the patterns allow for both.
+const code = Object.values(solution)
+  .filter((value) => typeof value === \"function\")
+  .map(String)
+  .join(\"\\n\")
+  .replace(/\\/\\*[\\s\\S]*?\\*\\//g, \"\")
+  .replace(/\\/\\/.*$/gm, \"\");
+const uses = (pattern: RegExp, what: string): [string, string, string] => [
+  `style: uses ${what}`,
+  \"yes\",
+  pattern.test(code) ? \"yes\" : \"no\",
+];
+const avoids = (pattern: RegExp, what: string): [string, string, string] => [
+  `style: no ${what}`,
+  \"yes\",
+  pattern.test(code) ? \"no\" : \"yes\",
+];
+
+export function run(): [string, string, string][] {
+  if (typeof solution.withDir !== \"function\") throw new Error(\"__signature_mismatch__\");
+  const { withDir } = solution;
+  return [
+    [
+      \"dir changes and the rest is kept\",
+      show({ width: 5, height: 4, snake: [[1, 1]], dir: \"up\", food: [], status: \"alive\" }),
+      attempt(() => withDir({ width: 5, height: 4, snake: [[1, 1]], dir: \"right\", food: [], status: \"alive\" }, \"up\")),
+    ],
+    [
+      \"a field the starter forgets is kept\",
+      show(7),
+      attempt(() => withDir({ width: 5, height: 4, snake: [], dir: \"right\", food: [], status: \"alive\", score: 7 }, \"up\").score),
+    ],
+    [
+      \"the game it was given is unchanged\",
+      show(\"right\"),
+      attempt(() => {
+        const game = { width: 5, height: 4, snake: [[1, 1]], dir: \"right\", food: [], status: \"alive\" };
+        withDir(game, \"up\");
+        return game.dir;
+      }),
+    ],
+    uses(/\\{\\s*\\.\\.\\.\\s*\\w+\\s*,/, \"{ ...game, dir }\"),
+    avoids(/\\.width\\b/, \"copying fields by name\"),
+  ];
+}",
+      graded: True,
+    ),
+  )
+}
+
+pub fn amp32_empty_board() -> Embedded {
+  Embedded(
+    solutions: [
+      #(
+        "Nested Loops",
+        "O(w·h) time · O(w·h) space",
+        "Two loops and two push calls. Each row is a new array here too, because const row = [] runs once per y.",
+        "export function emptyBoard(width, height) {
+  const grid = [];
+  for (let y = 0; y < height; y++) {
+    const row = [];
+    for (let x = 0; x < width; x++) row.push(\".\");
+    grid.push(row);
+  }
+  return grid;
+}",
+      ),
+      #(
+        "Array.from With a Length",
+        "O(w·h) time · O(w·h) space",
+        "Array.from({ length: height }, fn) calls fn once per row, so every row is a fresh array. Array(height).fill(row) would put the same row object in every slot, and painting one cell would paint the whole column.",
+        "export function emptyBoard(width, height) {
+  return Array.from({ length: height }, () => Array(width).fill(\".\"));
+}",
+      ),
+    ],
+    check: Check(
+      signature: "export function emptyBoard(width, height)",
+      starter: "// height rows, each an array of width \".\" cells.
+export function emptyBoard(width, height) {
+  // todo
+  return [];
+}",
+      harness: "import * as solution from \"./solution\";
+
+const show = (v: unknown) => JSON.stringify(v) ?? \"undefined\";
+
+// A case that throws shows the error as its actual value instead of
+// stopping the whole run.
+function attempt(f: () => unknown): string {
+  try {
+    return show(f());
+  } catch (error) {
+    return `threw ${error}`;
+  }
+}
+
+// The style checks read the exported code with its comments taken out. Bun
+// and Sucrase reprint some syntax (`new Map()` can come back as `new Map`,
+// `??` as `_nullishCoalesce(`), so the patterns allow for both.
+const code = Object.values(solution)
+  .filter((value) => typeof value === \"function\")
+  .map(String)
+  .join(\"\\n\")
+  .replace(/\\/\\*[\\s\\S]*?\\*\\//g, \"\")
+  .replace(/\\/\\/.*$/gm, \"\");
+const uses = (pattern: RegExp, what: string): [string, string, string] => [
+  `style: uses ${what}`,
+  \"yes\",
+  pattern.test(code) ? \"yes\" : \"no\",
+];
+const avoids = (pattern: RegExp, what: string): [string, string, string] => [
+  `style: no ${what}`,
+  \"yes\",
+  pattern.test(code) ? \"no\" : \"yes\",
+];
+
+export function run(): [string, string, string][] {
+  if (typeof solution.emptyBoard !== \"function\") throw new Error(\"__signature_mismatch__\");
+  const { emptyBoard } = solution;
+  return [
+    [\"a 3 by 2 board\", show([[\".\", \".\", \".\"], [\".\", \".\", \".\"]]), attempt(() => emptyBoard(3, 2))],
+    [\"a 1 by 1 board\", show([[\".\"]]), attempt(() => emptyBoard(1, 1))],
+    [\"no rows when height is 0\", show([]), attempt(() => emptyBoard(3, 0))],
+    [
+      \"painting one cell leaves the other rows alone\",
+      show(\".\"),
+      attempt(() => {
+        const grid = emptyBoard(2, 2);
+        grid[0][0] = \"H\";
+        return grid[1][0];
+      }),
+    ],
+    uses(/Array\\.from\\s*\\(\\s*\\{\\s*length\\s*:/, \"Array.from({ length })\"),
+  ];
+}",
+      graded: True,
+    ),
+  )
+}
+
+pub fn amp33_rows_map_join() -> Embedded {
+  Embedded(
+    solutions: [
+      #(
+        "Nested Loops",
+        "O(w·h) time · O(w·h) space",
+        "Build each line one character at a time and push it. The same work as map and join with the bookkeeping showing.",
+        "export function drawRows(grid) {
+  const lines = [];
+  for (const row of grid) {
+    let line = \"\";
+    for (const cell of row) line += cell;
+    lines.push(line);
+  }
+  return lines;
+}",
+      ),
+      #(
+        "map and join",
+        "O(w·h) time · O(w·h) space",
+        "map turns each row into something else, one for one, and join(\"\") glues a row's cells together. Without the argument join uses a comma: [\"H\", \".\"].join() is \"H,.\".",
+        "export function drawRows(grid) {
+  return grid.map((row) => row.join(\"\"));
+}",
+      ),
+    ],
+    check: Check(
+      signature: "export function drawRows(grid)",
+      starter: "// One string per row of the grid, its cells joined with nothing between.
+export function drawRows(grid) {
+  // todo
+  return [];
+}",
+      harness: "import * as solution from \"./solution\";
+
+const show = (v: unknown) => JSON.stringify(v) ?? \"undefined\";
+
+// A case that throws shows the error as its actual value instead of
+// stopping the whole run.
+function attempt(f: () => unknown): string {
+  try {
+    return show(f());
+  } catch (error) {
+    return `threw ${error}`;
+  }
+}
+
+// The style checks read the exported code with its comments taken out. Bun
+// and Sucrase reprint some syntax (`new Map()` can come back as `new Map`,
+// `??` as `_nullishCoalesce(`), so the patterns allow for both.
+const code = Object.values(solution)
+  .filter((value) => typeof value === \"function\")
+  .map(String)
+  .join(\"\\n\")
+  .replace(/\\/\\*[\\s\\S]*?\\*\\//g, \"\")
+  .replace(/\\/\\/.*$/gm, \"\");
+const uses = (pattern: RegExp, what: string): [string, string, string] => [
+  `style: uses ${what}`,
+  \"yes\",
+  pattern.test(code) ? \"yes\" : \"no\",
+];
+const avoids = (pattern: RegExp, what: string): [string, string, string] => [
+  `style: no ${what}`,
+  \"yes\",
+  pattern.test(code) ? \"no\" : \"yes\",
+];
+
+export function run(): [string, string, string][] {
+  if (typeof solution.drawRows !== \"function\") throw new Error(\"__signature_mismatch__\");
+  const { drawRows } = solution;
+  return [
+    [\"two rows\", show([\"H*.\", \"o..\"]), attempt(() => drawRows([[\"H\", \"*\", \".\"], [\"o\", \".\", \".\"]]))],
+    [\"no rows give no strings\", show([]), attempt(() => drawRows([]))],
+    [\"a row with no cells is an empty string\", show([\"\"]), attempt(() => drawRows([[]]))],
+    uses(/\\.map\\s*\\(/, \".map\"),
+    uses(/\\.join\\s*\\(\\s*(\"\"|''|``)\\s*\\)/, \"join(\\\"\\\")\"),
+  ];
+}",
+      graded: True,
+    ),
+  )
+}
+
+pub fn amp34_moves_for_of() -> Embedded {
+  Embedded(
+    solutions: [
+      #(
+        "Counting Loop",
+        "O(n) time · O(1) space",
+        "The starter. The index i exists only to read moves[i].",
+        "const STEP = { U: [0, -1], D: [0, 1], L: [-1, 0], R: [1, 0] };
+
+export function follow(start, moves) {
+  let [x, y] = start;
+  for (let i = 0; i < moves.length; i++) {
+    const [dx, dy] = STEP[moves[i]];
+    x += dx;
+    y += dy;
+  }
+  return [x, y];
+}",
+      ),
+      #(
+        "for...of Over a String",
+        "O(n) time · O(1) space",
+        "for...of works on anything iterable, and a string yields its characters. No index to declare, bound or get off by one. for...in would give you the indexes, as strings, which is the classic mix-up.",
+        "const STEP = { U: [0, -1], D: [0, 1], L: [-1, 0], R: [1, 0] };
+
+export function follow(start, moves) {
+  let [x, y] = start;
+  for (const move of moves) {
+    const [dx, dy] = STEP[move];
+    x += dx;
+    y += dy;
+  }
+  return [x, y];
+}",
+      ),
+    ],
+    check: Check(
+      signature: "export function follow(start, moves)",
+      starter: "const STEP = { U: [0, -1], D: [0, 1], L: [-1, 0], R: [1, 0] };
+
+// Works. Rewrite the loop as for...of over the string.
+export function follow(start, moves) {
+  let [x, y] = start;
+  for (let i = 0; i < moves.length; i++) {
+    const [dx, dy] = STEP[moves[i]];
+    x += dx;
+    y += dy;
+  }
+  return [x, y];
+}",
+      harness: "import * as solution from \"./solution\";
+
+const show = (v: unknown) => JSON.stringify(v) ?? \"undefined\";
+
+// A case that throws shows the error as its actual value instead of
+// stopping the whole run.
+function attempt(f: () => unknown): string {
+  try {
+    return show(f());
+  } catch (error) {
+    return `threw ${error}`;
+  }
+}
+
+// The style checks read the exported code with its comments taken out. Bun
+// and Sucrase reprint some syntax (`new Map()` can come back as `new Map`,
+// `??` as `_nullishCoalesce(`), so the patterns allow for both.
+const code = Object.values(solution)
+  .filter((value) => typeof value === \"function\")
+  .map(String)
+  .join(\"\\n\")
+  .replace(/\\/\\*[\\s\\S]*?\\*\\//g, \"\")
+  .replace(/\\/\\/.*$/gm, \"\");
+const uses = (pattern: RegExp, what: string): [string, string, string] => [
+  `style: uses ${what}`,
+  \"yes\",
+  pattern.test(code) ? \"yes\" : \"no\",
+];
+const avoids = (pattern: RegExp, what: string): [string, string, string] => [
+  `style: no ${what}`,
+  \"yes\",
+  pattern.test(code) ? \"no\" : \"yes\",
+];
+
+export function run(): [string, string, string][] {
+  if (typeof solution.follow !== \"function\") throw new Error(\"__signature_mismatch__\");
+  const { follow } = solution;
+  return [
+    [\"no moves stay at the start\", show([1, 1]), attempt(() => follow([1, 1], \"\"))],
+    [\"RRD from [0, 0] ends at [2, 1]\", show([2, 1]), attempt(() => follow([0, 0], \"RRD\"))],
+    [\"UL from [1, 1] ends at [0, 0]\", show([0, 0]), attempt(() => follow([1, 1], \"UL\"))],
+    [
+      \"the start it was given is unchanged\",
+      show([0, 0]),
+      attempt(() => {
+        const start = [0, 0];
+        follow(start, \"RR\");
+        return start;
+      }),
+    ],
+    uses(/for\\s*\\(\\s*(const|let)\\s+\\w+\\s+of\\b/, \"for...of\"),
+    avoids(/for\\s*\\(\\s*let\\s+\\w+\\s*=/, \"counting loop\"),
+  ];
+}",
+      graded: True,
+    ),
+  )
+}
+
+pub fn amp35_is_move_includes() -> Embedded {
+  Embedded(
+    solutions: [
+      #(
+        "Four Comparisons",
+        "O(1) time · O(1) space",
+        "Exact and fast, and fine for four values. The array reads better and grows by one item, not one more || clause.",
+        "export function isMove(ch) {
+  return ch === \"U\" || ch === \"D\" || ch === \"L\" || ch === \"R\";
+}",
+      ),
+      #(
+        "Array includes",
+        "O(1) time · O(1) space",
+        "An array's includes asks whether one element equals ch. A string's includes asks whether ch appears anywhere inside it, and the empty string appears inside every string. Same name, different question.",
+        "export function isMove(ch) {
+  return [\"U\", \"D\", \"L\", \"R\"].includes(ch);
+}",
+      ),
+    ],
+    check: Check(
+      signature: "export function isMove(ch)",
+      starter: "// True for \"U\", \"D\", \"L\" or \"R\" and nothing else.
+export function isMove(ch) {
+  // todo
+  return false;
+}",
+      harness: "import * as solution from \"./solution\";
+
+const show = (v: unknown) => JSON.stringify(v) ?? \"undefined\";
+
+// A case that throws shows the error as its actual value instead of
+// stopping the whole run.
+function attempt(f: () => unknown): string {
+  try {
+    return show(f());
+  } catch (error) {
+    return `threw ${error}`;
+  }
+}
+
+// The style checks read the exported code with its comments taken out. Bun
+// and Sucrase reprint some syntax (`new Map()` can come back as `new Map`,
+// `??` as `_nullishCoalesce(`), so the patterns allow for both.
+const code = Object.values(solution)
+  .filter((value) => typeof value === \"function\")
+  .map(String)
+  .join(\"\\n\")
+  .replace(/\\/\\*[\\s\\S]*?\\*\\//g, \"\")
+  .replace(/\\/\\/.*$/gm, \"\");
+const uses = (pattern: RegExp, what: string): [string, string, string] => [
+  `style: uses ${what}`,
+  \"yes\",
+  pattern.test(code) ? \"yes\" : \"no\",
+];
+const avoids = (pattern: RegExp, what: string): [string, string, string] => [
+  `style: no ${what}`,
+  \"yes\",
+  pattern.test(code) ? \"no\" : \"yes\",
+];
+
+export function run(): [string, string, string][] {
+  if (typeof solution.isMove !== \"function\") throw new Error(\"__signature_mismatch__\");
+  const { isMove } = solution;
+  return [
+    [\"U and R are moves\", show([true, true]), attempt(() => [isMove(\"U\"), isMove(\"R\")])],
+    [\"x is not a move\", show(false), attempt(() => isMove(\"x\"))],
+    [\"an empty string is not a move\", show(false), attempt(() => isMove(\"\"))],
+    [\"UD is two moves, not one\", show(false), attempt(() => isMove(\"UD\"))],
+    [\"lower-case u is not a move\", show(false), attempt(() => isMove(\"u\"))],
+    uses(/\\.includes\\s*\\(/, \".includes\"),
+  ];
+}",
+      graded: True,
+    ),
+  )
+}
+
+pub fn amp36_split_empty() -> Embedded {
+  Embedded(
+    solutions: [
+      #(
+        "split, Then filter",
+        "O(n) time · O(n) space",
+        "Throw the empty pieces away after splitting. Fine here because a word is never empty, but it would also hide a real \"a,,b\" in the input.",
+        "export function words(input) {
+  return input.split(\",\").filter((word) => word !== \"\");
+}",
+      ),
+      #(
+        "Guard, Then split",
+        "O(n) time · O(n) space",
+        "split always returns at least one piece: what is left after the last comma, even when that is nothing. So an empty input needs its own line. Dictionary encoding (amp13) trips on exactly this.",
+        "export function words(input) {
+  if (input === \"\") return [];
+  return input.split(\",\");
+}",
+      ),
+    ],
+    check: Check(
+      signature: "export function words(input)",
+      starter: "// The comma-separated words of input. An empty input has no words.
+export function words(input) {
+  // todo
+  return input.split(\",\");
+}",
+      harness: "import * as solution from \"./solution\";
+
+const show = (v: unknown) => JSON.stringify(v) ?? \"undefined\";
+
+// A case that throws shows the error as its actual value instead of
+// stopping the whole run.
+function attempt(f: () => unknown): string {
+  try {
+    return show(f());
+  } catch (error) {
+    return `threw ${error}`;
+  }
+}
+
+// The style checks read the exported code with its comments taken out. Bun
+// and Sucrase reprint some syntax (`new Map()` can come back as `new Map`,
+// `??` as `_nullishCoalesce(`), so the patterns allow for both.
+const code = Object.values(solution)
+  .filter((value) => typeof value === \"function\")
+  .map(String)
+  .join(\"\\n\")
+  .replace(/\\/\\*[\\s\\S]*?\\*\\//g, \"\")
+  .replace(/\\/\\/.*$/gm, \"\");
+const uses = (pattern: RegExp, what: string): [string, string, string] => [
+  `style: uses ${what}`,
+  \"yes\",
+  pattern.test(code) ? \"yes\" : \"no\",
+];
+const avoids = (pattern: RegExp, what: string): [string, string, string] => [
+  `style: no ${what}`,
+  \"yes\",
+  pattern.test(code) ? \"no\" : \"yes\",
+];
+
+export function run(): [string, string, string][] {
+  if (typeof solution.words !== \"function\") throw new Error(\"__signature_mismatch__\");
+  const { words } = solution;
+  return [
+    [\"three words\", show([\"a\", \"b\", \"a\"]), attempt(() => words(\"a,b,a\"))],
+    [\"one word\", show([\"USA\"]), attempt(() => words(\"USA\"))],
+    [\"an empty input has no words\", show([]), attempt(() => words(\"\"))],
+    uses(/\\.split\\s*\\(/, \".split\"),
+  ];
+}",
+      graded: True,
+    ),
+  )
+}
+
+pub fn amp37_first_seen_map() -> Embedded {
+  Embedded(
+    solutions: [
+      #(
+        "Set, Then Map",
+        "O(n) time · O(u) space",
+        "A Set keeps the first of each word in order; spread it, pair each word with its index, and hand the pairs to new Map. Two idioms in one line, so it is harder to read.",
+        "export function indexWords(words) {
+  return new Map([...new Set(words)].map((word, i) => [word, i]));
+}",
+      ),
+      #(
+        "Map With size",
+        "O(n) time · O(u) space",
+        "A Map remembers insertion order, so the first time a word is set is its place in the dictionary. Before the set, index.size is how many words came earlier, which is the new word's index. Check has first or a repeat would move.",
+        "export function indexWords(words) {
+  const index = new Map();
+  for (const word of words) if (!index.has(word)) index.set(word, index.size);
+  return index;
+}",
+      ),
+    ],
+    check: Check(
+      signature: "export function indexWords(words)",
+      starter: "// A Map from each distinct word to its index, in first-appearance order.
+export function indexWords(words) {
+  // todo
+  return new Map();
+}",
+      harness: "import * as solution from \"./solution\";
+
+const show = (v: unknown) => JSON.stringify(v) ?? \"undefined\";
+
+// A case that throws shows the error as its actual value instead of
+// stopping the whole run.
+function attempt(f: () => unknown): string {
+  try {
+    return show(f());
+  } catch (error) {
+    return `threw ${error}`;
+  }
+}
+
+// The style checks read the exported code with its comments taken out. Bun
+// and Sucrase reprint some syntax (`new Map()` can come back as `new Map`,
+// `??` as `_nullishCoalesce(`), so the patterns allow for both.
+const code = Object.values(solution)
+  .filter((value) => typeof value === \"function\")
+  .map(String)
+  .join(\"\\n\")
+  .replace(/\\/\\*[\\s\\S]*?\\*\\//g, \"\")
+  .replace(/\\/\\/.*$/gm, \"\");
+const uses = (pattern: RegExp, what: string): [string, string, string] => [
+  `style: uses ${what}`,
+  \"yes\",
+  pattern.test(code) ? \"yes\" : \"no\",
+];
+const avoids = (pattern: RegExp, what: string): [string, string, string] => [
+  `style: no ${what}`,
+  \"yes\",
+  pattern.test(code) ? \"no\" : \"yes\",
+];
+
+export function run(): [string, string, string][] {
+  if (typeof solution.indexWords !== \"function\") throw new Error(\"__signature_mismatch__\");
+  const { indexWords } = solution;
+  return [
+    [\"it returns a Map\", show(true), attempt(() => indexWords([\"a\"]) instanceof Map)],
+    [
+      \"words get indexes in first-seen order\",
+      show([[\"USA\", 0], [\"Mexico\", 1], [\"Canada\", 2]]),
+      attempt(() => [...indexWords([\"USA\", \"USA\", \"Mexico\", \"Canada\", \"Mexico\"])]),
+    ],
+    [\"a repeated word keeps index 0\", show([[\"a\", 0]]), attempt(() => [...indexWords([\"a\", \"a\", \"a\"])])],
+    [\"no words give an empty Map\", show([]), attempt(() => [...indexWords([])])],
+    uses(/\\bnew Map\\b/, \"new Map\"),
+  ];
+}",
+      graded: True,
+    ),
+  )
+}
+
+pub fn amp38_split_first_colon() -> Embedded {
+  Embedded(
+    solutions: [
+      #(
+        "split, Then Rejoin",
+        "O(n) time · O(n) space",
+        "Split on every colon, keep the first piece, and glue the rest back with the colons they lost. With no colon, rest is [] and joins to \"\".",
+        "export function splitAtColon(text) {
+  const [head, ...rest] = text.split(\":\");
+  return [head, rest.join(\":\")];
+}",
+      ),
+      #(
+        "indexOf and slice",
+        "O(n) time · O(n) space",
+        "indexOf gives the position of the first colon, or -1. slice(0, at) stops before it and slice(at + 1) starts after it, so later colons stay in the second part. Check -1 first: slice(0, -1) would quietly chop the last character.",
+        "export function splitAtColon(text) {
+  const at = text.indexOf(\":\");
+  if (at === -1) return [text, \"\"];
+  return [text.slice(0, at), text.slice(at + 1)];
+}",
+      ),
+    ],
+    check: Check(
+      signature: "export function splitAtColon(text)",
+      starter: "// [before, after] around the first \":\" in text; [text, \"\"] when there is none.
+export function splitAtColon(text) {
+  // todo
+  return [text, \"\"];
+}",
+      harness: "import * as solution from \"./solution\";
+
+const show = (v: unknown) => JSON.stringify(v) ?? \"undefined\";
+
+// A case that throws shows the error as its actual value instead of
+// stopping the whole run.
+function attempt(f: () => unknown): string {
+  try {
+    return show(f());
+  } catch (error) {
+    return `threw ${error}`;
+  }
+}
+
+// The style checks read the exported code with its comments taken out. Bun
+// and Sucrase reprint some syntax (`new Map()` can come back as `new Map`,
+// `??` as `_nullishCoalesce(`), so the patterns allow for both.
+const code = Object.values(solution)
+  .filter((value) => typeof value === \"function\")
+  .map(String)
+  .join(\"\\n\")
+  .replace(/\\/\\*[\\s\\S]*?\\*\\//g, \"\")
+  .replace(/\\/\\/.*$/gm, \"\");
+const uses = (pattern: RegExp, what: string): [string, string, string] => [
+  `style: uses ${what}`,
+  \"yes\",
+  pattern.test(code) ? \"yes\" : \"no\",
+];
+const avoids = (pattern: RegExp, what: string): [string, string, string] => [
+  `style: no ${what}`,
+  \"yes\",
+  pattern.test(code) ? \"no\" : \"yes\",
+];
+
+export function run(): [string, string, string][] {
+  if (typeof solution.splitAtColon !== \"function\") throw new Error(\"__signature_mismatch__\");
+  const { splitAtColon } = solution;
+  return [
+    [\"the dictionary and the indexes\", show([\"a,b\", \"0,1\"]), attempt(() => splitAtColon(\"a,b:0,1\"))],
+    [\"only the first colon splits\", show([\"a\", \"b:c\"]), attempt(() => splitAtColon(\"a:b:c\"))],
+    [\"no colon gives the text and \\\"\\\"\", show([\"abc\", \"\"]), attempt(() => splitAtColon(\"abc\"))],
+    [\"a lone colon gives two empty parts\", show([\"\", \"\"]), attempt(() => splitAtColon(\":\"))],
+    uses(/\\.indexOf\\s*\\(/, \".indexOf\"),
+    uses(/\\.slice\\s*\\(/, \".slice\"),
+  ];
+}",
+      graded: True,
+    ),
+  )
+}
+
+pub fn amp39_map_number() -> Embedded {
+  Embedded(
+    solutions: [
+      #(
+        "For Loop",
+        "O(n) time · O(n) space",
+        "The starter. parseInt(part, 10) is safe because the base is spelled out; the loop around it is what map replaces.",
+        "export function toNumbers(parts) {
+  const nums = [];
+  for (const part of parts) nums.push(parseInt(part, 10));
+  return nums;
+}",
+      ),
+      #(
+        "map(Number)",
+        "O(n) time · O(n) space",
+        "Number is a function that takes one argument, so it can go straight into map. map(parseInt) calls parseInt(\"1\", 1), base 1, which is NaN: the index lands in the radix slot.",
+        "export function toNumbers(parts) {
+  return parts.map(Number);
+}",
+      ),
+    ],
+    check: Check(
+      signature: "export function toNumbers(parts)",
+      starter: "// Works. Rewrite it with map(Number).
+export function toNumbers(parts) {
+  const nums = [];
+  for (const part of parts) nums.push(parseInt(part, 10));
+  return nums;
+}",
+      harness: "import * as solution from \"./solution\";
+
+const show = (v: unknown) => JSON.stringify(v) ?? \"undefined\";
+
+// A case that throws shows the error as its actual value instead of
+// stopping the whole run.
+function attempt(f: () => unknown): string {
+  try {
+    return show(f());
+  } catch (error) {
+    return `threw ${error}`;
+  }
+}
+
+// The style checks read the exported code with its comments taken out. Bun
+// and Sucrase reprint some syntax (`new Map()` can come back as `new Map`,
+// `??` as `_nullishCoalesce(`), so the patterns allow for both.
+const code = Object.values(solution)
+  .filter((value) => typeof value === \"function\")
+  .map(String)
+  .join(\"\\n\")
+  .replace(/\\/\\*[\\s\\S]*?\\*\\//g, \"\")
+  .replace(/\\/\\/.*$/gm, \"\");
+const uses = (pattern: RegExp, what: string): [string, string, string] => [
+  `style: uses ${what}`,
+  \"yes\",
+  pattern.test(code) ? \"yes\" : \"no\",
+];
+const avoids = (pattern: RegExp, what: string): [string, string, string] => [
+  `style: no ${what}`,
+  \"yes\",
+  pattern.test(code) ? \"no\" : \"yes\",
+];
+
+export function run(): [string, string, string][] {
+  if (typeof solution.toNumbers !== \"function\") throw new Error(\"__signature_mismatch__\");
+  const { toNumbers } = solution;
+  return [
+    [\"three numbers\", show([0, 10, 2]), attempt(() => toNumbers([\"0\", \"10\", \"2\"]))],
+    [\"repeats all come back as 1\", show([1, 1, 1]), attempt(() => toNumbers([\"1\", \"1\", \"1\"]))],
+    [\"no parts give no numbers\", show([]), attempt(() => toNumbers([]))],
+    uses(/\\.map\\s*\\(\\s*Number\\s*\\)/, \"map(Number)\"),
+    avoids(/\\bfor\\s*\\(/, \"for loop\"),
+  ];
+}",
+      graded: True,
+    ),
+  )
+}
+
 pub fn amp3_employee_tree() -> Embedded {
   Embedded(
     solutions: [
@@ -681,6 +3631,884 @@ export function run(): [string, string, string][] {
   )
 }
 
+pub fn amp40_join_commas() -> Embedded {
+  Embedded(
+    solutions: [
+      #(
+        "For Loop",
+        "O(n) time · O(n) space",
+        "The starter. The if (i > 0) is the comma bookkeeping join does for you.",
+        "export function joinIndices(nums) {
+  let out = \"\";
+  for (let i = 0; i < nums.length; i++) {
+    if (i > 0) out += \",\";
+    out += nums[i];
+  }
+  return out;
+}",
+      ),
+      #(
+        "join",
+        "O(n) time · O(n) space",
+        "join puts the separator between elements, never before the first or after the last, and turns numbers into strings on the way. An empty array joins to \"\".",
+        "export function joinIndices(nums) {
+  return nums.join(\",\");
+}",
+      ),
+    ],
+    check: Check(
+      signature: "export function joinIndices(nums)",
+      starter: "// Works. Rewrite it with join.
+export function joinIndices(nums) {
+  let out = \"\";
+  for (let i = 0; i < nums.length; i++) {
+    if (i > 0) out += \",\";
+    out += nums[i];
+  }
+  return out;
+}",
+      harness: "import * as solution from \"./solution\";
+
+const show = (v: unknown) => JSON.stringify(v) ?? \"undefined\";
+
+// A case that throws shows the error as its actual value instead of
+// stopping the whole run.
+function attempt(f: () => unknown): string {
+  try {
+    return show(f());
+  } catch (error) {
+    return `threw ${error}`;
+  }
+}
+
+// The style checks read the exported code with its comments taken out. Bun
+// and Sucrase reprint some syntax (`new Map()` can come back as `new Map`,
+// `??` as `_nullishCoalesce(`), so the patterns allow for both.
+const code = Object.values(solution)
+  .filter((value) => typeof value === \"function\")
+  .map(String)
+  .join(\"\\n\")
+  .replace(/\\/\\*[\\s\\S]*?\\*\\//g, \"\")
+  .replace(/\\/\\/.*$/gm, \"\");
+const uses = (pattern: RegExp, what: string): [string, string, string] => [
+  `style: uses ${what}`,
+  \"yes\",
+  pattern.test(code) ? \"yes\" : \"no\",
+];
+const avoids = (pattern: RegExp, what: string): [string, string, string] => [
+  `style: no ${what}`,
+  \"yes\",
+  pattern.test(code) ? \"no\" : \"yes\",
+];
+
+export function run(): [string, string, string][] {
+  if (typeof solution.joinIndices !== \"function\") throw new Error(\"__signature_mismatch__\");
+  const { joinIndices } = solution;
+  return [
+    [\"0, 0, 1\", show(\"0,0,1\"), attempt(() => joinIndices([0, 0, 1]))],
+    [\"one number has no comma\", show(\"5\"), attempt(() => joinIndices([5]))],
+    [\"no numbers give \\\"\\\"\", show(\"\"), attempt(() => joinIndices([]))],
+    uses(/\\.join\\s*\\(/, \".join\"),
+    avoids(/\\bfor\\s*\\(/, \"for loop\"),
+  ];
+}",
+      graded: True,
+    ),
+  )
+}
+
+pub fn amp41_build_list() -> Embedded {
+  Embedded(
+    solutions: [
+      #(
+        "Backwards Loop",
+        "O(n) time · O(n) space",
+        "The same walk from the back, with a counting loop. Each new node points at the list built so far.",
+        "export function buildList(vals) {
+  let head = null;
+  for (let i = vals.length - 1; i >= 0; i--) head = { val: vals[i], next: head };
+  return head;
+}",
+      ),
+      #(
+        "reduceRight",
+        "O(n) time · O(n) space",
+        "A list is built from its end: the last node points at null, the one before points at it. reduceRight walks the array backwards with the list so far as the accumulator. The object literal needs parentheses, or the braces read as a function body.",
+        "export function buildList(vals) {
+  return vals.reduceRight((next, val) => ({ val, next }), null);
+}",
+      ),
+    ],
+    check: Check(
+      signature: "export function buildList(vals)",
+      starter: "// Linked nodes { val, next } holding vals in order; null for no vals.
+export function buildList(vals) {
+  // todo
+  return null;
+}",
+      harness: "import * as solution from \"./solution\";
+
+const show = (v: unknown) => JSON.stringify(v) ?? \"undefined\";
+
+// A case that throws shows the error as its actual value instead of
+// stopping the whole run.
+function attempt(f: () => unknown): string {
+  try {
+    return show(f());
+  } catch (error) {
+    return `threw ${error}`;
+  }
+}
+
+// The style checks read the exported code with its comments taken out. Bun
+// and Sucrase reprint some syntax (`new Map()` can come back as `new Map`,
+// `??` as `_nullishCoalesce(`), so the patterns allow for both.
+const code = Object.values(solution)
+  .filter((value) => typeof value === \"function\")
+  .map(String)
+  .join(\"\\n\")
+  .replace(/\\/\\*[\\s\\S]*?\\*\\//g, \"\")
+  .replace(/\\/\\/.*$/gm, \"\");
+const uses = (pattern: RegExp, what: string): [string, string, string] => [
+  `style: uses ${what}`,
+  \"yes\",
+  pattern.test(code) ? \"yes\" : \"no\",
+];
+const avoids = (pattern: RegExp, what: string): [string, string, string] => [
+  `style: no ${what}`,
+  \"yes\",
+  pattern.test(code) ? \"no\" : \"yes\",
+];
+
+export function run(): [string, string, string][] {
+  if (typeof solution.buildList !== \"function\") throw new Error(\"__signature_mismatch__\");
+  const { buildList } = solution;
+  return [
+    [
+      \"1, 2, 3\",
+      show({ val: 1, next: { val: 2, next: { val: 3, next: null } } }),
+      attempt(() => buildList([1, 2, 3])),
+    ],
+    [\"one value\", show({ val: 7, next: null }), attempt(() => buildList([7]))],
+    [\"no values give null\", show(null), attempt(() => buildList([]))],
+    uses(/\\.reduceRight\\s*\\(/, \".reduceRight\"),
+  ];
+}",
+      graded: True,
+    ),
+  )
+}
+
+pub fn amp42_list_to_array() -> Embedded {
+  Embedded(
+    solutions: [
+      #(
+        "Recursion",
+        "O(n²) time · O(n) space",
+        "The first val, then the rest of the list. Short, but every level copies the array below it, and a long list runs out of stack.",
+        "export function toArray(head) {
+  if (head === null) return [];
+  return [head.val, ...toArray(head.next)];
+}",
+      ),
+      #(
+        "While Loop",
+        "O(n) time · O(n) space",
+        "A list has no length to count to, so loop on the condition: while there is a node, take its val and move on. Moving with node = node.next last is the line people forget, and then the loop never ends.",
+        "export function toArray(head) {
+  const vals = [];
+  let node = head;
+  while (node !== null) {
+    vals.push(node.val);
+    node = node.next;
+  }
+  return vals;
+}",
+      ),
+    ],
+    check: Check(
+      signature: "export function toArray(head)",
+      starter: "// The vals of the list starting at head, in order. head may be null.
+export function toArray(head) {
+  // todo
+  return [];
+}",
+      harness: "import * as solution from \"./solution\";
+
+const show = (v: unknown) => JSON.stringify(v) ?? \"undefined\";
+
+// A case that throws shows the error as its actual value instead of
+// stopping the whole run.
+function attempt(f: () => unknown): string {
+  try {
+    return show(f());
+  } catch (error) {
+    return `threw ${error}`;
+  }
+}
+
+// The style checks read the exported code with its comments taken out. Bun
+// and Sucrase reprint some syntax (`new Map()` can come back as `new Map`,
+// `??` as `_nullishCoalesce(`), so the patterns allow for both.
+const code = Object.values(solution)
+  .filter((value) => typeof value === \"function\")
+  .map(String)
+  .join(\"\\n\")
+  .replace(/\\/\\*[\\s\\S]*?\\*\\//g, \"\")
+  .replace(/\\/\\/.*$/gm, \"\");
+const uses = (pattern: RegExp, what: string): [string, string, string] => [
+  `style: uses ${what}`,
+  \"yes\",
+  pattern.test(code) ? \"yes\" : \"no\",
+];
+const avoids = (pattern: RegExp, what: string): [string, string, string] => [
+  `style: no ${what}`,
+  \"yes\",
+  pattern.test(code) ? \"no\" : \"yes\",
+];
+
+type ListNode = { val: number; next: ListNode | null };
+const nodes = (vals: number[]): ListNode[] => {
+  const made: ListNode[] = vals.map((val) => ({ val, next: null }));
+  made.forEach((node, i) => (node.next = made[i + 1] ?? null));
+  return made;
+};
+
+export function run(): [string, string, string][] {
+  if (typeof solution.toArray !== \"function\") throw new Error(\"__signature_mismatch__\");
+  const { toArray } = solution;
+  return [
+    [\"three nodes\", show([1, 2, 3]), attempt(() => toArray(nodes([1, 2, 3])[0]))],
+    [\"one node\", show([9]), attempt(() => toArray(nodes([9])[0]))],
+    [\"null is an empty list\", show([]), attempt(() => toArray(null))],
+    uses(/\\bwhile\\s*\\(/, \"while\"),
+  ];
+}",
+      graded: True,
+    ),
+  )
+}
+
+pub fn amp43_kth_from_end() -> Embedded {
+  Embedded(
+    solutions: [
+      #(
+        "Count, Then Walk",
+        "O(n) time · O(1) space",
+        "Count the nodes, then walk n - k steps from the head. Two passes instead of one, same big O, and the easiest version to get right under pressure.",
+        "export function kthFromEnd(head, k) {
+  let n = 0;
+  for (let node = head; node !== null; node = node.next) n++;
+  let node = head;
+  for (let i = 0; i < n - k; i++) node = node.next;
+  return node;
+}",
+      ),
+      #(
+        "Two Pointers",
+        "O(n) time · O(1) space",
+        "Give ahead a k-node lead, then move both one step at a time. When ahead falls off the end, behind is k nodes from it. One pass and no length; amp14's swap starts the same way, stopping one node earlier.",
+        "export function kthFromEnd(head, k) {
+  let ahead = head;
+  for (let i = 0; i < k; i++) ahead = ahead.next;
+  let behind = head;
+  while (ahead !== null) {
+    ahead = ahead.next;
+    behind = behind.next;
+  }
+  return behind;
+}",
+      ),
+    ],
+    check: Check(
+      signature: "export function kthFromEnd(head, k)",
+      starter: "// The k-th node from the end of the list (k = 1 is the last node).
+export function kthFromEnd(head, k) {
+  // todo
+  return head;
+}",
+      harness: "import * as solution from \"./solution\";
+
+const show = (v: unknown) => JSON.stringify(v) ?? \"undefined\";
+
+// A case that throws shows the error as its actual value instead of
+// stopping the whole run.
+function attempt(f: () => unknown): string {
+  try {
+    return show(f());
+  } catch (error) {
+    return `threw ${error}`;
+  }
+}
+
+type ListNode = { val: number; next: ListNode | null };
+const nodes = (vals: number[]): ListNode[] => {
+  const made: ListNode[] = vals.map((val) => ({ val, next: null }));
+  made.forEach((node, i) => (node.next = made[i + 1] ?? null));
+  return made;
+};
+
+export function run(): [string, string, string][] {
+  if (typeof solution.kthFromEnd !== \"function\") throw new Error(\"__signature_mismatch__\");
+  const { kthFromEnd } = solution;
+  return [
+    [\"k = 1 is the last node\", show(6), attempt(() => kthFromEnd(nodes([1, 2, 3, 4, 5, 6])[0], 1).val)],
+    [\"k = 2 is the one before it\", show(5), attempt(() => kthFromEnd(nodes([1, 2, 3, 4, 5, 6])[0], 2).val)],
+    [\"k = n is the head\", show(1), attempt(() => kthFromEnd(nodes([1, 2, 3, 4, 5, 6])[0], 6).val)],
+    [\"a one-node list with k = 1\", show(9), attempt(() => kthFromEnd(nodes([9])[0], 1).val)],
+    [
+      \"it returns the node itself, not a copy\",
+      show(true),
+      attempt(() => {
+        const list = nodes([1, 2, 3, 4]);
+        return kthFromEnd(list[0], 3) === list[1];
+      }),
+    ],
+  ];
+}",
+      graded: True,
+    ),
+  )
+}
+
+pub fn amp44_filter_type() -> Embedded {
+  Embedded(
+    solutions: [
+      #(
+        "For Loop",
+        "O(n) time · O(n) space",
+        "The starter: an empty array, an if, a push. filter is these four lines.",
+        "export function ofType(events, type) {
+  const kept = [];
+  for (const event of events) {
+    if (event.event_type === type) kept.push(event);
+  }
+  return kept;
+}",
+      ),
+      #(
+        "filter",
+        "O(n) time · O(n) space",
+        "filter keeps the elements its callback returns true for, in order, in a new array. The callback is the if from the loop and nothing else.",
+        "export function ofType(events, type) {
+  return events.filter((event) => event.event_type === type);
+}",
+      ),
+    ],
+    check: Check(
+      signature: "export function ofType(events, type)",
+      starter: "// Works. Rewrite it with filter.
+export function ofType(events, type) {
+  const kept = [];
+  for (const event of events) {
+    if (event.event_type === type) kept.push(event);
+  }
+  return kept;
+}",
+      harness: "import * as solution from \"./solution\";
+
+const show = (v: unknown) => JSON.stringify(v) ?? \"undefined\";
+
+// A case that throws shows the error as its actual value instead of
+// stopping the whole run.
+function attempt(f: () => unknown): string {
+  try {
+    return show(f());
+  } catch (error) {
+    return `threw ${error}`;
+  }
+}
+
+// The style checks read the exported code with its comments taken out. Bun
+// and Sucrase reprint some syntax (`new Map()` can come back as `new Map`,
+// `??` as `_nullishCoalesce(`), so the patterns allow for both.
+const code = Object.values(solution)
+  .filter((value) => typeof value === \"function\")
+  .map(String)
+  .join(\"\\n\")
+  .replace(/\\/\\*[\\s\\S]*?\\*\\//g, \"\")
+  .replace(/\\/\\/.*$/gm, \"\");
+const uses = (pattern: RegExp, what: string): [string, string, string] => [
+  `style: uses ${what}`,
+  \"yes\",
+  pattern.test(code) ? \"yes\" : \"no\",
+];
+const avoids = (pattern: RegExp, what: string): [string, string, string] => [
+  `style: no ${what}`,
+  \"yes\",
+  pattern.test(code) ? \"no\" : \"yes\",
+];
+
+const ev = (insert_id: string, user_id: string, event_type: string, time: number) => ({ user_id, event_type, time, insert_id });
+const ids = (events: unknown) => (events as { insert_id: string }[]).map((event) => event.insert_id);
+
+export function run(): [string, string, string][] {
+  if (typeof solution.ofType !== \"function\") throw new Error(\"__signature_mismatch__\");
+  const { ofType } = solution;
+  return [
+    [
+      \"only the views, in order\",
+      show([\"e1\", \"e3\"]),
+      attempt(() => ids(ofType([ev(\"e1\", \"u1\", \"view\", 1), ev(\"e2\", \"u1\", \"buy\", 2), ev(\"e3\", \"u2\", \"view\", 3)], \"view\"))),
+    ],
+    [\"no event matches\", show([]), attempt(() => ids(ofType([ev(\"e1\", \"u1\", \"view\", 1)], \"buy\")))],
+    [\"no events\", show([]), attempt(() => ids(ofType([], \"view\")))],
+    uses(/\\.filter\\s*\\(/, \".filter\"),
+    avoids(/\\bfor\\s*\\(/, \"for loop\"),
+  ];
+}",
+      graded: True,
+    ),
+  )
+}
+
+pub fn amp45_count_map() -> Embedded {
+  Embedded(
+    solutions: [
+      #(
+        "has, Then set",
+        "O(n) time · O(u) space",
+        "Two branches: bump a user you have seen, start a new one at 1. The ?? version folds them into one line.",
+        "export function countUsers(events) {
+  const counts = new Map();
+  for (const event of events) {
+    if (counts.has(event.user_id)) counts.set(event.user_id, counts.get(event.user_id) + 1);
+    else counts.set(event.user_id, 1);
+  }
+  return counts;
+}",
+      ),
+      #(
+        "Map and ??",
+        "O(n) time · O(u) space",
+        "get on a missing key is undefined, and undefined + 1 is NaN. ?? 0 turns the first sighting into 0, so one line counts both new and seen users. The Map keeps users in the order they first appear.",
+        "export function countUsers(events) {
+  const counts = new Map();
+  for (const event of events) counts.set(event.user_id, (counts.get(event.user_id) ?? 0) + 1);
+  return counts;
+}",
+      ),
+    ],
+    check: Check(
+      signature: "export function countUsers(events)",
+      starter: "// A Map from each user_id to how many events that user sent.
+export function countUsers(events) {
+  // todo
+  return new Map();
+}",
+      harness: "import * as solution from \"./solution\";
+
+const show = (v: unknown) => JSON.stringify(v) ?? \"undefined\";
+
+// A case that throws shows the error as its actual value instead of
+// stopping the whole run.
+function attempt(f: () => unknown): string {
+  try {
+    return show(f());
+  } catch (error) {
+    return `threw ${error}`;
+  }
+}
+
+// The style checks read the exported code with its comments taken out. Bun
+// and Sucrase reprint some syntax (`new Map()` can come back as `new Map`,
+// `??` as `_nullishCoalesce(`), so the patterns allow for both.
+const code = Object.values(solution)
+  .filter((value) => typeof value === \"function\")
+  .map(String)
+  .join(\"\\n\")
+  .replace(/\\/\\*[\\s\\S]*?\\*\\//g, \"\")
+  .replace(/\\/\\/.*$/gm, \"\");
+const uses = (pattern: RegExp, what: string): [string, string, string] => [
+  `style: uses ${what}`,
+  \"yes\",
+  pattern.test(code) ? \"yes\" : \"no\",
+];
+const avoids = (pattern: RegExp, what: string): [string, string, string] => [
+  `style: no ${what}`,
+  \"yes\",
+  pattern.test(code) ? \"no\" : \"yes\",
+];
+
+const ev = (insert_id: string, user_id: string, event_type: string, time: number) => ({ user_id, event_type, time, insert_id });
+const ids = (events: unknown) => (events as { insert_id: string }[]).map((event) => event.insert_id);
+
+export function run(): [string, string, string][] {
+  if (typeof solution.countUsers !== \"function\") throw new Error(\"__signature_mismatch__\");
+  const { countUsers } = solution;
+  return [
+    [\"it returns a Map\", show(true), attempt(() => countUsers([]) instanceof Map)],
+    [
+      \"u1 twice, u2 once, in first-seen order\",
+      show([[\"u1\", 2], [\"u2\", 1]]),
+      attempt(() => [...countUsers([ev(\"e1\", \"u1\", \"view\", 1), ev(\"e2\", \"u2\", \"view\", 2), ev(\"e3\", \"u1\", \"buy\", 3)])]),
+    ],
+    [\"no events give an empty Map\", show([]), attempt(() => [...countUsers([])])],
+    uses(/\\?\\?\\s*0|_nullishCoalesce\\(/, \"?? 0\"),
+  ];
+}",
+      graded: True,
+    ),
+  )
+}
+
+pub fn amp46_map_pairs() -> Embedded {
+  Embedded(
+    solutions: [
+      #(
+        "for...of",
+        "O(u) time · O(u) space",
+        "Iterate the Map and destructure each pair. This is what the spread does inside.",
+        "export function toPairs(counts) {
+  const pairs = [];
+  for (const [key, value] of counts) pairs.push([key, value]);
+  return pairs;
+}",
+      ),
+      #(
+        "Spread a Map",
+        "O(u) time · O(u) space",
+        "A Map iterates as [key, value] pairs, so spreading it into an array gives exactly the rows amp15 returns. Object.entries(obj) is the plain-object version, with every key turned into a string.",
+        "export function toPairs(counts) {
+  return [...counts];
+}",
+      ),
+    ],
+    check: Check(
+      signature: "export function toPairs(counts)",
+      starter: "// The [key, value] pairs of the Map counts, in insertion order.
+export function toPairs(counts) {
+  // todo
+  return [];
+}",
+      harness: "import * as solution from \"./solution\";
+
+const show = (v: unknown) => JSON.stringify(v) ?? \"undefined\";
+
+// A case that throws shows the error as its actual value instead of
+// stopping the whole run.
+function attempt(f: () => unknown): string {
+  try {
+    return show(f());
+  } catch (error) {
+    return `threw ${error}`;
+  }
+}
+
+// The style checks read the exported code with its comments taken out. Bun
+// and Sucrase reprint some syntax (`new Map()` can come back as `new Map`,
+// `??` as `_nullishCoalesce(`), so the patterns allow for both.
+const code = Object.values(solution)
+  .filter((value) => typeof value === \"function\")
+  .map(String)
+  .join(\"\\n\")
+  .replace(/\\/\\*[\\s\\S]*?\\*\\//g, \"\")
+  .replace(/\\/\\/.*$/gm, \"\");
+const uses = (pattern: RegExp, what: string): [string, string, string] => [
+  `style: uses ${what}`,
+  \"yes\",
+  pattern.test(code) ? \"yes\" : \"no\",
+];
+const avoids = (pattern: RegExp, what: string): [string, string, string] => [
+  `style: no ${what}`,
+  \"yes\",
+  pattern.test(code) ? \"no\" : \"yes\",
+];
+
+export function run(): [string, string, string][] {
+  if (typeof solution.toPairs !== \"function\") throw new Error(\"__signature_mismatch__\");
+  const { toPairs } = solution;
+  return [
+    [
+      \"two users, in insertion order\",
+      show([[\"u2\", 1], [\"u1\", 3]]),
+      attempt(() => toPairs(new Map([[\"u2\", 1], [\"u1\", 3]]))),
+    ],
+    [\"an empty Map gives no pairs\", show([]), attempt(() => toPairs(new Map()))],
+    uses(/\\[\\s*\\.\\.\\.\\s*\\w+\\s*\\]/, \"[...counts]\"),
+  ];
+}",
+      graded: True,
+    ),
+  )
+}
+
+pub fn amp47_sort_tie_break() -> Embedded {
+  Embedded(
+    solutions: [
+      #(
+        "if, Then the Tie",
+        "O(u log u) time · O(1) extra space",
+        "Counts first, ids only on a tie, written as an if. a[0] < b[0] is plain string order, which is what amp15 asks for; it never returns 0 because two pairs never share an id.",
+        "export function rank(pairs) {
+  return pairs.sort((a, b) => {
+    if (a[1] !== b[1]) return b[1] - a[1];
+    return a[0] < b[0] ? -1 : 1;
+  });
+}",
+      ),
+      #(
+        "Comparator With ||",
+        "O(u log u) time · O(1) extra space",
+        "A comparator returns a negative number to put a first. b[1] - a[1] sorts counts high to low and is 0 on a tie, and 0 is falsy, so || moves on to the id. localeCompare returns the negative, zero or positive number a comparator needs for strings.",
+        "export function rank(pairs) {
+  return pairs.sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+}",
+      ),
+    ],
+    check: Check(
+      signature: "export function rank(pairs)",
+      starter: "// Sort [userId, count] pairs: biggest count first, ties by userId.
+export function rank(pairs) {
+  // todo
+  return pairs;
+}",
+      harness: "import * as solution from \"./solution\";
+
+const show = (v: unknown) => JSON.stringify(v) ?? \"undefined\";
+
+// A case that throws shows the error as its actual value instead of
+// stopping the whole run.
+function attempt(f: () => unknown): string {
+  try {
+    return show(f());
+  } catch (error) {
+    return `threw ${error}`;
+  }
+}
+
+// The style checks read the exported code with its comments taken out. Bun
+// and Sucrase reprint some syntax (`new Map()` can come back as `new Map`,
+// `??` as `_nullishCoalesce(`), so the patterns allow for both.
+const code = Object.values(solution)
+  .filter((value) => typeof value === \"function\")
+  .map(String)
+  .join(\"\\n\")
+  .replace(/\\/\\*[\\s\\S]*?\\*\\//g, \"\")
+  .replace(/\\/\\/.*$/gm, \"\");
+const uses = (pattern: RegExp, what: string): [string, string, string] => [
+  `style: uses ${what}`,
+  \"yes\",
+  pattern.test(code) ? \"yes\" : \"no\",
+];
+const avoids = (pattern: RegExp, what: string): [string, string, string] => [
+  `style: no ${what}`,
+  \"yes\",
+  pattern.test(code) ? \"no\" : \"yes\",
+];
+
+export function run(): [string, string, string][] {
+  if (typeof solution.rank !== \"function\") throw new Error(\"__signature_mismatch__\");
+  const { rank } = solution;
+  return [
+    [
+      \"biggest count first, ties by id\",
+      show([[\"u1\", 3], [\"u2\", 1], [\"u3\", 1]]),
+      attempt(() => rank([[\"u3\", 1], [\"u1\", 3], [\"u2\", 1]])),
+    ],
+    [\"all tied sorts by id\", show([[\"a\", 2], [\"b\", 2], [\"c\", 2]]), attempt(() => rank([[\"c\", 2], [\"a\", 2], [\"b\", 2]]))],
+    [\"no pairs\", show([]), attempt(() => rank([]))],
+    uses(/\\|\\|/, \"|| for the tie-break\"),
+  ];
+}",
+      graded: True,
+    ),
+  )
+}
+
+pub fn amp48_to_sorted() -> Embedded {
+  Embedded(
+    solutions: [
+      #(
+        "Copy, Then sort",
+        "O(n log n) time · O(n) space",
+        "Spread into a new array and sort that. The way to write it before toSorted, and still common in code you will read.",
+        "export function byTime(events) {
+  return [...events].sort((a, b) => a.time - b.time);
+}",
+      ),
+      #(
+        "toSorted",
+        "O(n log n) time · O(n) space",
+        "sort returns the same array it was called on, reordered, so the caller's events change under them. toSorted takes the same comparator and returns a new array. Both are stable: events with equal times keep their arrival order.",
+        "export function byTime(events) {
+  return events.toSorted((a, b) => a.time - b.time);
+}",
+      ),
+    ],
+    check: Check(
+      signature: "export function byTime(events)",
+      starter: "// Works, but changes events. Rewrite it with toSorted.
+export function byTime(events) {
+  return events.sort((a, b) => a.time - b.time);
+}",
+      harness: "import * as solution from \"./solution\";
+
+const show = (v: unknown) => JSON.stringify(v) ?? \"undefined\";
+
+// A case that throws shows the error as its actual value instead of
+// stopping the whole run.
+function attempt(f: () => unknown): string {
+  try {
+    return show(f());
+  } catch (error) {
+    return `threw ${error}`;
+  }
+}
+
+// The style checks read the exported code with its comments taken out. Bun
+// and Sucrase reprint some syntax (`new Map()` can come back as `new Map`,
+// `??` as `_nullishCoalesce(`), so the patterns allow for both.
+const code = Object.values(solution)
+  .filter((value) => typeof value === \"function\")
+  .map(String)
+  .join(\"\\n\")
+  .replace(/\\/\\*[\\s\\S]*?\\*\\//g, \"\")
+  .replace(/\\/\\/.*$/gm, \"\");
+const uses = (pattern: RegExp, what: string): [string, string, string] => [
+  `style: uses ${what}`,
+  \"yes\",
+  pattern.test(code) ? \"yes\" : \"no\",
+];
+const avoids = (pattern: RegExp, what: string): [string, string, string] => [
+  `style: no ${what}`,
+  \"yes\",
+  pattern.test(code) ? \"no\" : \"yes\",
+];
+
+const ev = (insert_id: string, user_id: string, event_type: string, time: number) => ({ user_id, event_type, time, insert_id });
+const ids = (events: unknown) => (events as { insert_id: string }[]).map((event) => event.insert_id);
+
+export function run(): [string, string, string][] {
+  if (typeof solution.byTime !== \"function\") throw new Error(\"__signature_mismatch__\");
+  const { byTime } = solution;
+  return [
+    [
+      \"sorted by time\",
+      show([\"e2\", \"e3\", \"e1\"]),
+      attempt(() => ids(byTime([ev(\"e1\", \"u1\", \"view\", 30), ev(\"e2\", \"u1\", \"view\", 10), ev(\"e3\", \"u2\", \"view\", 20)]))),
+    ],
+    [
+      \"equal times keep arrival order\",
+      show([\"a\", \"b\"]),
+      attempt(() => ids(byTime([ev(\"a\", \"u1\", \"view\", 5), ev(\"b\", \"u2\", \"view\", 5)]))),
+    ],
+    [
+      \"the events it was given keep their order\",
+      show([\"e1\", \"e2\"]),
+      attempt(() => {
+        const events = [ev(\"e1\", \"u1\", \"view\", 30), ev(\"e2\", \"u1\", \"view\", 10)];
+        byTime(events);
+        return ids(events);
+      }),
+    ],
+    uses(/\\.toSorted\\s*\\(/, \".toSorted\"),
+  ];
+}",
+      graded: True,
+    ),
+  )
+}
+
+pub fn amp49_seen_set() -> Embedded {
+  Embedded(
+    solutions: [
+      #(
+        "Array of Seen Ids",
+        "O(n²) time · O(n) space",
+        "The starter. Correct, but includes walks the whole seen list for every event.",
+        "export function hasRepeat(events) {
+  const seen = [];
+  for (const event of events) {
+    if (seen.includes(event.insert_id)) return true;
+    seen.push(event.insert_id);
+  }
+  return false;
+}",
+      ),
+      #(
+        "Set of Seen Ids",
+        "O(n) time · O(n) space",
+        "has on a Set costs the same however many ids it holds, where includes on an array scans it. Same shape as the starter, three words changed, and O(n²) becomes O(n). amp16's dedupe is this loop keeping events instead of returning.",
+        "export function hasRepeat(events) {
+  const seen = new Set();
+  for (const event of events) {
+    if (seen.has(event.insert_id)) return true;
+    seen.add(event.insert_id);
+  }
+  return false;
+}",
+      ),
+    ],
+    check: Check(
+      signature: "export function hasRepeat(events)",
+      starter: "// Works. Rewrite it with a Set: has and add, not includes and push.
+export function hasRepeat(events) {
+  const seen = [];
+  for (const event of events) {
+    if (seen.includes(event.insert_id)) return true;
+    seen.push(event.insert_id);
+  }
+  return false;
+}",
+      harness: "import * as solution from \"./solution\";
+
+const show = (v: unknown) => JSON.stringify(v) ?? \"undefined\";
+
+// A case that throws shows the error as its actual value instead of
+// stopping the whole run.
+function attempt(f: () => unknown): string {
+  try {
+    return show(f());
+  } catch (error) {
+    return `threw ${error}`;
+  }
+}
+
+// The style checks read the exported code with its comments taken out. Bun
+// and Sucrase reprint some syntax (`new Map()` can come back as `new Map`,
+// `??` as `_nullishCoalesce(`), so the patterns allow for both.
+const code = Object.values(solution)
+  .filter((value) => typeof value === \"function\")
+  .map(String)
+  .join(\"\\n\")
+  .replace(/\\/\\*[\\s\\S]*?\\*\\//g, \"\")
+  .replace(/\\/\\/.*$/gm, \"\");
+const uses = (pattern: RegExp, what: string): [string, string, string] => [
+  `style: uses ${what}`,
+  \"yes\",
+  pattern.test(code) ? \"yes\" : \"no\",
+];
+const avoids = (pattern: RegExp, what: string): [string, string, string] => [
+  `style: no ${what}`,
+  \"yes\",
+  pattern.test(code) ? \"no\" : \"yes\",
+];
+
+const ev = (insert_id: string, user_id: string, event_type: string, time: number) => ({ user_id, event_type, time, insert_id });
+const ids = (events: unknown) => (events as { insert_id: string }[]).map((event) => event.insert_id);
+
+export function run(): [string, string, string][] {
+  if (typeof solution.hasRepeat !== \"function\") throw new Error(\"__signature_mismatch__\");
+  const { hasRepeat } = solution;
+  return [
+    [
+      \"a repeated insert_id\",
+      show(true),
+      attempt(() => hasRepeat([ev(\"a\", \"u1\", \"view\", 1), ev(\"b\", \"u1\", \"view\", 2), ev(\"a\", \"u1\", \"view\", 3)])),
+    ],
+    [\"every insert_id different\", show(false), attempt(() => hasRepeat([ev(\"a\", \"u1\", \"view\", 1), ev(\"b\", \"u1\", \"view\", 2)]))],
+    [\"no events\", show(false), attempt(() => hasRepeat([]))],
+    uses(/\\bnew Set\\b/, \"new Set\"),
+    uses(/\\.has\\s*\\(/, \".has\"),
+    avoids(/\\.includes\\s*\\(/, \"includes\"),
+  ];
+}",
+      graded: True,
+    ),
+  )
+}
+
 pub fn amp4_employee_cycle() -> Embedded {
   Embedded(
     solutions: [
@@ -831,6 +4659,264 @@ export function run(): [string, string, string][] {
     [\"two cycles: the first in list order wins\", show([\"p\", \"q\", \"p\"]), attempt(find(\"p>q q>p m>n n>m\"))],
     [\"a manager id that names nobody is the top\", show(null), attempt(find(\"a>b b>ghost c>a\"))],
     [\"found from a later start, listed in walking order\", show([\"c\", \"a\", \"b\", \"c\"]), attempt(find(\"top c>a a>b b>c\"))],
+  ];
+}",
+      graded: True,
+    ),
+  )
+}
+
+pub fn amp50_group_by_user() -> Embedded {
+  Embedded(
+    solutions: [
+      #(
+        "Get or Create",
+        "O(n) time · O(n) space",
+        "The long way, and the one to fall back on if groupBy is not there: look the group up, push onto it, or start it with this event. amp17's sessions groups like this.",
+        "export function byUser(events) {
+  const groups = new Map();
+  for (const event of events) {
+    const group = groups.get(event.user_id);
+    if (group) group.push(event);
+    else groups.set(event.user_id, [event]);
+  }
+  return groups;
+}",
+      ),
+      #(
+        "Map.groupBy",
+        "O(n) time · O(n) space",
+        "Map.groupBy calls the callback on each item and files the item under what it returns. Keys come out in first-seen order and each group keeps arrival order. Object.groupBy does the same into a plain object; it arrived with Node 21 and current browsers.",
+        "export function byUser(events) {
+  return Map.groupBy(events, (event) => event.user_id);
+}",
+      ),
+    ],
+    check: Check(
+      signature: "export function byUser(events)",
+      starter: "// A Map from each user_id to that user's events, in arrival order.
+export function byUser(events) {
+  // todo
+  return new Map();
+}",
+      harness: "import * as solution from \"./solution\";
+
+const show = (v: unknown) => JSON.stringify(v) ?? \"undefined\";
+
+// A case that throws shows the error as its actual value instead of
+// stopping the whole run.
+function attempt(f: () => unknown): string {
+  try {
+    return show(f());
+  } catch (error) {
+    return `threw ${error}`;
+  }
+}
+
+// The style checks read the exported code with its comments taken out. Bun
+// and Sucrase reprint some syntax (`new Map()` can come back as `new Map`,
+// `??` as `_nullishCoalesce(`), so the patterns allow for both.
+const code = Object.values(solution)
+  .filter((value) => typeof value === \"function\")
+  .map(String)
+  .join(\"\\n\")
+  .replace(/\\/\\*[\\s\\S]*?\\*\\//g, \"\")
+  .replace(/\\/\\/.*$/gm, \"\");
+const uses = (pattern: RegExp, what: string): [string, string, string] => [
+  `style: uses ${what}`,
+  \"yes\",
+  pattern.test(code) ? \"yes\" : \"no\",
+];
+const avoids = (pattern: RegExp, what: string): [string, string, string] => [
+  `style: no ${what}`,
+  \"yes\",
+  pattern.test(code) ? \"no\" : \"yes\",
+];
+
+const ev = (insert_id: string, user_id: string, event_type: string, time: number) => ({ user_id, event_type, time, insert_id });
+const ids = (events: unknown) => (events as { insert_id: string }[]).map((event) => event.insert_id);
+
+export function run(): [string, string, string][] {
+  if (typeof solution.byUser !== \"function\") throw new Error(\"__signature_mismatch__\");
+  const { byUser } = solution;
+  return [
+    [\"it returns a Map\", show(true), attempt(() => byUser([]) instanceof Map)],
+    [
+      \"each user's events, users in first-seen order\",
+      show([[\"u1\", [\"e1\", \"e3\"]], [\"u2\", [\"e2\"]]]),
+      attempt(() =>
+        [...byUser([ev(\"e1\", \"u1\", \"view\", 1), ev(\"e2\", \"u2\", \"view\", 2), ev(\"e3\", \"u1\", \"buy\", 3)])].map(([user, events]) => [user, ids(events)]),
+      ),
+    ],
+    [\"no events give an empty Map\", show([]), attempt(() => [...byUser([])])],
+    uses(/\\bgroupBy\\s*\\(/, \"groupBy\"),
+  ];
+}",
+      graded: True,
+    ),
+  )
+}
+
+pub fn amp51_time_gaps() -> Embedded {
+  Embedded(
+    solutions: [
+      #(
+        "Counting Loop",
+        "O(n) time · O(n) space",
+        "Start at 1 and subtract the one before. Here the loop is as clear as the map, and some people find it clearer.",
+        "export function gaps(times) {
+  const result = [];
+  for (let i = 1; i < times.length; i++) result.push(times[i] - times[i - 1]);
+  return result;
+}",
+      ),
+      #(
+        "slice(1) and map",
+        "O(n) time · O(n) space",
+        "slice(1) drops the first time, which has nothing before it. Element i of the slice is times[i + 1], so its previous time is times[i]: the index map hands you is already the right one.",
+        "export function gaps(times) {
+  return times.slice(1).map((time, i) => time - times[i]);
+}",
+      ),
+    ],
+    check: Check(
+      signature: "export function gaps(times)",
+      starter: "// For sorted times, each time minus the one before it.
+export function gaps(times) {
+  // todo
+  return [];
+}",
+      harness: "import * as solution from \"./solution\";
+
+const show = (v: unknown) => JSON.stringify(v) ?? \"undefined\";
+
+// A case that throws shows the error as its actual value instead of
+// stopping the whole run.
+function attempt(f: () => unknown): string {
+  try {
+    return show(f());
+  } catch (error) {
+    return `threw ${error}`;
+  }
+}
+
+// The style checks read the exported code with its comments taken out. Bun
+// and Sucrase reprint some syntax (`new Map()` can come back as `new Map`,
+// `??` as `_nullishCoalesce(`), so the patterns allow for both.
+const code = Object.values(solution)
+  .filter((value) => typeof value === \"function\")
+  .map(String)
+  .join(\"\\n\")
+  .replace(/\\/\\*[\\s\\S]*?\\*\\//g, \"\")
+  .replace(/\\/\\/.*$/gm, \"\");
+const uses = (pattern: RegExp, what: string): [string, string, string] => [
+  `style: uses ${what}`,
+  \"yes\",
+  pattern.test(code) ? \"yes\" : \"no\",
+];
+const avoids = (pattern: RegExp, what: string): [string, string, string] => [
+  `style: no ${what}`,
+  \"yes\",
+  pattern.test(code) ? \"no\" : \"yes\",
+];
+
+export function run(): [string, string, string][] {
+  if (typeof solution.gaps !== \"function\") throw new Error(\"__signature_mismatch__\");
+  const { gaps } = solution;
+  return [
+    [\"0, 20, 50\", show([20, 30]), attempt(() => gaps([0, 20, 50]))],
+    [\"two equal times\", show([0]), attempt(() => gaps([10, 10]))],
+    [\"one time has no gaps\", show([]), attempt(() => gaps([5]))],
+    [\"no times\", show([]), attempt(() => gaps([]))],
+    uses(/\\.map\\s*\\(/, \".map\"),
+  ];
+}",
+      graded: True,
+    ),
+  )
+}
+
+pub fn amp52_split_runs() -> Embedded {
+  Embedded(
+    solutions: [
+      #(
+        "Compare With times[i - 1]",
+        "O(n) time · O(n) space",
+        "Compare each time with the one before it in the input instead. Same runs; it reads the previous time from times rather than from the run.",
+        "export function splitRuns(times, gapMs) {
+  const runs = [];
+  for (let i = 0; i < times.length; i++) {
+    if (i > 0 && times[i] - times[i - 1] <= gapMs) runs[runs.length - 1].push(times[i]);
+    else runs.push([times[i]]);
+  }
+  return runs;
+}",
+      ),
+      #(
+        "Extend the Last Run",
+        "O(n) time · O(n) space",
+        "runs.at(-1) is the run being built and current.at(-1) its last time, so the gap is measured from the previous event, not from where the run began. The first time finds no run and starts one. This is the heart of amp17's sessions.",
+        "export function splitRuns(times, gapMs) {
+  const runs = [];
+  for (const time of times) {
+    const current = runs.at(-1);
+    if (current && time - current.at(-1) <= gapMs) current.push(time);
+    else runs.push([time]);
+  }
+  return runs;
+}",
+      ),
+    ],
+    check: Check(
+      signature: "export function splitRuns(times, gapMs)",
+      starter: "// Sorted times split into runs: a gap over gapMs starts a new run.
+export function splitRuns(times, gapMs) {
+  // todo
+  return [];
+}",
+      harness: "import * as solution from \"./solution\";
+
+const show = (v: unknown) => JSON.stringify(v) ?? \"undefined\";
+
+// A case that throws shows the error as its actual value instead of
+// stopping the whole run.
+function attempt(f: () => unknown): string {
+  try {
+    return show(f());
+  } catch (error) {
+    return `threw ${error}`;
+  }
+}
+
+// The style checks read the exported code with its comments taken out. Bun
+// and Sucrase reprint some syntax (`new Map()` can come back as `new Map`,
+// `??` as `_nullishCoalesce(`), so the patterns allow for both.
+const code = Object.values(solution)
+  .filter((value) => typeof value === \"function\")
+  .map(String)
+  .join(\"\\n\")
+  .replace(/\\/\\*[\\s\\S]*?\\*\\//g, \"\")
+  .replace(/\\/\\/.*$/gm, \"\");
+const uses = (pattern: RegExp, what: string): [string, string, string] => [
+  `style: uses ${what}`,
+  \"yes\",
+  pattern.test(code) ? \"yes\" : \"no\",
+];
+const avoids = (pattern: RegExp, what: string): [string, string, string] => [
+  `style: no ${what}`,
+  \"yes\",
+  pattern.test(code) ? \"no\" : \"yes\",
+];
+
+export function run(): [string, string, string][] {
+  if (typeof solution.splitRuns !== \"function\") throw new Error(\"__signature_mismatch__\");
+  const { splitRuns } = solution;
+  return [
+    [\"minutes 0, 20, 50, 90 with a 30 gap\", show([[0, 20, 50], [90]]), attempt(() => splitRuns([0, 20, 50, 90], 30))],
+    [\"a gap of exactly gapMs stays in the run\", show([[0, 30]]), attempt(() => splitRuns([0, 30], 30))],
+    [\"one time is one run\", show([[5]]), attempt(() => splitRuns([5], 30))],
+    [\"no times give no runs\", show([]), attempt(() => splitRuns([], 30))],
+    uses(/\\.at\\s*\\(\\s*-\\s*1\\s*\\)/, \"at(-1)\"),
   ];
 }",
       graded: True,
@@ -1288,6 +5374,551 @@ export function run(): [string, string, string][] {
 
 // Worked out once with this fnv1a; any correct evaluate gets the same count.
 const HALF = 501;",
+      graded: True,
+    ),
+  )
+}
+
+pub fn amp7_snake_next_head() -> Embedded {
+  Embedded(
+    solutions: [
+      #(
+        "Switch",
+        "O(1) time · O(1) space",
+        "A switch on the direction, changing a copy of x or y. It says the same thing as the table in more lines, and an unknown direction falls through and returns the head unmoved rather than throwing. inBounds is written as two ranges, 0 <= x && x < width, which reads like the maths and puts both edges of each range side by side, so the strict < on the far edge is hard to miss.",
+        "export function nextHead(head, dir) {
+  let [x, y] = head;
+  switch (dir) {
+    case \"up\": y -= 1; break;
+    case \"down\": y += 1; break;
+    case \"left\": x -= 1; break;
+    case \"right\": x += 1; break;
+  }
+  return [x, y];
+}
+
+export function inBounds(point, width, height) {
+  const [x, y] = point;
+  return 0 <= x && x < width && 0 <= y && y < height;
+}",
+      ),
+      #(
+        "Delta Table",
+        "O(1) time · O(1) space",
+        "A table maps each direction to the step it takes, so nextHead is one lookup and one addition, and the rule \"up is y - 1\" is written once, where you can see it. inBounds keeps the far edge honest: the board has width columns numbered 0 to width - 1, so x < width, never x <= width. Returning a fresh array keeps the caller's head unchanged, which matters as soon as the snake keeps that same array in its body.",
+        "const DELTA = {
+  up: [0, -1],
+  down: [0, 1],
+  left: [-1, 0],
+  right: [1, 0],
+};
+
+export function nextHead(head, dir) {
+  const [dx, dy] = DELTA[dir];
+  return [head[0] + dx, head[1] + dy];
+}
+
+export function inBounds(point, width, height) {
+  const [x, y] = point;
+  return x >= 0 && y >= 0 && x < width && y < height;
+}",
+      ),
+    ],
+    check: Check(
+      signature: "export function nextHead(head, dir)
+
+export function inBounds(point, width, height)",
+      starter: "// Two small helpers every snake game needs. A point is [x, y], and row 0 is
+// the top of the board, so \"up\" is y - 1 and \"down\" is y + 1.
+//
+// nextHead(head, dir): the cell one step from head in dir (\"up\", \"down\",
+// \"left\" or \"right\"). Return a new point; leave head as it was.
+//
+// inBounds(point, width, height): true when the point is on the board, that
+// is columns 0 to width - 1 and rows 0 to height - 1.
+export function nextHead(head, dir) {
+  // todo
+  return head;
+}
+
+export function inBounds(point, width, height) {
+  // todo
+  return true;
+}",
+      harness: "import * as solution from \"./solution\";
+
+const show = (v: unknown) => JSON.stringify(v) ?? \"undefined\";
+
+function attempt(f: () => unknown): string {
+  try {
+    return show(f());
+  } catch (error) {
+    return `threw ${error}`;
+  }
+}
+
+type Point = [number, number];
+type Dir = \"up\" | \"down\" | \"left\" | \"right\";
+
+export function run(): [string, string, string][] {
+  if (typeof solution.nextHead !== \"function\" || typeof solution.inBounds !== \"function\") {
+    throw new Error(\"__signature_mismatch__\");
+  }
+  const next = (head: Point, dir: Dir) => () => solution.nextHead(head, dir);
+  const onBoard = (point: Point, width: number, height: number) => () => solution.inBounds(point, width, height);
+  return [
+    [\"up goes toward row 0\", show([2, 1]), attempt(next([2, 2], \"up\"))],
+    [\"down goes away from row 0\", show([2, 3]), attempt(next([2, 2], \"down\"))],
+    [\"left takes one off x\", show([1, 2]), attempt(next([2, 2], \"left\"))],
+    [\"right adds one to x\", show([3, 2]), attempt(next([2, 2], \"right\"))],
+    [\"up from the top row gives y = -1\", show([3, -1]), attempt(next([3, 0], \"up\"))],
+    [
+      \"nextHead leaves the head it was given alone\",
+      show({ moved: [1, 4], head: [1, 3] }),
+      attempt(() => {
+        const head: Point = [1, 3];
+        const moved = solution.nextHead(head, \"down\");
+        return { moved, head };
+      }),
+    ],
+    [
+      \"both top corners and both bottom corners are on the board\",
+      show([true, true, true, true]),
+      attempt(() => [
+        solution.inBounds([0, 0], 5, 4),
+        solution.inBounds([4, 0], 5, 4),
+        solution.inBounds([0, 3], 5, 4),
+        solution.inBounds([4, 3], 5, 4),
+      ]),
+    ],
+    [\"x equal to width is off the board\", show(false), attempt(onBoard([5, 2], 5, 4))],
+    [\"y equal to height is off the board\", show(false), attempt(onBoard([2, 4], 5, 4))],
+    [
+      \"a negative x or y is off the board\",
+      show([false, false]),
+      attempt(() => [solution.inBounds([-1, 2], 5, 4), solution.inBounds([2, -1], 5, 4)]),
+    ],
+    [
+      \"on a wide, short board, x and y have different limits\",
+      show([true, false]),
+      attempt(() => [solution.inBounds([6, 2], 7, 3), solution.inBounds([2, 6], 7, 3)]),
+    ],
+    [
+      \"right from the right edge leaves the board\",
+      show(false),
+      attempt(() => solution.inBounds(solution.nextHead([4, 0], \"right\"), 5, 5)),
+    ],
+  ];
+}",
+      graded: True,
+    ),
+  )
+}
+
+pub fn amp8_snake_turn() -> Embedded {
+  Embedded(
+    solutions: [
+      #(
+        "Switch",
+        "O(1) time · O(1) space",
+        "A switch with stacked cases maps the keys, and the reversal test needs no OPPOSITE table: once the same direction has been ruled out, a new direction on the same axis (both vertical or both horizontal) can only be straight back. It is the same rule said through geometry instead of a lookup, and it is the version to show if the interviewer asks for fewer moving parts.",
+        "function keyDir(key) {
+  switch (key) {
+    case \"ArrowUp\": case \"w\": case \"W\": return \"up\";
+    case \"ArrowDown\": case \"s\": case \"S\": return \"down\";
+    case \"ArrowLeft\": case \"a\": case \"A\": return \"left\";
+    case \"ArrowRight\": case \"d\": case \"D\": return \"right\";
+    default: return null;
+  }
+}
+
+const vertical = (dir) => dir === \"up\" || dir === \"down\";
+
+export function turn(game, key) {
+  const dir = keyDir(key);
+  if (game.status === \"dead\" || dir === null || dir === game.dir) return game;
+  // Same axis but not the same direction can only mean straight back.
+  const reverses = vertical(dir) === vertical(game.dir);
+  if (reverses && game.snake.length > 1) return game;
+  return { ...game, dir };
+}",
+      ),
+      #(
+        "Key Table",
+        "O(1) time · O(1) space",
+        "A Map from key to direction holds every binding in one place, so adding WASD capitals is one line each, and a Map has no inherited keys, so a press like \"constructor\" cannot match by accident the way it can on a plain object. Then the checks run in order: a dead game, an unknown key or the same direction returns the game as it is; a reversal is ignored only when there is a neck to run into; anything else returns a new object with the new dir. Spreading the game is what keeps turn pure: writing game.dir = dir would change the caller's state, and a React app comparing references would never see the turn.",
+        "const KEYS = new Map([
+  [\"ArrowUp\", \"up\"], [\"w\", \"up\"], [\"W\", \"up\"],
+  [\"ArrowDown\", \"down\"], [\"s\", \"down\"], [\"S\", \"down\"],
+  [\"ArrowLeft\", \"left\"], [\"a\", \"left\"], [\"A\", \"left\"],
+  [\"ArrowRight\", \"right\"], [\"d\", \"right\"], [\"D\", \"right\"],
+]);
+
+const OPPOSITE = { up: \"down\", down: \"up\", left: \"right\", right: \"left\" };
+
+export function turn(game, key) {
+  if (game.status === \"dead\") return game;
+  const dir = KEYS.get(key);
+  if (dir === undefined || dir === game.dir) return game;
+  if (game.snake.length > 1 && dir === OPPOSITE[game.dir]) return game;
+  return { ...game, dir };
+}",
+      ),
+    ],
+    check: Check(
+      signature: "export function turn(game, key)",
+      starter: "// Fix and finish. turn() was written in a hurry and the harness says some of
+// it is wrong. Run it first and read what fails before you change anything.
+//
+// A game is { width, height, snake, dir, food, status }: snake is a list of
+// [x, y] cells, head first; dir is \"up\", \"down\", \"left\" or \"right\"; status is
+// \"playing\" or \"dead\".
+//
+// turn(game, key) handles one key press:
+// - \"ArrowUp\", \"w\" or \"W\" means up; \"ArrowDown\", \"s\" or \"S\" down;
+//   \"ArrowLeft\", \"a\" or \"A\" left; \"ArrowRight\", \"d\" or \"D\" right.
+// - Any other key returns the game unchanged.
+// - A turn straight back into the snake's neck (the opposite of game.dir,
+//   when the snake is longer than one cell) is ignored.
+// - A dead game is returned unchanged.
+// - Never change the game you were given: return a new one when dir changes.
+const KEYS = {
+  ArrowUp: \"up\",
+  w: \"up\",
+  ArrowDown: \"down\",
+  s: \"down\",
+  ArrowLeft: \"left\",
+  a: \"left\",
+  ArrowRight: \"right\",
+  d: \"right\",
+};
+
+const OPPOSITE = { up: \"down\", down: \"up\", left: \"right\", right: \"left\" };
+
+export function turn(game, key) {
+  if (game.status === \"dead\") return game;
+  const dir = KEYS[key];
+  if (!dir) return game;
+  if (dir === OPPOSITE[game.dir]) return game;
+  game.dir = dir;
+  return game;
+}",
+      harness: "import * as solution from \"./solution\";
+
+const show = (v: unknown) => JSON.stringify(v) ?? \"undefined\";
+
+// A case that throws shows the error as its actual value instead of
+// stopping the whole run: in a fix-and-finish drill the crash is the clue.
+function attempt(f: () => unknown): string {
+  try {
+    return show(f());
+  } catch (error) {
+    return `threw ${error}`;
+  }
+}
+
+type Point = [number, number];
+type Dir = \"up\" | \"down\" | \"left\" | \"right\";
+type Game = {
+  width: number;
+  height: number;
+  snake: Point[];
+  dir: Dir;
+  food: Point[];
+  status: \"playing\" | \"dead\";
+};
+
+const game = (dir: Dir, snake: Point[] = [[2, 2], [1, 2], [0, 2]], status: Game[\"status\"] = \"playing\"): Game => ({
+  width: 5,
+  height: 5,
+  snake,
+  dir,
+  food: [[4, 4]],
+  status,
+});
+const copy = (g: Game): Game => JSON.parse(JSON.stringify(g));
+
+export function run(): [string, string, string][] {
+  if (typeof solution.turn !== \"function\") throw new Error(\"__signature_mismatch__\");
+  const turn = (g: Game, key: string): Game => solution.turn(g, key);
+  const dirsAfter = (start: () => Game, keys: string[]) => () => keys.map((key) => turn(start(), key).dir);
+  const goingUp = () => game(\"up\", [[2, 2], [2, 3], [2, 4]]);
+  return [
+    [\"ArrowUp turns a snake heading right to up\", show(\"up\"), attempt(() => turn(game(\"right\"), \"ArrowUp\").dir)],
+    [\"w and W also mean up\", show([\"up\", \"up\"]), attempt(dirsAfter(() => game(\"right\"), [\"w\", \"W\"]))],
+    [
+      \"ArrowDown, s and S mean down\",
+      show([\"down\", \"down\", \"down\"]),
+      attempt(dirsAfter(() => game(\"right\"), [\"ArrowDown\", \"s\", \"S\"])),
+    ],
+    [
+      \"ArrowLeft, a and A mean left\",
+      show([\"left\", \"left\", \"left\"]),
+      attempt(dirsAfter(goingUp, [\"ArrowLeft\", \"a\", \"A\"])),
+    ],
+    [
+      \"ArrowRight, d and D mean right\",
+      show([\"right\", \"right\", \"right\"]),
+      attempt(dirsAfter(goingUp, [\"ArrowRight\", \"d\", \"D\"])),
+    ],
+    [
+      \"any other key changes nothing\",
+      show([game(\"right\"), game(\"right\"), game(\"right\")]),
+      attempt(() => [\"x\", \"Enter\", \" \"].map((key) => turn(game(\"right\"), key))),
+    ],
+    [
+      \"turning back into the neck is ignored\",
+      show([\"right\", \"right\", \"right\"]),
+      attempt(dirsAfter(() => game(\"right\"), [\"ArrowLeft\", \"a\", \"A\"])),
+    ],
+    [
+      \"pressing the way you are already going keeps it\",
+      show(\"right\"),
+      attempt(() => turn(game(\"right\"), \"d\").dir),
+    ],
+    [
+      \"a one-cell snake has no neck, so it can turn straight back\",
+      show(\"left\"),
+      attempt(() => turn(game(\"right\", [[2, 2]]), \"ArrowLeft\").dir),
+    ],
+    [
+      \"a dead game is returned unchanged\",
+      show(game(\"right\", [[4, 2], [3, 2]], \"dead\")),
+      attempt(() => turn(game(\"right\", [[4, 2], [3, 2]], \"dead\"), \"ArrowUp\")),
+    ],
+    [
+      \"turning keeps the rest of the game as it was\",
+      show({ ...game(\"right\"), dir: \"down\" }),
+      attempt(() => turn(game(\"right\"), \"ArrowDown\")),
+    ],
+    [
+      \"turn does not change the game it was given\",
+      show(game(\"right\")),
+      attempt(() => {
+        const given = game(\"right\");
+        const before = copy(given);
+        turn(given, \"ArrowUp\");
+        turn(given, \"s\");
+        return JSON.stringify(given) === JSON.stringify(before) ? before : given;
+      }),
+    ],
+  ];
+}",
+      graded: True,
+    ),
+  )
+}
+
+pub fn amp9_snake_move() -> Embedded {
+  Embedded(
+    solutions: [
+      #(
+        "Copy, Then Push and Pop",
+        "O(n) per tick · O(n) space",
+        "The version most people write in a hurry, made safe: copy the snake once, unshift the new head and pop the tail unless it eats. unshift and pop change an array in place, so the copy is what keeps the caller's game unchanged; without slice() this would move the snake behind the caller's back. food[0] ?? [] turns an empty queue into a pair of undefined coordinates that match nothing, instead of a crash. An if-chain on the direction stands in for the table.",
+        "export function move(game) {
+  if (game.status === \"dead\") return game;
+  const { width, height, dir, food } = game;
+  let [x, y] = game.snake[0];
+  if (dir === \"up\") y--;
+  else if (dir === \"down\") y++;
+  else if (dir === \"left\") x--;
+  else x++;
+  if (x < 0 || x >= width || y < 0 || y >= height) return { ...game, status: \"dead\" };
+
+  // Work on a copy, so the pushes and pops below cannot reach the caller.
+  const snake = game.snake.slice();
+  snake.unshift([x, y]);
+  const [fx, fy] = food[0] ?? [];
+  const eats = fx === x && fy === y;
+  if (!eats) snake.pop();
+  return { ...game, snake, food: eats ? food.slice(1) : food };
+}",
+      ),
+      #(
+        "Delta Table",
+        "O(n) per tick · O(n) space",
+        "The order of the checks is the whole design: compute the head from a direction table, die on a wall with the far edge strict (x >= width), decide whether this tick eats, then build the new state. Eating is one choice of body: the whole snake when it eats, so the tail stays and the snake grows by one, or the snake without its last cell otherwise. The food check guards an empty queue before reading food[0], which is a real case once the last food is gone. Every return is a fresh object with fresh arrays, so the caller's game never changes. Copying the body is O(n) per tick, which is fine at snake sizes.",
+        "const DELTA = {
+  up: [0, -1],
+  down: [0, 1],
+  left: [-1, 0],
+  right: [1, 0],
+};
+
+const same = (a, b) => a[0] === b[0] && a[1] === b[1];
+
+export function move(game) {
+  if (game.status === \"dead\") return game;
+  const [dx, dy] = DELTA[game.dir];
+  const [hx, hy] = game.snake[0];
+  const head = [hx + dx, hy + dy];
+
+  const offBoard = head[0] < 0 || head[1] < 0 || head[0] >= game.width || head[1] >= game.height;
+  if (offBoard) return { ...game, status: \"dead\" };
+
+  const eats = game.food.length > 0 && same(head, game.food[0]);
+  // The tail stays on a tick that eats; that is what growing by one means.
+  const body = eats ? game.snake : game.snake.slice(0, -1);
+  return {
+    ...game,
+    snake: [head, ...body],
+    food: eats ? game.food.slice(1) : game.food,
+  };
+}",
+      ),
+    ],
+    check: Check(
+      signature: "export function move(game)",
+      starter: "// Fix and finish. move() is close, but it was written in a hurry and the
+// harness says some of it is wrong. Run it first and read what fails before
+// you change anything.
+//
+// A game is { width, height, snake, dir, food, status }: snake is a list of
+// [x, y] cells, head first, and row 0 is the top; dir is \"up\", \"down\", \"left\"
+// or \"right\"; food[0] is the food on the board and the rest come after it;
+// status is \"playing\" or \"dead\".
+//
+// move(game) runs one tick in game.dir:
+// - A head that leaves the board kills the snake: status \"dead\", the snake
+//   stays where it was.
+// - A head that lands on food[0] grows the snake by one (the tail stays) and
+//   the food becomes food.slice(1).
+// - Otherwise the head moves forward and the tail follows.
+// - A dead game is returned unchanged, and the game you were given is never
+//   changed.
+// Running into your own body is not part of this drill: ignore it.
+const DELTA = {
+  up: [0, -1],
+  down: [0, 1],
+  left: [-1, 0],
+  right: [1, 0],
+};
+
+const same = (a, b) => a[0] === b[0] && a[1] === b[1];
+
+export function move(game) {
+  if (game.status === \"dead\") return game;
+  const [dx, dy] = DELTA[game.dir];
+  const [hx, hy] = game.snake[0];
+  const head = [hx + dx, hy + dy];
+
+  if (head[0] < 0 || head[1] < 0 || head[0] > game.width || head[1] > game.height) {
+    return { ...game, status: \"dead\" };
+  }
+
+  const eats = same(head, game.food[0]);
+  const snake = [head, ...game.snake.slice(0, -1)];
+  const food = eats ? game.food.slice(1) : game.food;
+  return { ...game, snake, food };
+}",
+      harness: "import * as solution from \"./solution\";
+
+const show = (v: unknown) => JSON.stringify(v) ?? \"undefined\";
+
+// A case that throws shows the error as its actual value instead of
+// stopping the whole run: in a fix-and-finish drill the crash is the clue.
+function attempt(f: () => unknown): string {
+  try {
+    return show(f());
+  } catch (error) {
+    return `threw ${error}`;
+  }
+}
+
+type Point = [number, number];
+type Dir = \"up\" | \"down\" | \"left\" | \"right\";
+type Game = {
+  width: number;
+  height: number;
+  snake: Point[];
+  dir: Dir;
+  food: Point[];
+  status: \"playing\" | \"dead\";
+};
+
+const game = (dir: Dir, snake: Point[], food: Point[] = [], status: Game[\"status\"] = \"playing\"): Game => ({
+  width: 5,
+  height: 5,
+  snake,
+  dir,
+  food,
+  status,
+});
+const view = (g: Game) => ({ status: g.status, snake: g.snake, food: g.food });
+
+export function run(): [string, string, string][] {
+  if (typeof solution.move !== \"function\") throw new Error(\"__signature_mismatch__\");
+  const move = (g: Game): Game => solution.move(g);
+  const across: Point[] = [[2, 2], [1, 2], [0, 2]];
+  return [
+    [
+      \"a plain move right: head forward, tail follows\",
+      show({ status: \"playing\", snake: [[3, 2], [2, 2], [1, 2]], food: [[4, 4]] }),
+      attempt(() => view(move(game(\"right\", across, [[4, 4]])))),
+    ],
+    [
+      \"up goes toward row 0, down away from it\",
+      show([[[2, 1], [2, 2]], [[2, 3], [2, 2]]]),
+      attempt(() => [move(game(\"up\", [[2, 2], [2, 3]], [[4, 4]])).snake, move(game(\"down\", [[2, 2], [2, 1]], [[4, 4]])).snake]),
+    ],
+    [
+      \"a move left\",
+      show([[1, 2], [2, 2], [3, 2]]),
+      attempt(() => move(game(\"left\", [[2, 2], [3, 2], [4, 2]], [[4, 4]])).snake),
+    ],
+    [
+      \"eating grows the snake by exactly one and serves the next food\",
+      show({ status: \"playing\", snake: [[3, 2], [2, 2], [1, 2], [0, 2]], food: [[0, 0]] }),
+      attempt(() => view(move(game(\"right\", across, [[3, 2], [0, 0]])))),
+    ],
+    [
+      \"eating the last food leaves an empty queue\",
+      show({ status: \"playing\", snake: [[2, 1], [2, 2], [1, 2], [0, 2]], food: [] }),
+      attempt(() => view(move(game(\"up\", across, [[2, 1]])))),
+    ],
+    [
+      \"with no food at all the snake just moves\",
+      show({ status: \"playing\", snake: [[3, 2], [2, 2], [1, 2]], food: [] }),
+      attempt(() => view(move(game(\"right\", across, [])))),
+    ],
+    [
+      \"x equal to width is off the board: dead, the snake stays put\",
+      show({ status: \"dead\", snake: [[4, 2], [3, 2]], food: [[0, 0]] }),
+      attempt(() => view(move(game(\"right\", [[4, 2], [3, 2]], [[0, 0]])))),
+    ],
+    [
+      \"y equal to height is off the board\",
+      show({ status: \"dead\", snake: [[1, 4], [1, 3]], food: [[0, 0]] }),
+      attempt(() => view(move(game(\"down\", [[1, 4], [1, 3]], [[0, 0]])))),
+    ],
+    [
+      \"the left and top walls kill too\",
+      show([\"dead\", \"dead\"]),
+      attempt(() => [move(game(\"left\", [[0, 3], [1, 3]])).status, move(game(\"up\", [[3, 0], [3, 1]])).status]),
+    ],
+    [
+      \"a one-cell snake moves into the corner and stays one cell\",
+      show({ status: \"playing\", snake: [[4, 4]], food: [[0, 0]] }),
+      attempt(() => view(move(game(\"down\", [[4, 3]], [[0, 0]])))),
+    ],
+    [
+      \"a dead game is returned unchanged\",
+      show({ status: \"dead\", snake: [[4, 2], [3, 2]], food: [[0, 0]] }),
+      attempt(() => view(move(game(\"right\", [[4, 2], [3, 2]], [[0, 0]], \"dead\")))),
+    ],
+    [
+      \"move does not change the game it was given\",
+      show(game(\"right\", across, [[3, 2], [0, 0]])),
+      attempt(() => {
+        const given = game(\"right\", across, [[3, 2], [0, 0]]);
+        move(given);
+        move({ ...given, dir: \"down\" });
+        return given;
+      }),
+    ],
+  ];
+}",
       graded: True,
     ),
   )
@@ -16763,12 +21394,58 @@ export function run(): [string, string, string][] {
 
 pub fn by_stem(stem: String) -> Result(Embedded, Nil) {
   case stem {
+    "amp10_snake_bite" -> Ok(amp10_snake_bite())
+    "amp11_snake_scores" -> Ok(amp11_snake_scores())
+    "amp12_snake_render" -> Ok(amp12_snake_render())
+    "amp13_dictionary_encoding" -> Ok(amp13_dictionary_encoding())
+    "amp14_swap_kth_head" -> Ok(amp14_swap_kth_head())
+    "amp15_events_per_user" -> Ok(amp15_events_per_user())
+    "amp16_dedupe_events" -> Ok(amp16_dedupe_events())
+    "amp17_sessions" -> Ok(amp17_sessions())
+    "amp18_snake_delta" -> Ok(amp18_snake_delta())
+    "amp19_snake_in_bounds" -> Ok(amp19_snake_in_bounds())
     "amp1_snake" -> Ok(amp1_snake())
+    "amp20_same_point" -> Ok(amp20_same_point())
+    "amp21_on_snake_some" -> Ok(amp21_on_snake_some())
+    "amp22_point_key" -> Ok(amp22_point_key())
+    "amp23_occupied_set" -> Ok(amp23_occupied_set())
+    "amp24_cell_free_has" -> Ok(amp24_cell_free_has())
+    "amp25_opposite" -> Ok(amp25_opposite())
+    "amp26_key_to_dir" -> Ok(amp26_key_to_dir())
+    "amp27_grow_spread" -> Ok(amp27_grow_spread())
+    "amp28_drop_tail" -> Ok(amp28_drop_tail())
+    "amp29_tail_at" -> Ok(amp29_tail_at())
     "amp2_schema_validator" -> Ok(amp2_schema_validator())
+    "amp30_next_food_slice" -> Ok(amp30_next_food_slice())
+    "amp31_with_dir_spread" -> Ok(amp31_with_dir_spread())
+    "amp32_empty_board" -> Ok(amp32_empty_board())
+    "amp33_rows_map_join" -> Ok(amp33_rows_map_join())
+    "amp34_moves_for_of" -> Ok(amp34_moves_for_of())
+    "amp35_is_move_includes" -> Ok(amp35_is_move_includes())
+    "amp36_split_empty" -> Ok(amp36_split_empty())
+    "amp37_first_seen_map" -> Ok(amp37_first_seen_map())
+    "amp38_split_first_colon" -> Ok(amp38_split_first_colon())
+    "amp39_map_number" -> Ok(amp39_map_number())
     "amp3_employee_tree" -> Ok(amp3_employee_tree())
+    "amp40_join_commas" -> Ok(amp40_join_commas())
+    "amp41_build_list" -> Ok(amp41_build_list())
+    "amp42_list_to_array" -> Ok(amp42_list_to_array())
+    "amp43_kth_from_end" -> Ok(amp43_kth_from_end())
+    "amp44_filter_type" -> Ok(amp44_filter_type())
+    "amp45_count_map" -> Ok(amp45_count_map())
+    "amp46_map_pairs" -> Ok(amp46_map_pairs())
+    "amp47_sort_tie_break" -> Ok(amp47_sort_tie_break())
+    "amp48_to_sorted" -> Ok(amp48_to_sorted())
+    "amp49_seen_set" -> Ok(amp49_seen_set())
     "amp4_employee_cycle" -> Ok(amp4_employee_cycle())
+    "amp50_group_by_user" -> Ok(amp50_group_by_user())
+    "amp51_time_gaps" -> Ok(amp51_time_gaps())
+    "amp52_split_runs" -> Ok(amp52_split_runs())
     "amp5_stringify" -> Ok(amp5_stringify())
     "amp6_feature_gate" -> Ok(amp6_feature_gate())
+    "amp7_snake_next_head" -> Ok(amp7_snake_next_head())
+    "amp8_snake_turn" -> Ok(amp8_snake_turn())
+    "amp9_snake_move" -> Ok(amp9_snake_move())
     "nc01_contains_duplicate" -> Ok(nc01_contains_duplicate())
     "nc02_valid_anagram" -> Ok(nc02_valid_anagram())
     "nc03_two_sum" -> Ok(nc03_two_sum())

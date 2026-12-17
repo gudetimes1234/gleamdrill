@@ -1,0 +1,65 @@
+== nudge
+You have to find the k-th node from the end without knowing n, and then move two nodes by changing next pointers. To unlink a node you need the node before it. How can two pointers a fixed distance apart stop exactly there in one pass? And what changes when the target sits right after the head?
+== walk
+# Baseline: count the nodes in one pass, then walk to the node before the target.
+hint: At what 0-based position is the k-th node from the end?
+why: n - k. The node before it is at n - k - 1. If k == n the target is the head, so return the list unchanged. This is two passes and O(1) memory, and it is a fine first answer.
+code:
+let n = 0;
+for (let node = head; node !== null; node = node.next) n++;
+if (k === n) return head;
+let before = head;
+for (let i = 1; i < n - k; i++) before = before.next;
+# One pass: send a pointer k nodes past the head first.
+hint: What does it mean when that pointer is already null?
+why: You walked off the end in exactly k steps, so the list has k nodes and the target is the head. Return head unchanged.
+code:
+let ahead = head;
+for (let i = 0; i < k; i++) ahead = ahead.next;
+if (ahead === null) return head;
+# Move both pointers until ahead is the tail.
+hint: Why does before end on the node just before the target?
+why: The gap between them stays k. When ahead is the last node, the node k places behind it is the one right before the k-th from the end.
+code:
+let before = head;
+while (ahead.next !== null) {
+  ahead = ahead.next;
+  before = before.next;
+}
+const target = before.next;
+# Handle the adjacent case: the target is the second node.
+hint: If before is the head, what does the general relink do?
+why: It leaves the target pointing at itself, a loop. With only two nodes involved, point the head past the target, then point the target at the head.
+code:
+if (before === head) {
+  head.next = target.next;
+  target.next = head;
+  return target;
+}
+# General case: change three links, saving the old head.next first.
+hint: Which pointer do you lose if you write head.next before reading it?
+why: head.next is the node that must come after the target, so save it as afterHead. Then before.next = head, head.next = target.next, target.next = afterHead, and the target is the new head.
+code:
+const afterHead = head.next;
+before.next = head;
+head.next = target.next;
+target.next = afterHead;
+return target;
+# Edge cases: n = 1, n = 2, k = 1, k = n.
+hint: Why must you never swap the two vals instead?
+why: The task says relink, and real nodes carry more than a val. Swapping vals passes a test that only reads values, but not one that checks node identity. With n = 1 or k = n nothing moves; with n = 2 and k = 1 you are in the adjacent case.
+== pseudocode
+ahead = head, moved k steps forward
+if ahead is null: return head
+before = head
+while ahead.next is not null: move ahead and before one step
+target = before.next
+if before is head:
+    head.next = target.next
+    target.next = head
+else:
+    afterHead = head.next
+    before.next = head
+    head.next = target.next
+    target.next = afterHead
+return target

@@ -1,0 +1,45 @@
+== nudge
+This is a fix-and-finish: run the starter first and sort the failing cases into groups, one group per bug. Then read turn() as a list of checks in order (dead game, unknown key, reversal) and ask which rule each check gets wrong and which rule has no check at all.
+== walk
+# Run the starter and group the failures before you edit.
+hint: Which failing cases could one missing line explain?
+why: The red cases come from three bugs: capital letters are not bound, a one-cell snake is refused a turn it is allowed, and the caller's game changes. Naming the groups out loud before you touch the code is how a fix-and-finish screen is graded.
+# Bind every key in one table, capitals included.
+hint: A player with caps lock on presses "W". What does the starter do?
+why: Nothing, because only lower-case letters are in the table. Listing every binding in one Map keeps them in one place, and a Map has no inherited keys, so get("constructor") is undefined instead of a function.
+code:
+const KEYS = new Map([
+  ["ArrowUp", "up"], ["w", "up"], ["W", "up"],
+  ["ArrowDown", "down"], ["s", "down"], ["S", "down"],
+  ["ArrowLeft", "left"], ["a", "left"], ["A", "left"],
+  ["ArrowRight", "right"], ["d", "right"], ["D", "right"],
+]);
+# Return early for a dead game and for a key that means nothing.
+hint: What should turn return when there is nothing to do?
+why: The game it was given, unchanged. Early returns keep the main path flat, and returning the same object tells a caller that nothing happened.
+code:
+if (game.status === "dead") return game;
+const dir = KEYS.get(key);
+if (dir === undefined || dir === game.dir) return game;
+# Ignore a reversal only when the snake has a neck.
+hint: Why is turning straight back a problem for a long snake but not for a one-cell snake?
+why: A long snake would put its head on its own neck and die at once, so every snake game throws that turn away. A one-cell snake has no neck, so straight back is just another direction. Checking length > 1 says exactly that.
+code:
+const OPPOSITE = { up: "down", down: "up", left: "right", right: "left" };
+if (game.snake.length > 1 && dir === OPPOSITE[game.dir]) return game;
+# Build a new game instead of changing the one you were given.
+hint: The starter writes game.dir = dir. Who else holds that game object?
+why: The caller does, and so does anything that kept the old state to compare with, such as a React render or a replay. Spreading the game into a new object leaves theirs alone and costs one line.
+code:
+return { ...game, dir };
+# Say the edge cases out loud.
+hint: What would you tell the interviewer you checked?
+why: Every key and its capital, an unknown key, the current direction pressed again, a reversal on a long snake and on a one-cell snake, a dead game, and that the input is never changed.
+== pseudocode
+KEYS = map of ArrowUp/w/W -> up, ArrowDown/s/S -> down, ArrowLeft/a/A -> left, ArrowRight/d/D -> right
+turn(game, key):
+    if game is dead: return game
+    dir = KEYS[key]
+    if dir is missing or dir == game.dir: return game
+    if snake is longer than one cell and dir is opposite of game.dir: return game
+    return copy of game with dir = dir
