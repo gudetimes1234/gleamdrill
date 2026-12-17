@@ -382,13 +382,13 @@ fn spinner(m: Model) -> String {
 }
 
 /// A selectable list, scrolled to keep the cursor on screen. Each row is
-/// its columns, already padded.
+/// its columns, already padded to the width it is given.
 fn rows(
   t: Theme,
   buf: Buffer,
   area: Rect,
   items: List(a),
-  row: fn(a) -> List(#(String, theme.Token)),
+  row: fn(a, Int) -> List(#(String, theme.Token)),
   cursor: Int,
 ) -> Buffer {
   let height = area.size.height
@@ -397,7 +397,7 @@ fn rows(
   |> list.drop(offset)
   |> list.take(height)
   |> list.index_fold(buf, fn(buf, item, i) {
-    let columns = row(item)
+    let columns = row(item, area.size.width - 2)
     let y = area.position.y + i
     let selected = i + offset == cursor
     let in_row = fn(token) {
@@ -468,15 +468,46 @@ fn card_state(m: Model, ref: ProblemRef) -> #(String, theme.Token) {
   }
 }
 
-fn ref_row(m: Model, ref: ProblemRef) -> List(#(String, theme.Token)) {
+/// A drill in a list: its state, its category, its title and its level.
+/// The title takes what the rest leave; narrow, the level and then the
+/// category go.
+fn ref_row(
+  m: Model,
+  ref: ProblemRef,
+  width: Int,
+) -> List(#(String, theme.Token)) {
   let #(state, state_colour) = card_state(m, ref)
   let #(level, level_colour) = difficulty(ref)
-  [
-    #(pad(state, 9), state_colour),
-    #(pad(ref.subcategory, 24), theme.Dim),
-    #(pad(ref.title, 46), theme.Text),
-    #(level, level_colour),
-  ]
+  let state_width = case width < 50 {
+    True -> 7
+    False -> 9
+  }
+  let level_width = case width >= 60 {
+    True -> 7
+    False -> 0
+  }
+  let category_width = case width >= 70 {
+    True ->
+      int.clamp(
+        { width - state_width - level_width } * 30 / 100,
+        min: 14,
+        max: 28,
+      )
+    False -> 0
+  }
+  let title_width = width - state_width - level_width - category_width
+  list.flatten([
+    [#(pad(state, state_width), state_colour)],
+    case category_width {
+      0 -> []
+      w -> [#(pad(ref.subcategory, w), theme.Dim)]
+    },
+    [#(pad(ref.title, title_width), theme.Text)],
+    case level_width {
+      0 -> []
+      w -> [#(pad(level, w), level_colour)]
+    },
+  ])
 }
 
 // --- the frame ------------------------------------------------------------------
@@ -484,13 +515,15 @@ fn ref_row(m: Model, ref: ProblemRef) -> List(#(String, theme.Token)) {
 pub fn draw(m: Model, screen: Rect) -> #(Buffer, Option(Position)) {
   let body = app.body(screen)
   let buf = buffer.buffer_new(screen)
+  // A list or a page reads best at a capped width, centred.
+  let page = app.centred(body, page_width)
   let #(buf, editor_cursor) = case m.screen {
-    Study -> #(study(buf, body, m), None)
-    Browse -> #(browse(buf, body, m), None)
-    Queue -> #(queue_window(buf, body, m), None)
-    Stats -> #(stats(buf, body, m), None)
-    Tour -> #(tour(buf, body, m), None)
-    Settings -> #(settings(buf, body, m), None)
+    Study -> #(study(buf, page, m), None)
+    Browse -> #(browse(buf, page, m), None)
+    Queue -> #(queue_window(buf, page, m), None)
+    Stats -> #(stats(buf, page, m), None)
+    Tour -> #(tour(buf, page, m), None)
+    Settings -> #(settings(buf, page, m), None)
     Drill -> drill(buf, body, m)
   }
   // An overlay over the editor has the keys, so the cursor goes with them.
@@ -521,6 +554,9 @@ pub fn draw(m: Model, screen: Rect) -> #(Buffer, Option(Position)) {
   let #(buf, prompt_cursor) = key_bar(buf, bottom_row(screen), m)
   #(buf, prompt_cursor |> option.or(login_cursor) |> option.or(editor_cursor))
 }
+
+/// The list screens' width at most.
+const page_width = 120
 
 fn top_row(area: Rect) -> Rect {
   geometry.rect_new(area.position.x, area.position.y, area.size.width, 1)
@@ -657,7 +693,7 @@ fn study(buf: Buffer, area: Rect, m: Model) -> Buffer {
             buf,
             list_area,
             refs,
-            ref_row(m, _),
+            fn(ref, width) { ref_row(m, ref, width) },
             int.min(m.study_cursor, list.length(refs) - 1),
           )
       }
@@ -689,7 +725,7 @@ fn browse(buf: Buffer, area: Rect, m: Model) -> Buffer {
       int.max(0, inner.size.height - 2),
     ),
     refs,
-    ref_row(m, _),
+    fn(ref, width) { ref_row(m, ref, width) },
     m.browse.cursor,
   )
 }
@@ -730,8 +766,12 @@ fn queue_window(buf: Buffer, area: Rect, m: Model) -> Buffer {
           int.max(0, inner.size.height - 2),
         ),
         cards,
-        fn(card: wire.CardState) {
-          list.append(ref_row(m, card.problem), [
+        fn(card: wire.CardState, width) {
+          let reps = case width >= 80 {
+            True -> 18
+            False -> 0
+          }
+          list.append(ref_row(m, card.problem, width - reps), [
             #(
               "  "
                 <> plural(card.reps, "rep")
@@ -747,6 +787,12 @@ fn queue_window(buf: Buffer, area: Rect, m: Model) -> Buffer {
       )
     }
   }
+}
+
+/// A title's column in a line of `width` with notes after it: at most
+/// `most`, and half the line when that is narrower.
+fn title_column(width: Int, most: Int) -> Int {
+  int.clamp(width / 2, min: 1, max: most)
 }
 
 fn plural(n: Int, noun: String) -> String {
@@ -923,7 +969,7 @@ fn concepts_view(buf: Buffer, screen: Rect, m: Model, cursor: Int) -> Buffer {
   let moment = timestamp.system_time()
   let entries = app.concept_rows(m)
   let #(buf, inner) =
-    popup(t, buf, screen, 76, list.length(entries) + 9, "concepts")
+    popup(t, buf, screen, 96, list.length(entries) + 9, "concepts")
   // The group shown, which of how many, and the one `s` goes to.
   let all_groups = concept.groups()
   let place =
@@ -970,7 +1016,7 @@ fn concepts_view(buf: Buffer, screen: Rect, m: Model, cursor: Int) -> Buffer {
         list.length(entries),
       ),
       entries,
-      fn(entry) {
+      fn(entry, width) {
         let #(c, card) = entry
         let #(due, colour) = case card {
           None -> #("new", theme.Info)
@@ -981,15 +1027,32 @@ fn concepts_view(buf: Buffer, screen: Rect, m: Model, cursor: Int) -> Buffer {
             }
         }
         let state = app.concept_state(m, c.id)
-        [
-          #(pad(c.title, 26), theme.Text),
-          #(pad("· " <> coachd.row_text(state), 18), case state {
-            Some(_) -> theme.Accent
-            None -> theme.Dim
-          }),
-          #(pad(plural(list.length(c.steps), "step"), 10), theme.Dim),
-          #(due, colour),
-        ]
+        // The title takes what the rest leave; narrow, the steps go and the
+        // score is the percentage alone.
+        let steps = case width >= 64 {
+          True -> 10
+          False -> 0
+        }
+        let #(score, score_width) = case width >= 50, state {
+          True, _ -> #("· " <> coachd.row_text(state), 17)
+          False, Some(st) -> #(coachd.percent(st.score), 5)
+          False, None -> #("—", 5)
+        }
+        let title = int.clamp(width - score_width - steps - 9, min: 12, max: 40)
+        list.flatten([
+          [
+            #(pad(c.title, title), theme.Text),
+            #(pad(score, score_width), case state {
+              Some(_) -> theme.Accent
+              None -> theme.Dim
+            }),
+          ],
+          case steps {
+            0 -> []
+            w -> [#(pad(plural(list.length(c.steps), "step"), w), theme.Dim)]
+          },
+          [#(due, colour)],
+        ])
       },
       cursor,
     )
@@ -1311,14 +1374,14 @@ fn concept_rating(
         _ -> [
           plain(t, ""),
           dim(t, "earlier in this session:"),
-          ..step_lines(t, session)
+          ..step_lines(t, session, inner.size.width)
         ]
       },
     ])
   lines(buf, inner, content, 0)
 }
 
-fn step_lines(t: Theme, session: app.Session) -> List(Line) {
+fn step_lines(t: Theme, session: app.Session, width: Int) -> List(Line) {
   list.reverse(session.played)
   |> list.map(fn(r) {
     let mark = case r.passed {
@@ -1347,10 +1410,14 @@ fn step_lines(t: Theme, session: app.Session) -> List(Line) {
       ]
       |> option.values
       |> string.join(" · ")
-    coloured(t, pad(mark <> r.title, 52) <> notes, case r.passed {
-      True -> theme.Text
-      False -> theme.Attention
-    })
+    coloured(
+      t,
+      pad(mark <> r.title, title_column(width, 52)) <> notes,
+      case r.passed {
+        True -> theme.Text
+        False -> theme.Attention
+      },
+    )
   })
 }
 
@@ -1410,7 +1477,7 @@ fn concept_summary(
       [Line(head, bold(t, theme.Success))],
       detail,
       [plain(t, "")],
-      step_lines(t, session),
+      step_lines(t, session, inner.size.width),
       [
         plain(t, ""),
         dim(
@@ -2036,7 +2103,7 @@ fn summary(buf: Buffer, area: Rect, m: Model, s: Sitting) -> Buffer {
         let #(ref, rating, seconds) = entry
         plain(
           t,
-          pad(ref.title, 46)
+          pad(ref.title, title_column(inner.size.width, 46))
             <> pad(grade_name(rating), 8)
             <> "next in "
             <> format.interval(seconds),
@@ -2168,7 +2235,7 @@ fn chooser_view(
     False -> "choose-tree -w"
   }
   let #(buf, inner) = popup(t, buf, screen, 46, list.length(entries) + 2, label)
-  rows(t, buf, inner, entries, fn(row) { row }, chooser.cursor)
+  rows(t, buf, inner, entries, fn(row, _) { row }, chooser.cursor)
 }
 
 /// `?`: the keys, grouped as herdr groups them. What works here first, then
@@ -2176,11 +2243,40 @@ fn chooser_view(
 fn help(buf: Buffer, screen: Rect, m: Model, scroll: Int) -> Buffer {
   let t = m.theme
   let name = keys.tmux_name(m.prefix_key)
+  let two = screen.size.width >= 96
+  // The popup's inner width, and a column's: the help wraps under itself,
+  // with the keys standing out to its left.
+  let inner_width = case screen.size.width < popup_min_width {
+    True -> screen.size.width - 4
+    False ->
+      int.min(
+        case two {
+          True -> 100
+          False -> 64
+        },
+        screen.size.width - 2,
+      )
+      - 4
+  }
+  let column = case two {
+    True -> { inner_width - 2 } / 2
+    False -> inner_width
+  }
   let group = fn(group: keymap.Group) {
     list.flatten([
       [Line(group.title, bold(t, theme.Accent))],
-      list.map(group.rows, fn(row) {
-        Line(pad(row.label, 10) <> row.help, look(t, theme.Text))
+      list.flat_map(group.rows, fn(row) {
+        let said = text.wrap(row.help, int.max(1, column - 10))
+        list.index_map(said, fn(part, i) {
+          let label = case i {
+            0 -> pad(row.label, 10)
+            _ -> string.repeat(" ", 10)
+          }
+          Spans(label <> part, [
+            #(label, bold(t, theme.Accent)),
+            #(part, look(t, theme.Text)),
+          ])
+        })
       }),
       [plain(t, "")],
     ])
@@ -2199,7 +2295,6 @@ fn help(buf: Buffer, screen: Rect, m: Model, scroll: Int) -> Buffer {
         <> " (twice sends it on; GLEAMDRILL_PREFIX sets it).",
     ),
   ]
-  let two = screen.size.width >= 96
   let rows = case two {
     True -> int.max(list.length(left), list.length(right))
     False -> list.length(left) + list.length(right)

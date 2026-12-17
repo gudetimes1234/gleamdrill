@@ -7,11 +7,11 @@ ddaaaaaaaddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
 d.eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee..............................d
 d.bb.bbbbbb.bbbb.bbbbbbb.bbbbbb.b.bbbbbbb.bb.bbbb..............................d
 d..............................................................................d
-d.ffggggggggghhhhhhhhhhhhhhhhhhhhhhhhiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii.d
-d.jjkkk......bbbbbb.b.bbbbbbb........lllll.lllllll...........................l.d
-d.jjkkk......bbbbbb.b.bbbbbbb........lll.lll.................................l.d
-d.jjkkk......bbb.bbbbbbbb............lllll.llllllllll........................l.d
-d.jjkkk......bbbbbbb.bbbbbb..........llll.llll.ll.lll.lll.llll.lllll.........l.d
+d.ffggggggggghhhhhhhhhhhhhhhhhiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiijjjjjjj.d
+d.kklll......bbbbbb.b.bbbbbbb.mmmmm.mmmmmmm............................nnnn....d
+d.kklll......bbbbbb.b.bbbbbbb.mmm.mmm..................................nnnn....d
+d.kklll......bbb.bbbbbbbb.....mmmmm.mmmmmmmmmm.........................nnnn....d
+d.kklll......bbbbbbb.bbbbbb...mmmm.mmmm.mm.mmm.mmm.mmmm.mmmmm..........nnnn....d
 d..............................................................................d
 d..............................................................................d
 d..............................................................................d
@@ -25,7 +25,7 @@ d..............................................................................d
 d..............................................................................d
 d..............................................................................d
 dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
-mmmmmmmmmmmmmmmm..j.bbbbb..jjj.bbbb..j.bbbbbbb.bbb..j.bbbb..j.bbbbbbbb..j.bbbb
+oooooooooooooooo..k.bbbbb..kkk.bbbb..k.bbbbbbb.bbb..k.bbbb..k.bbbbbbbb..k.bbbb
 
 a  fg #cba6f7 bg default bold reverse
 b  fg #7f849c bg default
@@ -36,9 +36,11 @@ f  fg #cba6f7 bg #313244 bold
 g  fg #89b4fa bg #313244
 h  fg #7f849c bg #313244
 i  fg #cdd6f4 bg #313244
-j  fg #cba6f7 bg default bold
-k  fg #89b4fa bg default
-l  fg #cdd6f4 bg default
-m  fg #f9e2af bg default bold
+j  fg #a6e3a1 bg #313244
+k  fg #cba6f7 bg default bold
+l  fg #89b4fa bg default
+m  fg #cdd6f4 bg default
+n  fg #a6e3a1 bg default
+o  fg #f9e2af bg default bold
 
 cursor: none

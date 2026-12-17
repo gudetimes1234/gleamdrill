@@ -6,39 +6,39 @@ title: browse 120x40
 ╭─ browse ─────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │ 150 drills                                                                                                           │
 │                                                                                                                      │
-│ ▶ new      Arrays & Hashing        Contains Duplicate                            Easy                                │
-│   new      Arrays & Hashing        Valid Anagram                                 Easy                                │
-│   new      Arrays & Hashing        Two Sum                                       Easy                                │
-│            Arrays & Hashing        Group Anagrams                                Medium                              │
-│            Arrays & Hashing        Top K Frequent Elements                       Medium                              │
-│            Arrays & Hashing        Encode and Decode Strings                     Medium                              │
-│            Arrays & Hashing        Product of Array Except Self                  Medium                              │
-│            Arrays & Hashing        Valid Sudoku                                  Medium                              │
-│            Arrays & Hashing        Longest Consecutive Sequence                  Medium                              │
-│   new      Two Pointers            Valid Palindrome                              Easy                                │
-│            Two Pointers            Two Sum II - Input Array Is Sorted            Medium                              │
-│            Two Pointers            3Sum                                          Medium                              │
-│            Two Pointers            Container With Most Water                     Medium                              │
-│            Two Pointers            Trapping Rain Water                           Hard                                │
-│   new      Sliding Window          Best Time to Buy and Sell Stock               Easy                                │
-│            Sliding Window          Longest Substring Without Repeating Characte… Medium                              │
-│            Sliding Window          Longest Repeating Character Replacement       Medium                              │
-│            Sliding Window          Permutation in String                         Medium                              │
-│            Sliding Window          Minimum Window Substring                      Hard                                │
-│            Sliding Window          Sliding Window Maximum                        Hard                                │
-│   new      Stack                   Valid Parentheses                             Easy                                │
-│            Stack                   Min Stack                                     Medium                              │
-│            Stack                   Evaluate Reverse Polish Notation              Medium                              │
-│            Stack                   Generate Parentheses                          Medium                              │
-│            Stack                   Daily Temperatures                            Medium                              │
-│            Stack                   Car Fleet                                     Medium                              │
-│            Stack                   Largest Rectangle in Histogram                Hard                                │
-│   new      Binary Search           Binary Search                                 Easy                                │
-│            Binary Search           Search a 2D Matrix                            Medium                              │
-│            Binary Search           Koko Eating Bananas                           Medium                              │
-│            Binary Search           Find Minimum in Rotated Sorted Array          Medium                              │
-│            Binary Search           Search in Rotated Sorted Array                Medium                              │
-│            Binary Search           Time Based Key-Value Store                    Medium                              │
-│            Binary Search           Median of Two Sorted Arrays                   Hard                                │
+│ ▶ new      Arrays & Hashing            Contains Duplicate                                                    Easy    │
+│   new      Arrays & Hashing            Valid Anagram                                                         Easy    │
+│   new      Arrays & Hashing            Two Sum                                                               Easy    │
+│            Arrays & Hashing            Group Anagrams                                                        Medium  │
+│            Arrays & Hashing            Top K Frequent Elements                                               Medium  │
+│            Arrays & Hashing            Encode and Decode Strings                                             Medium  │
+│            Arrays & Hashing            Product of Array Except Self                                          Medium  │
+│            Arrays & Hashing            Valid Sudoku                                                          Medium  │
+│            Arrays & Hashing            Longest Consecutive Sequence                                          Medium  │
+│   new      Two Pointers                Valid Palindrome                                                      Easy    │
+│            Two Pointers                Two Sum II - Input Array Is Sorted                                    Medium  │
+│            Two Pointers                3Sum                                                                  Medium  │
+│            Two Pointers                Container With Most Water                                             Medium  │
+│            Two Pointers                Trapping Rain Water                                                   Hard    │
+│   new      Sliding Window              Best Time to Buy and Sell Stock                                       Easy    │
+│            Sliding Window              Longest Substring Without Repeating Characters                        Medium  │
+│            Sliding Window              Longest Repeating Character Replacement                               Medium  │
+│            Sliding Window              Permutation in String                                                 Medium  │
+│            Sliding Window              Minimum Window Substring                                              Hard    │
+│            Sliding Window              Sliding Window Maximum                                                Hard    │
+│   new      Stack                       Valid Parentheses                                                     Easy    │
+│            Stack                       Min Stack                                                             Medium  │
+│            Stack                       Evaluate Reverse Polish Notation                                      Medium  │
+│            Stack                       Generate Parentheses                                                  Medium  │
+│            Stack                       Daily Temperatures                                                    Medium  │
+│            Stack                       Car Fleet                                                             Medium  │
+│            Stack                       Largest Rectangle in Histogram                                        Hard    │
+│   new      Binary Search               Binary Search                                                         Easy    │
+│            Binary Search               Search a 2D Matrix                                                    Medium  │
+│            Binary Search               Koko Eating Bananas                                                   Medium  │
+│            Binary Search               Find Minimum in Rotated Sorted Array                                  Medium  │
+│            Binary Search               Search in Rotated Sorted Array                                        Medium  │
+│            Binary Search               Time Based Key-Value Store                                            Medium  │
+│            Binary Search               Median of Two Sorted Arrays                                           Hard    │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 20 drills queued  / filter  a add  A add all  ↵ practise  esc clear  j/k move  q quit  ? help  C-a d quit

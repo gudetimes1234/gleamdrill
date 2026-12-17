@@ -7,11 +7,11 @@ ddaaaaaaaddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
 d.eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee..............................d
 d.bb.bbbbbb.bbbb.bbbbbbb.bbbbbb.b.bbbbbbb.bb.bbbb..............................d
 d..............................................................................d
-d.ffggggggggghhhhhhhhhhhhhhhhhhhhhhhhiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii.d
-d.jjkkk......bbbbbb.b.bbbbbbb........lllll.lllllll...........................l.d
-d.jjkkk......bbbbbb.b.bbbbbbb........lll.lll.................................l.d
-d.jjkkk......bbb.bbbbbbbb............lllll.llllllllll........................l.d
-d.jjkkk......bbbbbbb.bbbbbb..........llll.llll.ll.lll.lll.llll.lllll.........l.d
+d.ffggggggggghhhhhhhhhhhhhhhhhiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiijjjjjjj.d
+d.kklll......bbbbbb.b.bbbbbbb.mmmmm.mmmmmmm............................nnnn....d
+d.kklll......bbbbbb.b.bbbbbbb.mmm.mmm..................................nnnn....d
+d.kklll......bbb.bbbbbbbb.....mmmmm.mmmmmmmmmm.........................nnnn....d
+d.kklll......bbbbbbb.bbbbbb...mmmm.mmmm.mm.mmm.mmm.mmmm.mmmmm..........nnnn....d
 d..............................................................................d
 d..............................................................................d
 d..............................................................................d
@@ -25,7 +25,7 @@ d..............................................................................d
 d..............................................................................d
 d..............................................................................d
 dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
-mmmmmmmmmmmmmmmm..j.bbbbb..jjj.bbbb..j.bbbbbbb.bbb..j.bbbb..j.bbbbbbbb..j.bbbb
+oooooooooooooooo..k.bbbbb..kkk.bbbb..k.bbbbbbb.bbb..k.bbbb..k.bbbbbbbb..k.bbbb
 
 a  fg colour183 bg default bold reverse
 b  fg colour103 bg default
@@ -36,9 +36,11 @@ f  fg colour183 bg colour236 bold
 g  fg colour111 bg colour236
 h  fg colour103 bg colour236
 i  fg colour189 bg colour236
-j  fg colour183 bg default bold
-k  fg colour111 bg default
-l  fg colour189 bg default
-m  fg colour223 bg default bold
+j  fg colour151 bg colour236
+k  fg colour183 bg default bold
+l  fg colour111 bg default
+m  fg colour189 bg default
+n  fg colour151 bg default
+o  fg colour223 bg default bold
 
 cursor: none

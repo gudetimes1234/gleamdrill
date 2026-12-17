@@ -6,19 +6,19 @@ title: browse 40x20
 ╭─ browse ─────────────────────────────╮
 │ 150 drills                           │
 │                                      │
-│ ▶ new      Arrays & Hashing        … │
-│   new      Arrays & Hashing        … │
-│   new      Arrays & Hashing        … │
-│            Arrays & Hashing        … │
-│            Arrays & Hashing        … │
-│            Arrays & Hashing        … │
-│            Arrays & Hashing        … │
-│            Arrays & Hashing        … │
-│            Arrays & Hashing        … │
-│   new      Two Pointers            … │
-│            Two Pointers            … │
-│            Two Pointers            … │
-│            Two Pointers            … │
-│            Two Pointers            … │
+│ ▶ new    Contains Duplicate          │
+│   new    Valid Anagram               │
+│   new    Two Sum                     │
+│          Group Anagrams              │
+│          Top K Frequent Elements     │
+│          Encode and Decode Strings   │
+│          Product of Array Except S…  │
+│          Valid Sudoku                │
+│          Longest Consecutive Seque…  │
+│   new    Valid Palindrome            │
+│          Two Sum II - Input Array …  │
+│          3Sum                        │
+│          Container With Most Water   │
+│          Trapping Rain Water         │
 ╰──────────────────────────────────────╯
 20 drills queued  / filter  ? help

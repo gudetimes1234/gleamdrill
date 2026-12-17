@@ -1982,7 +1982,9 @@ fn begin(
                 started_ms: sys.now_ms(),
                 editing: None,
                 term: None,
-                collapsed: False,
+                // A phone has room for one pane: the prompt starts as its
+                // one-line strip, `p` opens it.
+                collapsed: on_a_phone(),
                 graded: [],
                 grading: False,
                 done: False,
@@ -2450,14 +2452,33 @@ pub fn body(screen: Rect) -> Rect {
   )
 }
 
+/// Whether the terminal is a phone's width now.
+fn on_a_phone() -> Bool {
+  sys.window_size().0 < phone_width
+}
+
 /// The body of the terminal as it is now.
 fn window_body() -> Rect {
   let #(cols, rows) = sys.window_size()
   body(geometry.rect_new(0, 0, cols, rows))
 }
 
-/// Narrower than this, the drill shows one pane at a time, with tabs.
-pub const narrow_width = 90
+/// Narrower than this (a phone's Termux), the drill shows one pane at a
+/// time, with tabs, and starts with the prompt folded to a strip.
+pub const phone_width = 60
+
+/// From this width the drill's code is beside the prompt and the output
+/// stacked in one column; narrower, they sit side by side under it.
+pub const beside_width = 90
+
+/// From this width the prompt, the code and the output are three columns.
+pub const wide_width = 120
+
+/// The prompt's reading width, at most.
+pub const prompt_width = 70
+
+/// The drill's width at most; on a wider screen it is centred.
+pub const drill_width = 240
 
 /// The output pane's height, border and all: a few lines of a run's report,
 /// with the rest of the column for the code.
@@ -2636,42 +2657,139 @@ pub fn drill_layout_with(
 
 fn base_layout(s: Sitting, area: Rect) -> DrillLayout {
   let up = panes(s)
-  let narrow = area.size.width < narrow_width
+  let phone = area.size.width < phone_width
   let #(strip, area) = case s.collapsed && !s.zoomed {
     True -> #(Some(top_row(area)), below_top(area))
     False -> #(None, area)
   }
-  let #(tabs, area) = case narrow && !s.zoomed {
+  let #(tabs, area) = case phone && !s.zoomed {
     True -> #(Some(top_row(area)), below_top(area))
     False -> #(None, area)
   }
   // A phone's screen holds one pane: the rest are a tab away.
-  let shown = case s.zoomed || narrow {
+  let shown = case s.zoomed || phone {
     True -> [#(s.pane, area)]
     False -> {
-      let #(prompt, column) = case list.contains(up, PromptPane) {
-        True -> {
-          let assert [left, right] =
-            geometry.split(Horizontal, area, [Percentage(40), Fill])
-          #([#(PromptPane, left)], right)
-        }
-        False -> #([], area)
+      let area = centred(area, drill_width)
+      let w = area.size.width
+      case w >= wide_width, w >= beside_width {
+        True, _ -> columns(up, area)
+        False, True -> beside(up, area)
+        False, False -> below(up, area)
       }
-      let rest = case list.filter(up, fn(pane) { pane != PromptPane }) {
-        [CodePane, OutputPane] -> {
-          // The output keeps its few rows; on a short screen, half.
-          let height = int.min(output_rows, column.size.height / 2)
-          let assert [code, output] =
-            geometry.split(Vertical, column, [Fill, Length(height)])
-          [#(CodePane, code), #(OutputPane, output)]
-        }
-        [other] -> [#(other, column)]
-        _ -> []
-      }
-      list.append(prompt, rest)
     }
   }
   DrillLayout(strip:, tabs:, panes: shown, coach: None)
+}
+
+/// `area` at most `width` wide, centred in it.
+pub fn centred(area: Rect, width: Int) -> Rect {
+  case area.size.width > width {
+    False -> area
+    True ->
+      geometry.rect_new(
+        area.position.x + { area.size.width - width } / 2,
+        area.position.y,
+        width,
+        area.size.height,
+      )
+  }
+}
+
+/// A column's share of `width`: `percent` of it, kept between `least` and
+/// `most`.
+fn share(width: Int, percent: Int, least: Int, most: Int) -> Int {
+  int.clamp(width * percent / 100, min: least, max: most)
+}
+
+/// Wide: each pane a column, the prompt at a reading width, the output a
+/// column of its own and the code the rest.
+fn columns(up: List(Pane), area: Rect) -> List(#(Pane, Rect)) {
+  let w = area.size.width
+  let side = share(w, 28, 30, prompt_width)
+  let output = share(w, 28, 30, 60)
+  case up {
+    [PromptPane, CodePane, OutputPane] -> {
+      let assert [p, c, o] =
+        geometry.split(Horizontal, area, [Length(side), Fill, Length(output)])
+      [#(PromptPane, p), #(CodePane, c), #(OutputPane, o)]
+    }
+    [CodePane, OutputPane] -> {
+      let assert [c, o] =
+        geometry.split(Horizontal, area, [Fill, Length(output)])
+      [#(CodePane, c), #(OutputPane, o)]
+    }
+    [PromptPane, other] -> {
+      let assert [p, r] =
+        geometry.split(Horizontal, area, [
+          Length(int.min(prompt_width, w / 2)),
+          Fill,
+        ])
+      [#(PromptPane, p), #(other, r)]
+    }
+    _ -> single(up, area)
+  }
+}
+
+/// Between: the code has the right and the whole height; the prompt and
+/// the output are stacked in a column on its left.
+fn beside(up: List(Pane), area: Rect) -> List(#(Pane, Rect)) {
+  let w = area.size.width
+  let side = share(w, 40, 32, 48)
+  case up {
+    [PromptPane, CodePane, OutputPane] -> {
+      let assert [left, c] =
+        geometry.split(Horizontal, area, [Length(side), Fill])
+      let assert [p, o] =
+        geometry.split(Vertical, left, [Fill, Length(left.size.height / 2)])
+      [#(PromptPane, p), #(CodePane, c), #(OutputPane, o)]
+    }
+    [CodePane, OutputPane] -> stacked(area)
+    [PromptPane, other] -> {
+      let assert [p, r] = geometry.split(Horizontal, area, [Length(side), Fill])
+      [#(PromptPane, p), #(other, r)]
+    }
+    _ -> single(up, area)
+  }
+}
+
+/// Narrow: the code across the top; the prompt and the output side by
+/// side under it.
+fn below(up: List(Pane), area: Rect) -> List(#(Pane, Rect)) {
+  let h = area.size.height
+  let under = int.clamp(h * 2 / 5, min: 6, max: 12)
+  case up {
+    [PromptPane, CodePane, OutputPane] -> {
+      let assert [c, bottom] =
+        geometry.split(Vertical, area, [Fill, Length(int.min(under, h / 2))])
+      let assert [p, o] =
+        geometry.split(Horizontal, bottom, [Percentage(50), Fill])
+      [#(PromptPane, p), #(CodePane, c), #(OutputPane, o)]
+    }
+    [CodePane, OutputPane] -> stacked(area)
+    [PromptPane, other] -> {
+      let assert [p, r] =
+        geometry.split(Horizontal, area, [Percentage(50), Fill])
+      [#(PromptPane, p), #(other, r)]
+    }
+    _ -> single(up, area)
+  }
+}
+
+/// The code over the output, which keeps its few rows (on a short screen,
+/// half).
+fn stacked(area: Rect) -> List(#(Pane, Rect)) {
+  let height = int.min(output_rows, area.size.height / 2)
+  let assert [code, output] =
+    geometry.split(Vertical, area, [Fill, Length(height)])
+  [#(CodePane, code), #(OutputPane, output)]
+}
+
+fn single(up: List(Pane), area: Rect) -> List(#(Pane, Rect)) {
+  case up {
+    [only] -> [#(only, area)]
+    _ -> []
+  }
 }
 
 fn top_row(area: Rect) -> Rect {

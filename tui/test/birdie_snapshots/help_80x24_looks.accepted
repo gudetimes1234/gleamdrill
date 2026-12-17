@@ -6,22 +6,22 @@ aaaaaaaaa.b.cccccc..b.ccccc..b.ccccc..b.cccc..b.cccccccc...........bbbbbbbbbbbb
 ddaaaaaaaddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
 d.eeeeeeddaaaaaadddddddddddddddddddddddddddddddddddddddddddddddddddddddd.......d
 d.bb.bbbd.ffffffffffff.................................................d.......d
-d.......d.g.........ggggg.ggggggg.ggggggg..............................d.......d
-d.hhiiiid.ggg.......gggg...............................................djjjjjj.d
-d.ffkkk.d.ggg.......ggggg.g.gggg.......................................d.....g.d
-d.ffkkk.d.ggggg.....ggg.gggg.g.gg......................................d.....g.d
-d.ffkkk.d.g.........ggggg.g.ggggggg.ggg................................d.....g.d
-d.ffkkk.d.g.........ggggg.gggg.gggg.ggggggg.ggggg......................d.....g.d
-d.......d.g.........ggggggg.ggggggggg.ggg.gggggg.gggg.g.gggggg.........d.......d
-d.......d.g.........gggg...............................................d.......d
-d.......d.gggggg....gggg...............................................d.......d
-d.......d.ggg.g.....ggggg.gggg.gggggggg.gg.ggggggg.gg.gggggggg.gg......d.......d
-d.......d.ggggg.ggg.gggggg.............................................d.......d
+d.......d.ffffffffffggggg.ggggggg.ggggggg..............................d.......d
+d.hhiiiid.ffffffffffgggg...............................................djjjjjj.d
+d.ffkkk.d.ffffffffffggggg.g.gggg.......................................dlll....d
+d.ffkkk.d.ffffffffffggg.gggg.g.gg......................................dlll....d
+d.ffkkk.d.ffffffffffggggg.g.ggggggg.ggg................................dlll....d
+d.ffkkk.d.ffffffffffggggg.gggg.gggg.ggggggg.ggggg......................dlll....d
+d.......d.ffffffffffggggggg.ggggggggg.ggg.gggggg.gggg.g.gggggg.........d.......d
+d.......d.ffffffffffgggg...............................................d.......d
+d.......d.ffffffffffgggg...............................................d.......d
+d.......d.ffffffffffggggg.gggg.gggggggg.gg.ggggggg.gg.gggggggg.gg......d.......d
+d.......d.ffffffffffggggg.ggg.gggggg...................................d.......d
 d.......d..............................................................d.......d
 d.......d.ffffffffffffffffff...........................................d.......d
-d.......d.ggg.......gggggg.gg.gggggg...................................d.......d
-d.......d.g.........gggg.gggggg........................................d.......d
-d.......d.g.........gggggggg.gggggg....................................d.......d
+d.......d.ffffffffffgggggg.gg.gggggg...................................d.......d
+d.......d.ffffffffffgggg.gggggg........................................d.......d
+d.......d.ffffffffffgggggggg.gggggg....................................d.......d
 d.......d.bbbb.bbb.bbbbb.bbbb.bbbb.bbbb.bbbbb.bbbbbbb.bbb.bbbbbb.bbbbb.d.......d
 d.......dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd.......d
 dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
@@ -36,7 +36,8 @@ f  fg #cba6f7 bg default bold
 g  fg #cdd6f4 bg default
 h  fg #cba6f7 bg #313244 bold
 i  fg #89b4fa bg #313244
-j  fg #cdd6f4 bg #313244
+j  fg #a6e3a1 bg #313244
 k  fg #89b4fa bg default
+l  fg #a6e3a1 bg default
 
 cursor: none

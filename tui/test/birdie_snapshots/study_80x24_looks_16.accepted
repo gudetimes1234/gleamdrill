@@ -8,10 +8,10 @@ d.eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee..............................d
 d.bb.bbbbbb.bbbb.bbbbbbb.bbbbbb.b.bbbbbbb.bb.bbbb..............................d
 d..............................................................................d
 d.ffgggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg.d
-d.hhiii......bbbbbb.b.bbbbbbb........ccccc.ccccccc...........................c.d
-d.hhiii......bbbbbb.b.bbbbbbb........ccc.ccc.................................c.d
-d.hhiii......bbb.bbbbbbbb............ccccc.cccccccccc........................c.d
-d.hhiii......bbbbbbb.bbbbbb..........cccc.cccc.cc.ccc.ccc.cccc.ccccc.........c.d
+d.hhiii......bbbbbb.b.bbbbbbb.ccccc.ccccccc............................jjjj....d
+d.hhiii......bbbbbb.b.bbbbbbb.ccc.ccc..................................jjjj....d
+d.hhiii......bbb.bbbbbbbb.....ccccc.cccccccccc.........................jjjj....d
+d.hhiii......bbbbbbb.bbbbbb...cccc.cccc.cc.ccc.ccc.cccc.ccccc..........jjjj....d
 d..............................................................................d
 d..............................................................................d
 d..............................................................................d
@@ -25,7 +25,7 @@ d..............................................................................d
 d..............................................................................d
 d..............................................................................d
 dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
-jjjjjjjjjjjjjjjj..h.bbbbb..hhh.bbbb..h.bbbbbbb.bbb..h.bbbb..h.bbbbbbbb..h.bbbb
+kkkkkkkkkkkkkkkk..h.bbbbb..hhh.bbbb..h.bbbbbbb.bbb..h.bbbb..h.bbbbbbbb..h.bbbb
 
 a  fg colour5 bg default bold reverse
 b  fg colour8 bg default
@@ -36,6 +36,7 @@ f  fg default bg default bold reverse
 g  fg default bg default reverse
 h  fg colour5 bg default bold
 i  fg colour4 bg default
-j  fg colour3 bg default bold
+j  fg colour2 bg default
+k  fg colour3 bg default bold
 
 cursor: none

@@ -6,26 +6,26 @@ title: browse 80x24 looks
 ddccccccccdddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
 d.aaa.aaaaaa...................................................................d
 d..............................................................................d
-d.eefffffffffgggggggggggggggggggggggghhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh.d
-d.iijjj......aaaaaa.a.aaaaaaa........kkkkk.kkkkkkk...........................k.d
-d.iijjj......aaaaaa.a.aaaaaaa........kkk.kkk.................................k.d
-d.ii.........aaaaaa.a.aaaaaaa........kkkkk.kkkkkkkk..........................k.d
-d.ii.........aaaaaa.a.aaaaaaa........kkk.k.kkkkkkkk.kkkkkkkk.................k.d
-d.ii.........aaaaaa.a.aaaaaaa........kkkkkk.kkk.kkkkkk.kkkkkkk...............k.d
-d.ii.........aaaaaa.a.aaaaaaa........kkkkkkk.kk.kkkkk.kkkkkk.kkkk............k.d
-d.ii.........aaaaaa.a.aaaaaaa........kkkkk.kkkkkk............................k.d
-d.ii.........aaaaaa.a.aaaaaaa........kkkkkkk.kkkkkkkkkkk.kkkkkkkk............k.d
-d.iijjj......aaa.aaaaaaaa............kkkkk.kkkkkkkkkk........................k.d
-d.ii.........aaa.aaaaaaaa............kkk.kkk.kk.k.kkkkk.kkkkk.kk.kkkkkk......k.d
-d.ii.........aaa.aaaaaaaa............kkkk....................................k.d
-d.ii.........aaa.aaaaaaaa............kkkkkkkkk.kkkk.kkkk.kkkkk...............k.d
-d.ii.........aaa.aaaaaaaa............kkkkkkkk.kkkk.kkkkk.....................k.d
-d.iijjj......aaaaaaa.aaaaaa..........kkkk.kkkk.kk.kkk.kkk.kkkk.kkkkk.........k.d
-d.ii.........aaaaaaa.aaaaaa..........kkkkkkk.kkkkkkkkk.kkkkkkk.kkkkkkkkk.kkkkk.d
-d.ii.........aaaaaaa.aaaaaa..........kkkkkkk.kkkkkkkkk.kkkkkkkkk.kkkkkkkkkkk.k.d
-d.ii.........aaaaaaa.aaaaaa..........kkkkkkkkkkk.kk.kkkkkk...................k.d
+d.eefffffffffggggggggggggggggghhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhiiiiiii.d
+d.jjkkk......aaaaaa.a.aaaaaaa.lllll.lllllll............................mmmm....d
+d.jjkkk......aaaaaa.a.aaaaaaa.lll.lll..................................mmmm....d
+d.jj.........aaaaaa.a.aaaaaaa.lllll.llllllll...........................nnnnnn..d
+d.jj.........aaaaaa.a.aaaaaaa.lll.l.llllllll.llllllll..................nnnnnn..d
+d.jj.........aaaaaa.a.aaaaaaa.llllll.lll.llllll.lllllll................nnnnnn..d
+d.jj.........aaaaaa.a.aaaaaaa.lllllll.ll.lllll.llllll.llll.............nnnnnn..d
+d.jj.........aaaaaa.a.aaaaaaa.lllll.llllll.............................nnnnnn..d
+d.jj.........aaaaaa.a.aaaaaaa.lllllll.lllllllllll.llllllll.............nnnnnn..d
+d.jjkkk......aaa.aaaaaaaa.....lllll.llllllllll.........................mmmm....d
+d.jj.........aaa.aaaaaaaa.....lll.lll.ll.l.lllll.lllll.ll.llllll.......nnnnnn..d
+d.jj.........aaa.aaaaaaaa.....llll.....................................nnnnnn..d
+d.jj.........aaa.aaaaaaaa.....lllllllll.llll.llll.lllll................nnnnnn..d
+d.jj.........aaa.aaaaaaaa.....llllllll.llll.lllll......................oooo....d
+d.jjkkk......aaaaaaa.aaaaaa...llll.llll.ll.lll.lll.llll.lllll..........mmmm....d
+d.jj.........aaaaaaa.aaaaaa...lllllll.lllllllll.lllllll.lllllllll.llll.nnnnnn..d
+d.jj.........aaaaaaa.aaaaaa...lllllll.lllllllll.lllllllll.lllllllllll..nnnnnn..d
+d.jj.........aaaaaaa.aaaaaa...lllllllllll.ll.llllll....................nnnnnn..d
 dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
-llllllllllllllll..i.aaaaaa..i.aaa..i.aaa.aaa..i.aaaaaaaa..iii.aaaaa..i.aaaa
+pppppppppppppppp..j.aaaaaa..j.aaa..j.aaa.aaa..j.aaaaaaaa..jjj.aaaaa..j.aaaa
 
 a  fg #7f849c bg default
 b  fg #a6adc8 bg default
@@ -35,9 +35,13 @@ e  fg #cba6f7 bg #313244 bold
 f  fg #89b4fa bg #313244
 g  fg #7f849c bg #313244
 h  fg #cdd6f4 bg #313244
-i  fg #cba6f7 bg default bold
-j  fg #89b4fa bg default
-k  fg #cdd6f4 bg default
-l  fg #f9e2af bg default bold
+i  fg #a6e3a1 bg #313244
+j  fg #cba6f7 bg default bold
+k  fg #89b4fa bg default
+l  fg #cdd6f4 bg default
+m  fg #a6e3a1 bg default
+n  fg #f9e2af bg default
+o  fg #f38ba8 bg default
+p  fg #f9e2af bg default bold
 
 cursor: none

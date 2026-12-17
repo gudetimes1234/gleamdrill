@@ -6,13 +6,13 @@ aaaaaaaaa.b..b..b..b..b....bbbbbbbbbbbb
 ccaaaaaaaaaacccccccccccccccccccccccccccc
 c.ddddddddddddddddddddd..bbb.b.bbbbb.b.c
 c......................................c
-c.eeffffffffffffffffffffffffffgggggggg.c
-c.ddhhhhhhhh.hhhhhh...........b.b....b.c
-c.ddhhhhhhh.hhhh.hhh.hhhhh....b.b....b.c
-c.ddhhhhhh.hhhh.hhhhhhhh......b.b....b.c
-c.ddhhhhh.....................b.b....b.c
-c.ddhhhhh.hhh.hhhhhh..........b.b....b.c
-c.ddhhhhhhhhh.hhhh.hhhhhh.....b.b....b.c
+c.eeffffffffffffffffffffggggghhhffffff.c
+c.ddiiiiiiii.iiiiii.....b....jjj.......c
+c.ddiiiiiii.iiii.iii.ii.b....jjj.......c
+c.ddiiiiii.iiii.iiiiiii.b....jjj.......c
+c.ddiiiii...............b....jjj.......c
+c.ddiiiii.iii.iiiiii....b....jjj.......c
+c.ddiiiiiiiii.iiii.iiii.b....jjj.......c
 c......................................c
 c.bbbbb.b.bbbb.bbbb.bbbbbbb.bbbb.bbbb..c
 c.bbb.bbbbb.bbb.bbbb.bbbbbbb.bbb.bbbbb.c
@@ -30,6 +30,8 @@ d  fg #cba6f7 bg default bold
 e  fg #cba6f7 bg #313244 bold
 f  fg #cdd6f4 bg #313244
 g  fg #7f849c bg #313244
-h  fg #cdd6f4 bg default
+h  fg #89b4fa bg #313244
+i  fg #cdd6f4 bg default
+j  fg #89b4fa bg default
 
 cursor: none
