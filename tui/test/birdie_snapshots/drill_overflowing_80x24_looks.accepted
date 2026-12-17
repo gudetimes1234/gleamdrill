@@ -1,0 +1,43 @@
+---
+version: 2.0.3
+title: drill overflowing 80x24 looks
+---
+.a.bbbbb..a.bbbbbb..a.bbbbb..a.bbbbb..a.bbbb..a.bbbbbbbb.ccccccccc.aaaaaaaaaaaa
+dd.aaaa.dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
+d..a..eee.fffffffffffffffffggggggg.............................................b
+d..a......gggg.f.ggggggg.ggggg.eee.gggggg.ggggg.ee.hhhhhhhhhgggggg.ee.ggggg.ee.b
+d.....eee.eeee.eee.ggggg.ff.ig.................................................b
+d..a......eeee.................................................................b
+d..a......eeee.................................................................b
+d..a......eeee.................................................................d
+d..a......eeee.................................................................d
+d..a......eeee.................................................................d
+d..a......eeee.................................................................d
+d..a......eeee.................................................................d
+d.aa......eeee.................................................................d
+d.aa......eeee.................................................................d
+dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
+dd.aaaaaa.a.aaa.ddddddddddddddddddddddddeecccccccceeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+d.jjjjjjjjjjjjjjjjjj...................be.h.hhhh...............................e
+d.kkkk.k.kkkkkk.k.kkkkkk.k.kkkkkkk.....be.....aaaaaaaa.aaaa....................e
+d......................................be.....aaa......aaaaa...................e
+d.ggggg.gg.ggggggg.ggggg.ggggg.gggggg..be.h.hhhh...............................e
+d.gggg.gg.ggg.ggggg.ggggggg.gg.ggggg...be.....aaaaaaaa.aaaa....................e
+d.ggggg.gg.ggg.gggggg.ggg.gggggg.ggggg.de.....aaa......aaaaa...................e
+ddddddddddddddddddddddddddddddddddddddddeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+l.aaaa..l.aaa..l.aaaaaaaa..l.aaaa..lll.aaaa..l.aaaaaa..lll.aaaaa..l.aaaa
+
+a  fg #7f849c bg default
+b  fg #a6adc8 bg default
+c  fg #cba6f7 bg default bold reverse
+d  fg #45475a bg default
+e  fg #cba6f7 bg default
+f  fg #89b4fa bg default
+g  fg #cdd6f4 bg default
+h  fg #f38ba8 bg default
+i  fg #fab387 bg default
+j  fg #cdd6f4 bg default bold
+k  fg #a6e3a1 bg default
+l  fg #cba6f7 bg default bold
+
+cursor: none

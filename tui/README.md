@@ -25,6 +25,35 @@ git clone https://github.com/gudetimes1234/gleamdrill && cd gleamdrill/tui
 gleam run
 ```
 
+## The screen
+
+The top row is the tab bar: the windows by number, the current one
+highlighted, the track on the right. While `C-a` waits for its next key, a
+`C-a …` chip shows there and the bottom row lists what can follow it. The
+bottom row is the key bar: the keys that work where you are, read from the
+same table the keys are, shortened as the terminal narrows (`? help` always
+stays, and lists the rest).
+
+The drill changes shape with the width:
+
+| Columns | Layout |
+|---|---|
+| under 60 (a phone) | one pane at a time with a tab row; the prompt starts folded to one line (`p` opens it); the concepts list and the help take the whole screen (they do below 80) |
+| 60 to 89 | the code across the top, the prompt and the output side by side under it |
+| 90 to 119 | the code on the right, the prompt over the output on the left |
+| 120 and up | three columns, the prompt at most 70 wide; past 240 the drill is centred |
+
+The other windows are at most 120 columns wide, centred. A pane whose
+text doesn't fit has a scrollbar on its right border, and stops scrolling
+at its last line; wrapped code keeps its line number on its first row.
+
+Colours follow the terminal: truecolor (Catppuccin Mocha, as the web app)
+when `COLORTERM` is `truecolor` or `24bit`, 256 colours when `TERM` ends in
+`256color`, the terminal's own 16 otherwise, and none with `NO_COLOR` set
+(the focused pane's title, the current tab and the selected row are then
+reversed, and ✓ ✗ ▶ carry the rest). The editor in the code pane is told the
+background is dark unless `COLORFGBG` says it is light.
+
 ## Keys
 
 The prefix is `C-a`, not tmux's `C-b`, so it works inside tmux and herdr
@@ -37,7 +66,7 @@ without the outer program taking it. After it come the web app's tmux keys:
 - `?` on its own (or `C-a ?`) shows the keys: this window's first, then the prefix's, grouped.
 - A window number without the prefix says which `C-a` key to press.
 - `C-a d` quits, from anywhere, the editor in the code pane included (the
-  status line always says so); `q` also quits on the study, browse, queue,
+  key bar says so where there is room); `q` also quits on the study, browse, queue,
   stats, tour and settings windows. A concept session in progress is ended
   and saved first.
 
@@ -147,7 +176,7 @@ silently, on each follow-up it hasn't met: one it already passes shows as
 `✓ already: faster` under the run, and is never asked. Then, unless the
 question took 5 runs or more to pass or 2 asked hints, one is offered: at a
 score of .4 and up the strip says "follow-up · …" at once (`↵` takes it,
-`n` declines and goes on); below .4 the status line shows `f follow-up`
+`n` declines and goes on); below .4 the key bar shows `f follow-up`
 (`C-a f` while the editor has the keys) for when you want it. The daemon
 picks which one and words it (its judge, Sonnet, up to 15 s; "thinking of a
 follow-up…" meanwhile); off, it is the first one, as written, and the score
@@ -216,7 +245,8 @@ src/gleamdrill_tui/
   app.gleam      the model, what each action does, tmux's commands, a sitting and grading
   screen.gleam   the screens, by name
   keymap.gleam   every key, by context, with its hint and its help
-  view.gleam     drawing: screens, panes, overlays, the status line
+  view.gleam     drawing: screens, panes, overlays, the tab bar and the key bar
+  theme.gleam    the colours by job, at truecolor, 256, 16 or none (NO_COLOR)
   store.gleam    the guest file and the server's API
   coach.gleam    the coach: its state, turns, replies, record (coach_ffi.mjs keeps the process)
   coachd.gleam   the coach daemon's client: its lines, events, pending.jsonl (coachd_ffi.mjs keeps the process)

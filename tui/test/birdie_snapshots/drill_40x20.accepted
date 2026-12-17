@@ -2,7 +2,8 @@
 version: 2.0.3
 title: drill 40x20
 ---
- prompt   code   output   tab switches
+ 0  1  2  3  4  5  6 drill
+ prompt   code   output
 ╭─ output ─────────────────────────────╮
 │ 1/2 passed                           │
 │ ✗ two                                │
@@ -19,6 +20,5 @@ title: drill 40x20
 │                                      │
 │                                      │
 │                                      │
-│                                      │
-╰─ e edit · r run · s solution · c co…─╯
- C-a ▸  6 drill   1-4 grade  C-a d quit
+╰──────────────────────────────────────╯
+e edit  r run  1-4 grade  ? help

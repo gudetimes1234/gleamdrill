@@ -2,13 +2,10 @@
 version: 2.0.3
 title: drill 80x24 looks
 ---
-.aaaaaa...aaaa..bbbbbbbb..ccc.cccccccc
-ddeeeeeeeedddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
-d.ffffffffff...................................................................d
-d.g.ggg........................................................................d
-d.....cccccccc.c...............................................................d
-d.....ccc......c...............................................................d
-d.h.hhh........................................................................d
+.a.bbbbb..a.bbbbbb..a.bbbbb..a.bbbbb..a.bbbb..a.bbbbbbbb.ccccccccc.aaaaaaaaaaaa
+dd.aaaa.dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
+d.a..eee.fffffffffffffffffggggggg..............................................d
+d.a......eeee..................................................................d
 d..............................................................................d
 d..............................................................................d
 d..............................................................................d
@@ -16,27 +13,32 @@ d..............................................................................d
 d..............................................................................d
 d..............................................................................d
 d..............................................................................d
-d..............................................................................d
-d..............................................................................d
-d..............................................................................d
-d..............................................................................d
-d..............................................................................d
-d..............................................................................d
-d..............................................................................d
-d..............................................................................d
-ddddddddddddddddddd.a.aaaa.a.a.aaa.a.a.aaaaaaaa.a.a.aaaaa.a.a.aaaa.a.a.aaaaaa.dd
-iiiiiiibbbbbbbbbjjkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkjjjjjjjjjjj
+dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
+.hhhhhhh
+.iiii.i.i.iii.iiiiii.iiii.iiiiiii.ii.iiiii.iiii.iii.iiii.iiiiiii.iiii.iii
+.iiiiii.ii.iii.iiiiii
+dd.aaaaaa.a.aaa.ddddddddddddddddddddddddeecccccccceeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+d.jjjjjjjjjjjjjjjjjj...................be.kkkkkkkkkk...........................e
+d.llll.l.llllll.l.llllll.l.lllllll.....be.m.mmm................................e
+d......................................be.....aaaaaaaa.a.......................e
+d.ggggg.gg.ggggggg.ggggg.ggggg.gggggg..be.....aaa......a.......................e
+d.gggg.gg.ggg.ggggg.ggggggg.gg.ggggg...be.l.lll................................e
+d.ggggg.gg.ggg.gggggg.ggg.gggggg.ggggg.de......................................e
+ddddddddddddddddddddddddddddddddddddddddeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+h.aaaa..h.aaa..h.aaaaaaaa..h.aaaaa..h.aaaa..hhh.aaaa..hhh.aaaaa..h.aaaa
 
-a  fg #a6adc8 bg default
-b  fg #181825 bg #cba6f7 bold
-c  fg #6c7086 bg default
-d  fg #cba6f7 bg default
-e  fg #cba6f7 bg default bold
-f  fg #f38ba8 bg default bold
-g  fg #f38ba8 bg default
-h  fg #a6e3a1 bg default
-i  fg #a6adc8 bg #313244
-j  fg #cdd6f4 bg #181825
-k  fg #6c7086 bg #181825
+a  fg #7f849c bg default
+b  fg #a6adc8 bg default
+c  fg #cba6f7 bg default bold reverse
+d  fg #45475a bg default
+e  fg #cba6f7 bg default
+f  fg #89b4fa bg default
+g  fg #cdd6f4 bg default
+h  fg #cba6f7 bg default bold
+i  fg #f9e2af bg default
+j  fg #cdd6f4 bg default bold
+k  fg #f38ba8 bg default bold
+l  fg #a6e3a1 bg default
+m  fg #f38ba8 bg default
 
 cursor: none

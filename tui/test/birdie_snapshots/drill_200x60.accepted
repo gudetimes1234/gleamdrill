@@ -2,63 +2,63 @@
 version: 2.0.3
 title: drill 200x60
 ---
-╭─ prompt · 1/5 ───────────────────────────────────────────────────────────────╮╭─ code ───────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
-│ Contains Duplicate                                                           ││ 1  def containsDuplicate(nums):                                                                                      │
-│ Easy · Python · Arrays & Hashing                                             ││ 2      pass                                                                                                          │
-│                                                                              ││                                                                                                                      │
-│ Given an integer array nums, return true if any value appears at least twice ││                                                                                                                      │
-│ in the array, and return false if every element is distinct.                 ││                                                                                                                      │
-│                                                                              ││                                                                                                                      │
-│                                                                              ││                                                                                                                      │
-│                                                                              ││                                                                                                                      │
-│                                                                              ││                                                                                                                      │
-│                                                                              ││                                                                                                                      │
-│                                                                              ││                                                                                                                      │
-│                                                                              ││                                                                                                                      │
-│                                                                              ││                                                                                                                      │
-│                                                                              ││                                                                                                                      │
-│                                                                              ││                                                                                                                      │
-│                                                                              ││                                                                                                                      │
-│                                                                              ││                                                                                                                      │
-│                                                                              ││                                                                                                                      │
-│                                                                              ││                                                                                                                      │
-│                                                                              ││                                                                                                                      │
-│                                                                              ││                                                                                                                      │
-│                                                                              ││                                                                                                                      │
-│                                                                              ││                                                                                                                      │
-│                                                                              ││                                                                                                                      │
-│                                                                              ││                                                                                                                      │
-│                                                                              ││                                                                                                                      │
-│                                                                              ││                                                                                                                      │
-│                                                                              ││                                                                                                                      │
-│                                                                              ││                                                                                                                      │
-│                                                                              ││                                                                                                                      │
-│                                                                              ││                                                                                                                      │
-│                                                                              ││                                                                                                                      │
-│                                                                              ││                                                                                                                      │
-│                                                                              ││                                                                                                                      │
-│                                                                              ││                                                                                                                      │
-│                                                                              ││                                                                                                                      │
-│                                                                              ││                                                                                                                      │
-│                                                                              ││                                                                                                                      │
-│                                                                              ││                                                                                                                      │
-│                                                                              ││                                                                                                                      │
-│                                                                              ││                                                                                                                      │
-│                                                                              ││                                                                                                                      │
-│                                                                              ││                                                                                                                      │
-│                                                                              ││                                                                                                                      │
-│                                                                              ││                                                                                                                      │
-│                                                                              │╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-│                                                                              │ ◆ coach
-│                                                                              │ line 3 · The second case expects 2: check what the loop returns when the target is not found.
-│                                                                              │
-│                                                                              │╭─ output ─────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
-│                                                                              ││ 1/2 passed                                                                                                           │
-│                                                                              ││ ✗ two                                                                                                                │
-│                                                                              ││     expected 2                                                                                                       │
-│                                                                              ││     got      3                                                                                                       │
-│                                                                              ││ ✓ one                                                                                                                │
-│                                                                              ││                                                                                                                      │
-│                                                                              ││                                                                                                                      │
-╰──────────────────────────────────────────────────────────────────────────────╯╰────────────────────────────────────────────────────────── e edit · r run · s solution · c coach · n skip · p prompt ─╯
-[neetcode-150]  C-a ▸  0 study  1 browse  2 queue  3 stats  4 tour  5 settings  6 drill   1 again 1m  2 hard 6m  3 good 10m  4 easy 6d  ? help  C-a d quit
+ 0 study  1 browse  2 queue  3 stats  4 tour  5 settings  6 drill                                                                                                                          neetcode-150
+╭─ prompt · 1/5 ───────────────────────────────────────╮╭─ code ───────────────────────────────────────────────────────────────────────────────╮╭─ output ─────────────────────────────────────────────╮
+│ Contains Duplicate                                   ││ 1  def containsDuplicate(nums):                                                      ││ 1/2 passed                                           │
+│ Easy · Python · Arrays & Hashing                     ││ 2      pass                                                                          ││ ✗ two                                                │
+│                                                      ││                                                                                      ││     expected 2                                       │
+│ Given an integer array nums, return true if any      ││                                                                                      ││     got      3                                       │
+│ value appears at least twice in the array, and       ││                                                                                      ││ ✓ one                                                │
+│ return false if every element is distinct.           ││                                                                                      ││                                                      │
+│                                                      ││                                                                                      ││                                                      │
+│                                                      ││                                                                                      ││                                                      │
+│                                                      ││                                                                                      ││                                                      │
+│                                                      ││                                                                                      ││                                                      │
+│                                                      ││                                                                                      ││                                                      │
+│                                                      ││                                                                                      ││                                                      │
+│                                                      ││                                                                                      ││                                                      │
+│                                                      ││                                                                                      ││                                                      │
+│                                                      ││                                                                                      ││                                                      │
+│                                                      ││                                                                                      ││                                                      │
+│                                                      ││                                                                                      ││                                                      │
+│                                                      ││                                                                                      ││                                                      │
+│                                                      ││                                                                                      ││                                                      │
+│                                                      ││                                                                                      ││                                                      │
+│                                                      ││                                                                                      ││                                                      │
+│                                                      ││                                                                                      ││                                                      │
+│                                                      ││                                                                                      ││                                                      │
+│                                                      ││                                                                                      ││                                                      │
+│                                                      ││                                                                                      ││                                                      │
+│                                                      ││                                                                                      ││                                                      │
+│                                                      ││                                                                                      ││                                                      │
+│                                                      ││                                                                                      ││                                                      │
+│                                                      ││                                                                                      ││                                                      │
+│                                                      ││                                                                                      ││                                                      │
+│                                                      ││                                                                                      ││                                                      │
+│                                                      ││                                                                                      ││                                                      │
+│                                                      ││                                                                                      ││                                                      │
+│                                                      ││                                                                                      ││                                                      │
+│                                                      ││                                                                                      ││                                                      │
+│                                                      ││                                                                                      ││                                                      │
+│                                                      ││                                                                                      ││                                                      │
+│                                                      ││                                                                                      ││                                                      │
+│                                                      ││                                                                                      ││                                                      │
+│                                                      ││                                                                                      ││                                                      │
+│                                                      ││                                                                                      ││                                                      │
+│                                                      ││                                                                                      ││                                                      │
+│                                                      ││                                                                                      ││                                                      │
+│                                                      ││                                                                                      ││                                                      │
+│                                                      ││                                                                                      ││                                                      │
+│                                                      ││                                                                                      ││                                                      │
+│                                                      ││                                                                                      ││                                                      │
+│                                                      ││                                                                                      ││                                                      │
+│                                                      ││                                                                                      ││                                                      │
+│                                                      ││                                                                                      ││                                                      │
+│                                                      ││                                                                                      ││                                                      │
+│                                                      ││                                                                                      ││                                                      │
+│                                                      ││                                                                                      ││                                                      │
+│                                                      │╰──────────────────────────────────────────────────────────────────────────────────────╯│                                                      │
+│                                                      │ ◆ coach                                                                                │                                                      │
+│                                                      │ line 3 · The second case expects 2: check what the loop returns when the target is not │                                                      │
+╰──────────────────────────────────────────────────────╯ found.                                                                                 ╰──────────────────────────────────────────────────────╯
+e edit  r run  s solution  c coach  n skip  tab pane  p prompt  1 again 1m  2 hard 6m  3 good 10m  4 easy 6d  ? help  C-a d quit

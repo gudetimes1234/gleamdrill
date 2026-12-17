@@ -8,6 +8,7 @@
 
 import gleam/list
 import gleam/string
+import gleamdrill_tui/theme
 
 /// Whether node-pty and @xterm/headless loaded.
 @external(javascript, "./pty_ffi.mjs", "available")
@@ -24,12 +25,15 @@ fn spawn_ffi(
   cwd: String,
   cols: Int,
   rows: Int,
+  colours: #(String, String),
   on_exit: fn(Int, Int) -> Nil,
 ) -> Result(Int, String)
 
 /// Starts `program args` on a terminal `cols` by `rows`, with the user's
 /// environment and `TERM=xterm-256color`. The id names the session from
-/// then on. `on_exit(id, code)` is called once the program is gone.
+/// then on. `on_exit(id, code)` is called once the program is gone. A
+/// question for the terminal's colours (nvim's, for its background) is
+/// answered with `theme.terminal_colours`.
 pub fn spawn(
   program: String,
   args: List(String),
@@ -38,7 +42,7 @@ pub fn spawn(
   rows rows: Int,
   on_exit on_exit: fn(Int, Int) -> Nil,
 ) -> Result(Int, String) {
-  spawn_ffi(program, args, cwd, cols, rows, on_exit)
+  spawn_ffi(program, args, cwd, cols, rows, theme.terminal_colours(), on_exit)
 }
 
 /// `command file` through the shell, as `$EDITOR` may be a word list

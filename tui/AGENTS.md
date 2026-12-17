@@ -33,7 +33,8 @@ To see it: `make tui` from the repo root, in a real terminal.
 | `app.gleam` | the model and everything a key or a result does to it |
 | `screen.gleam` | the `Screen` type |
 | `keymap.gleam` | every key, by context, with its help text |
-| `view.gleam` | the model drawn into a buffer |
+| `view.gleam` | the model drawn into a buffer; `clamp_scroll` keeps scrolls in range |
+| `theme.gleam` | the colours by job, at the terminal's depth |
 | `editor.gleam` | the built-in code editor |
 | `run.gleam`, `store.gleam`, `sys.gleam` | runners, the API and guest file, the OS |
 
@@ -46,8 +47,8 @@ Read them; change them only when the web app should change too.
 
 - **Every key lives in `keymap.gleam`.** A key belongs to a `Row` in one
   context's layer. `app.keypressed` resolves it to an `Action` and
-  `app.perform` runs it. The hints on a panel's border, the status line's
-  and the `?` help are drawn from the same layers, so do not write a key's
+  `app.perform` runs it. The key bar's hints and the `?` help are drawn
+  from the same layers, so do not write a key's
   name anywhere else: not in `view.gleam`, not in a message string. Use
   `keymap.key_for` when a sentence must name a key.
 - **A key has one meaning per context.** `keymap_test` fails if a key is
@@ -57,8 +58,19 @@ Read them; change them only when the web app should change too.
   keys; every other key is typed. Never merge the screen keys into them.
 - **Screen switching uses digits only.** Letters stay free for a screen's
   own keys and for quiz answers `a` to `d`.
-- **No key hints in a pane's content.** Content scrolls. A row's `place`
-  puts its hint on the panel's bottom border or in the status line.
+- **No key hints in a pane's content or on its border.** Content scrolls.
+  A row's `place` puts its hint in the key bar on the bottom row: `Border`
+  rows first (the context's own keys), then `Footer` rows (grades, `? help`,
+  quit).
+- **No colour by value.** Ask `theme` for a token's style (`theme.fg(t,
+  theme.Dim)`); it knows the terminal's depth and `NO_COLOR`. A meaning
+  never rests on colour alone: a mark, a word, bold or a reversed chip
+  says it too. The snapshots pin the truecolor theme and snap the drill and
+  study at 256, 16 and no colour.
+- **Sizes come from the breakpoints in `app`** (`phone_width`,
+  `beside_width`, `wide_width`, `prompt_width`, `drill_width`); `app.body`
+  is the screen less the tab bar and the key bar, and the editor's
+  terminal is sized from it.
 - **Screens are `Screen` values, never numbers.** `view.draw` and
   `app.page_context` match on them exhaustively, so a new screen cannot
   compile undrawn or without keys.
@@ -79,7 +91,7 @@ buffer write costs the cells written, not a copy of the whole frame.
   `scroll_view`, `scrollbar`, `input`, `textarea`, `spinner`.
 - **Free to adopt:** anything in `geometry` (`split_with`,
   `split_responsive`, `centered_rect`). It is arithmetic.
-- **Measure first:** any widget that writes to the buffer. `view.panel` is
+- **Measure first:** any widget that writes to the buffer. `view.framed` is
   hand-drawn because, before etui was vendored, `block` copied the whole
   frame for each border cell. Compare `gleam run -m frame_cost` before and
   after.

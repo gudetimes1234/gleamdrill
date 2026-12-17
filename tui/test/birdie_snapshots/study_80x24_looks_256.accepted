@@ -1,0 +1,46 @@
+---
+version: 2.0.3
+title: study 80x24 looks 256
+---
+aaaaaaaaa.b.cccccc..b.ccccc..b.ccccc..b.cccc..b.cccccccc...........bbbbbbbbbbbb
+ddaaaaaaaddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
+d.eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee..............................d
+d.bb.bbbbbb.bbbb.bbbbbbb.bbbbbb.b.bbbbbbb.bb.bbbb..............................d
+d..............................................................................d
+d.ffggggggggghhhhhhhhhhhhhhhhhiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiijjjjjjj.d
+d.kklll......bbbbbb.b.bbbbbbb.mmmmm.mmmmmmm............................nnnn....d
+d.kklll......bbbbbb.b.bbbbbbb.mmm.mmm..................................nnnn....d
+d.kklll......bbb.bbbbbbbb.....mmmmm.mmmmmmmmmm.........................nnnn....d
+d.kklll......bbbbbbb.bbbbbb...mmmm.mmmm.mm.mmm.mmm.mmmm.mmmmm..........nnnn....d
+d..............................................................................d
+d..............................................................................d
+d..............................................................................d
+d..............................................................................d
+d..............................................................................d
+d..............................................................................d
+d..............................................................................d
+d..............................................................................d
+d..............................................................................d
+d..............................................................................d
+d..............................................................................d
+d..............................................................................d
+dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
+oooooooooooooooo..k.bbbbb..kkk.bbbb..k.bbbbbbb.bbb..k.bbbb..k.bbbbbbbb..k.bbbb
+
+a  fg colour183 bg default bold reverse
+b  fg colour103 bg default
+c  fg colour146 bg default
+d  fg colour183 bg default
+e  fg colour189 bg default bold
+f  fg colour183 bg colour236 bold
+g  fg colour111 bg colour236
+h  fg colour103 bg colour236
+i  fg colour189 bg colour236
+j  fg colour151 bg colour236
+k  fg colour183 bg default bold
+l  fg colour111 bg default
+m  fg colour189 bg default
+n  fg colour151 bg default
+o  fg colour223 bg default bold
+
+cursor: none

@@ -2,27 +2,27 @@
 version: 2.0.3
 title: help 80x24
 ---
-╭─ Python · study ─────────────────────────────────────────────────────────────╮
+ 0 study  1 browse  2 queue  3 stats  4 tour  5 settings           neetcode-150
+╭─ study ──────────────────────────────────────────────────────────────────────╮
 │ 0 due ╭─ keys ───────────────────────────────────────────────────────╮       │
-│ 15 que│ here · study                                                 │       │
-│       │ ↵         start today's sitting                              │       │
-│ ▶ new │ j/k       move                                               │     … │
-│   new │ g/G       first / last                                       │     … │
-│   new │ ^d/^u     ten down / up                                      │     … │
-│   new │ s         queue a starter set                                │     … │
-│   new │ m         study more past today's limit                      │     … │
+│ 15 que│ here · study                                                 ┃       │
+│       │ ↵         start today's sitting                              ┃       │
+│ ▶ new │ j/k       move                                               ┃asy    │
+│   new │ g/G       first / last                                       ┃asy    │
+│   new │ ^d/^u     ten down / up                                      ┃asy    │
+│   new │ s         queue a starter set                                ┃asy    │
+│   new │ m         study more past today's limit                      │asy    │
 │       │ c         concept sessions: 3-4 steps, then a rating         │       │
 │       │ q         quit                                               │       │
 │       │ ctrl+c    quit                                               │       │
 │       │ C-a d     quit, from anywhere (a session in progress is      │       │
-│       │ ended and saved)                                             │       │
+│       │           ended and saved)                                   │       │
 │       │                                                              │       │
 │       │ windows · C-a then                                           │       │
 │       │ 0…9       Window by number                                   │       │
 │       │ n         Next window                                        │       │
 │       │ p         Previous window                                    │       │
-│       │ l         Last window                                        │       │
-│       │ w         Choose a window                                    │       │
 │       │ tmux and herdr keep C-b. This app's prefix: C-a (twice sends │       │
-╰───────╰────────────────────────── j/k scroll · any other key closes ─╯ quit ─╯
- C-a ▸  0 study   ? help  C-a d quit
+│       ╰──────────────────────────────────────────────────────────────╯       │
+╰──────────────────────────────────────────────────────────────────────────────╯
+j/k scroll  any other key closes  C-a d quit

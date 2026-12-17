@@ -58,7 +58,7 @@ let nextId = 1;
 
 /// Starts `program args` on a pseudo-terminal `cols` by `rows`. `onExit` is
 /// called with the session's id and the exit code once the child is gone.
-export function spawn(program, args, cwd, cols, rows, onExit) {
+export function spawn(program, args, cwd, cols, rows, colours, onExit) {
   if (!available()) return new Error(loadError);
   cols = Math.max(1, cols);
   rows = Math.max(1, rows);
@@ -90,15 +90,16 @@ export function spawn(program, args, cwd, cols, rows, onExit) {
     if (!session.exited) proc.write(data);
   });
   // The colours asked for by OSC 10 / 11 (nvim asks for the background to
-  // pick a dark or light scheme): a dark terminal's, as the app's own.
+  // pick a dark or light scheme): the theme's, `rgb:rrrr/gggg/bbbb`.
+  const [foreground, background] = colours;
   const answer = (code, rgb) => (data) => {
     if (data === "?" && !session.exited) {
       proc.write(`\x1b]${code};rgb:${rgb}\x1b\\`);
     }
     return true;
   };
-  term.parser.registerOscHandler(10, answer(10, "cdcd/d6d6/f4f4"));
-  term.parser.registerOscHandler(11, answer(11, "1e1e/1e1e/2e2e"));
+  term.parser.registerOscHandler(10, answer(10, foreground));
+  term.parser.registerOscHandler(11, answer(11, background));
   proc.onExit(({ exitCode }) => {
     session.exited = true;
     session.dirty = true;

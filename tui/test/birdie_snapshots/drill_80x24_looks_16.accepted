@@ -1,0 +1,42 @@
+---
+version: 2.0.3
+title: drill 80x24 looks 16
+---
+.a.bbbbb..a.bbbbbb..a.bbbbb..a.bbbbb..a.bbbb..a.bbbbbbbb.ccccccccc.aaaaaaaaaaaa
+aa.aaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+a.a..ddd.eeeeeeeeeeeeeeeeebbbbbbb..............................................a
+a.a......dddd..................................................................a
+a..............................................................................a
+a..............................................................................a
+a..............................................................................a
+a..............................................................................a
+a..............................................................................a
+a..............................................................................a
+a..............................................................................a
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+.fffffff
+.gggg.g.g.ggg.gggggg.gggg.ggggggg.gg.ggggg.gggg.ggg.gggg.ggggggg.gggg.ggg
+.gggggg.gg.ggg.gggggg
+aa.aaaaaa.a.aaa.aaaaaaaaaaaaaaaaaaaaaaaaddccccccccdddddddddddddddddddddddddddddd
+a.hhhhhhhhhhhhhhhhhh...................bd.iiiiiiiiii...........................d
+a.jjjj.j.jjjjjj.j.jjjjjj.j.jjjjjjj.....bd.k.kkk................................d
+a......................................bd.....aaaaaaaa.a.......................d
+a.bbbbb.bb.bbbbbbb.bbbbb.bbbbb.bbbbbb..bd.....aaa......a.......................d
+a.bbbb.bb.bbb.bbbbb.bbbbbbb.bb.bbbbb...bd.j.jjj................................d
+a.bbbbb.bb.bbb.bbbbbb.bbb.bbbbbb.bbbbb.ad......................................d
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaadddddddddddddddddddddddddddddddddddddddd
+f.aaaa..f.aaa..f.aaaaaaaa..f.aaaaa..f.aaaa..fff.aaaa..fff.aaaaa..f.aaaa
+
+a  fg colour8 bg default
+b  fg default bg default
+c  fg colour5 bg default bold reverse
+d  fg colour5 bg default
+e  fg colour4 bg default
+f  fg colour5 bg default bold
+g  fg colour3 bg default
+h  fg default bg default bold
+i  fg colour1 bg default bold
+j  fg colour2 bg default
+k  fg colour1 bg default
+
+cursor: none

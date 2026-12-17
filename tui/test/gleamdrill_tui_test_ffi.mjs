@@ -20,3 +20,14 @@ export function sleep(ms) {
 export function getEnv(name) {
   return process.env[name] ?? "";
 }
+
+// Runs `f`, and says whether it panicked: so a test can try every snapshot
+// before it fails, and one run leaves every changed frame to review.
+export function attempt(f) {
+  try {
+    f();
+    return new Ok(undefined);
+  } catch (error) {
+    return new Error(String(error?.message ?? error));
+  }
+}

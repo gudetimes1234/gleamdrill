@@ -2,65 +2,60 @@
 version: 2.0.3
 title: concepts 120x40 looks
 ---
-aabbbbbbbbbbbbbbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
-a.ccccccccccccccccccccccccccccccccccccccccccccccc......................................................................a
-a.dd.dddddd.dddd.ddddddd.dddddd.d.ddddddd.dd.dddd......................................................................a
-a......................................................................................................................a
-a.eefffffffffgggggggggggggggggggggggghhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhiiiihhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh.a
-a.bbjjj......kkkkkk.k.kkkkkkk........lllll.lllllll.................................mmmm................................a
-a.bbjjj......kkkkkk.k.kkkkkkk........lll.lll.......................................mmmm................................a
-a.bbjjj......kkk.kkkkkkkk............lllll.llllllllll..............................mmmm................................a
-a.bbjjj......kkkkkkk.kkkkkk..........llll.llll.ll.lll.lll.llll.lllll...............mmmm................................a
-a......................................................................................................................a
-a......................................................................................................................a
-a......................................................................................................................a
-a.....................aabbbbbbbbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.....................a
-a.....................a.bbbbbbbbbbbbbbbbbbbbb..ddd.d.ddddd.dddddddd..............................a.....................a
-a.....................a..........................................................................a.....................a
-a.....................a.eehhhhhhhhhhhhhhhhhhhhhhhhhhnnnnnnnnnnnnnnnnnnnnnnnnnnnnfffhhhhhhhhhhhhh.a.....................a
-a.....................a.bbllllllll.llllll...........d.d...............d.ddddd...jjj..............a.....................a
-a.....................a.bblllllll.llll.lll.lllll....d.d...............d.ddddd...jjj..............a.....................a
-a.....................a.bbllllll.llll.llllllll......d.d...............d.ddddd...jjj..............a.....................a
-a.....................a.bblllll.....................d.d...............d.ddddd...jjj..............a.....................a
-a.....................a.bblllll.lll.llllll..........d.d...............d.ddddd...jjj..............a.....................a
-a.....................a.bblllllllll.llll.llllll.....d.d...............d.ddddd...jjj..............a.....................a
-a.....................a..........................................................................a.....................a
-a.....................a.ddddd.d.dddd.dddd.ddddddd.dddd.dddd.ddd.ddddd.ddd.dddd.ddddddd.ddd.ddddd.a.....................a
-a.....................a.dd.dddd.dddd.............................................................a.....................a
-a.....................a.d.dddddddd.ddd.dddddd.ddddddd.dddddd.dddd.ddddd.dddd.dd.dd.dddd..........a.....................a
-a.....................a.ddddd.dddddd.dddd.dd.dddddd.ddddddd.dddd.ddd.ddd.dddd.dddddd.............a.....................a
-a.....................aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.kkk.kkkk.k.k.kkkkk.k.k.kkkkk.k.kkk.kkkkk.aa.....................a
-a......................................................................................................................a
-a......................................................................................................................a
-a......................................................................................................................a
-a......................................................................................................................a
-a......................................................................................................................a
-a......................................................................................................................a
-a......................................................................................................................a
-a......................................................................................................................a
-a......................................................................................................................a
-a......................................................................................................................a
-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.k.kkkkk.k.kkk.kkkk.k.k.kkkkkkk.kkk.k.k.kkkk.k.k.kkkkkkkk.k.k.kkkk.aa
-oooooooooooooopgggggggqqqqqqqqqrrssssssssrrsssssssrrsssssssrrssssssrrsssssssssspprrrrrrrrrrrrrrrrrrppppppppppppppppppppp
+aaaaaaaaa.b.cccccc..b.ccccc..b.ccccc..b.cccc..b.cccccccc...................................................bbbbbbbbbbbb
+ddaaaaaaaddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
+d.eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee......................................................................d
+d.bb.bbbbbb.bbbb.bbbbbbb.bbbbbb.b.bbbbbbb.bb.bbbb......................................................................d
+d......................................................................................................................d
+d.ffggggggggghhhhhhhhhhhhhhhhhhhhhhhhhhhhiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiijjjjjjj.d
+d.kklll......bbbbbb.b.bbbbbbb............mmmmm.mmmmmmm.........................................................nnnn....d
+d.kklll......bbbbbb.b.bbbbbbb............mmm.mmm...............................................................nnnn....d
+d.kklll......bbb.bbbbbbbb................mmmmm.mmmmmmmmmm......................................................nnnn....d
+d.kklll......bbbbbbb.bbbbbb..............mmmm.mmmm.mm.mmm.mmm.mmmm.mmmmm.......................................nnnn....d
+d......................................................................................................................d
+d......................................................................................................................d
+d...........ddaaaaaaaaaadddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd...........d
+d...........d.kkkkkkkkkkkkkkkkkkkkk..bbb.b.bbbbb.bbbbbbbb..................................................d...........d
+d...........d..............................................................................................d...........d
+d...........d.ffiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiihhhhhhhhhhhhhhhhhhhhhhhhhhhgggiiiiiiiiiiiiiiiiiiii.d...........d
+d...........d.kkmmmmmmmm.mmmmmm.........................b.b..............b.bbbbb...lll.....................d...........d
+d...........d.kkmmmmmmm.mmmm.mmm.mmmmm..................b.b..............b.bbbbb...lll.....................d...........d
+d...........d.kkmmmmmm.mmmm.mmmmmmmm....................b.b..............b.bbbbb...lll.....................d...........d
+d...........d.kkmmmmm...................................b.b..............b.bbbbb...lll.....................d...........d
+d...........d.kkmmmmm.mmm.mmmmmm........................b.b..............b.bbbbb...lll.....................d...........d
+d...........d.kkmmmmmmmmm.mmmm.mmmmmm...................b.b..............b.bbbbb...lll.....................d...........d
+d...........d..............................................................................................d...........d
+d...........d.bbbbb.b.bbbb.bbbb.bbbbbbb.bbbb.bbbb.bbb.bbbbb.bbb.bbbb.bbbbbbb.bbb.bbbbb.bb.bbbb.bbbb........d...........d
+d...........d.b.bbbbbbbb.bbb.bbbbbb.bbbbbbb.bbbbbb.bbbb.bbbbb.bbbb.bb.bb.bbbb..............................d...........d
+d...........d.bbbbb.bbbbbb.bbbb.bb.bbbbbb.bbbbbbb.bbbb.bbb.bbb.bbbb.bbbbbb.................................d...........d
+d...........d..............................................................................................d...........d
+d...........dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd...........d
+d......................................................................................................................d
+d......................................................................................................................d
+d......................................................................................................................d
+d......................................................................................................................d
+d......................................................................................................................d
+d......................................................................................................................d
+d......................................................................................................................d
+d......................................................................................................................d
+d......................................................................................................................d
+d......................................................................................................................d
+dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
+kkk.bbbb..k.bbbbb..k.bbbbb..kkk.bbbbb..kkkkk.bbbb
 
-a  fg #cba6f7 bg default
-b  fg #cba6f7 bg default bold
-c  fg #cdd6f4 bg default bold
-d  fg #6c7086 bg default
-e  fg #cba6f7 bg #313244 bold
-f  fg #89b4fa bg #313244
-g  fg #a6adc8 bg #313244
-h  fg #cdd6f4 bg #313244
-i  fg #a6e3a1 bg #313244
-j  fg #89b4fa bg default
-k  fg #a6adc8 bg default
-l  fg #cdd6f4 bg default
-m  fg #a6e3a1 bg default
-n  fg #6c7086 bg #313244
-o  fg #181825 bg #a6e3a1 bold
-p  fg #cdd6f4 bg #181825
-q  fg #181825 bg #cba6f7 bold
-r  fg #6c7086 bg #181825
-s  fg #a6adc8 bg #181825
+a  fg #cba6f7 bg default bold reverse
+b  fg #7f849c bg default
+c  fg #a6adc8 bg default
+d  fg #cba6f7 bg default
+e  fg #cdd6f4 bg default bold
+f  fg #cba6f7 bg #313244 bold
+g  fg #89b4fa bg #313244
+h  fg #7f849c bg #313244
+i  fg #cdd6f4 bg #313244
+j  fg #a6e3a1 bg #313244
+k  fg #cba6f7 bg default bold
+l  fg #89b4fa bg default
+m  fg #cdd6f4 bg default
+n  fg #a6e3a1 bg default
 
 cursor: none

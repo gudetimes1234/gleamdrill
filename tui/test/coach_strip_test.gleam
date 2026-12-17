@@ -139,9 +139,10 @@ pub fn an_over_cap_reply_is_paged_with_h_test() -> Promise(Nil) {
   let assert Some(said) = coach.shown(m.coach)
   assert said.reply.text == text
   let assert Some(s) = m.sitting
-  // `h` reads the screen's size: 80 by 24 in the tests (a line for status).
+  // `h` reads the screen's size: 80 by 24 in the tests, less the tab bar
+  // and the key bar.
   let assert Some(strip) =
-    app.layout(m, s, geometry.rect_new(0, 0, 80, 23)).coach
+    app.layout(m, s, app.body(geometry.rect_new(0, 0, 80, 24))).coach
   let pages = app.strip_pages(m, s, strip)
   let count = list.length(pages)
   assert count > 1

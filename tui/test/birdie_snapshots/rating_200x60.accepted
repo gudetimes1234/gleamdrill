@@ -2,6 +2,7 @@
 version: 2.0.3
 title: rating 200x60
 ---
+ 0 study  1 browse  2 queue  3 stats  4 tour  5 settings  6 drill                                                                                                                          neetcode-150
 ╭─ concept · Binary search · question 1/4 ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │ ✓ Fix: binary search that never ends                                                                                                                                                                 │
 │ passed on run 1 · 1 run                                                                                                                                                                              │
@@ -59,6 +60,5 @@ title: rating 200x60
 │                                                                                                                                                                                                      │
 │                                                                                                                                                                                                      │
 │                                                                                                                                                                                                      │
-│                                                                                                                                                                                                      │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-[neetcode-150]  C-a ▸  0 study  1 browse  2 queue  3 stats  4 tour  5 settings  6 drill   0-9 t rate 0-10  esc skip rating  ? help  C-a d quit
+0-9 t rate 0-10  esc skip rating  ? help  C-a d quit

@@ -14,9 +14,11 @@
 
 import birdie
 import concepts_list
+import etui/geometry
 import gleam/int
 import gleam/list
 import gleam/option.{Some}
+import gleam/string
 import gleam/time/timestamp
 import gleamdrill/model as web
 import gleamdrill_tui/app
@@ -25,6 +27,8 @@ import gleamdrill_tui/runtime
 import gleamdrill_tui/screen
 import gleamdrill_tui/store
 import gleamdrill_tui/sys
+import gleamdrill_tui/theme
+import gleamdrill_tui/view
 import screen_text
 
 @external(javascript, "./gleamdrill_tui_test_ffi.mjs", "setEnv")
@@ -32,6 +36,16 @@ fn set_env(name: String, value: String) -> Nil
 
 @external(javascript, "./gleamdrill_tui_test_ffi.mjs", "getEnv")
 fn get_env(name: String) -> String
+
+@external(javascript, "./gleamdrill_tui_test_ffi.mjs", "attempt")
+fn attempt(f: fn() -> Nil) -> Result(Nil, String)
+
+/// Every snapshot is tried before the test fails, so one run leaves a
+/// `.new` file for each changed frame.
+fn all_of(snaps: List(fn() -> Nil)) -> Nil {
+  let failed = list.filter(snaps, fn(snap) { attempt(snap) != Ok(Nil) })
+  assert failed == []
+}
 
 const sizes = [#(40, 20), #(80, 24), #(120, 40), #(200, 60)]
 
@@ -42,12 +56,15 @@ const prefix = "ctrl+a"
 const clock = 1_796_083_200
 
 fn snap_all(name: String, m: app.Model) -> Nil {
-  list.each(sizes, fn(size) {
+  list.flat_map(sizes, fn(size) {
     let #(w, h) = size
     let label = name <> " " <> int.to_string(w) <> "x" <> int.to_string(h)
-    screen_text.text(m, w, h) |> birdie.snap(label)
-    screen_text.looks(m, w, h) |> birdie.snap(label <> " looks")
+    [
+      fn() { screen_text.text(m, w, h) |> birdie.snap(label) },
+      fn() { screen_text.looks(m, w, h) |> birdie.snap(label <> " looks") },
+    ]
   })
+  |> all_of
 }
 
 /// Builds the fixture with its own empty data and config folders (opening a
@@ -66,7 +83,25 @@ fn fixture(build: fn() -> app.Model) -> app.Model {
   set_env("XDG_CONFIG_HOME", config_before)
   sys.remove_dir(data)
   sys.remove_dir(config)
-  m
+  // The truecolor theme, whatever terminal runs the tests.
+  app.Model(..m, theme: theme.new(theme.TrueColor))
+}
+
+/// The looks at the other depths, at one size: what a 256- or 16-colour
+/// terminal draws, and `NO_COLOR`'s weights and marks.
+fn snap_depths(name: String, m: app.Model) -> Nil {
+  list.each(
+    [
+      #("256", theme.Ansi256),
+      #("16", theme.Ansi16),
+      #("no colour", theme.NoColor),
+    ],
+    fn(pair) {
+      let m = app.Model(..m, theme: theme.new(pair.1))
+      screen_text.looks(m, 80, 24)
+      |> birdie.snap(name <> " 80x24 looks " <> pair.0)
+    },
+  )
 }
 
 fn press(m: app.Model, keys: List(String)) -> app.Model {
@@ -88,7 +123,9 @@ fn studying() -> app.Model {
 }
 
 pub fn study_screen_test() -> Nil {
-  fixture(studying) |> snap_all("study", _)
+  let m = fixture(studying)
+  snap_all("study", m)
+  snap_depths("study", m)
 }
 
 pub fn concepts_list_test() -> Nil {
@@ -143,7 +180,10 @@ pub fn drill_screen_test() -> Nil {
       ]),
     )
   })
-  |> snap_all("drill", _)
+  |> fn(m) {
+    snap_all("drill", m)
+    snap_depths("drill", m)
+  }
 }
 
 /// A concept session's question, passed, asking how well it is understood.
@@ -163,4 +203,71 @@ pub fn concept_rating_test() -> Nil {
     |> press(["n"])
   })
   |> snap_all("rating", _)
+}
+
+/// A drill with more code and more report than its panes hold: a long line
+/// of code wraps beside its number, and the output, scrolled down past its
+/// end, stops at its last line with a scrollbar.
+fn overflowing() -> app.Model {
+  let m = studying() |> press(["enter"])
+  let assert Some(s) = m.sitting
+  let long =
+    "    seen = {value: index for index, value in enumerate(nums) if value is not None and index >= 0}"
+  let code =
+    ["def containsDuplicate(nums):", long, ..list.repeat("    pass", 24)]
+    |> string.join("\n")
+  let cases =
+    list.map(list.repeat(Nil, 12), fn(_) {
+      web.CaseResult(
+        label: "case",
+        expected: "True",
+        actual: "False",
+        passed: False,
+      )
+    })
+  let m =
+    app.received(m, app.RunFinished(s.run_id, web.Ran(web.Cases(cases), ""))).0
+  let assert Some(s) = m.sitting
+  let m =
+    app.Model(
+      ..m,
+      sitting: Some(app.Sitting(..s, draft: code, pane: app.OutputPane)),
+    )
+  let screen = geometry.rect_new(0, 0, 80, 24)
+  list.fold(list.repeat("j", 80), m, fn(m, key) {
+    view.clamp_scroll(app.keypressed(m, key).0, screen)
+  })
+}
+
+pub fn drill_overflowing_test() -> Nil {
+  let m = fixture(overflowing)
+  [#(80, 24), #(120, 40)]
+  |> list.flat_map(fn(size) {
+    let #(w, h) = size
+    let label =
+      "drill overflowing " <> int.to_string(w) <> "x" <> int.to_string(h)
+    [
+      fn() { screen_text.text(m, w, h) |> birdie.snap(label) },
+      fn() { screen_text.looks(m, w, h) |> birdie.snap(label <> " looks") },
+    ]
+  })
+  |> all_of
+}
+
+pub fn a_pane_scrolls_no_further_than_its_end_test() -> Nil {
+  let m = fixture(overflowing)
+  let screen = geometry.rect_new(0, 0, 80, 24)
+  let output = fn(m: app.Model) {
+    let assert Some(s) = m.sitting
+    s.scroll.2
+  }
+  // Scrolled down past the end: it stops where the last line is at the
+  // bottom, and stays there.
+  let end = output(m)
+  assert end > 0
+  let again = view.clamp_scroll(app.keypressed(m, "j").0, screen)
+  assert output(again) == end
+  // One up is one up, at once.
+  let back = view.clamp_scroll(app.keypressed(m, "k").0, screen)
+  assert output(back) == end - 1
 }
