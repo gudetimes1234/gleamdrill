@@ -1,0 +1,4 @@
+@kind Loop
+@big-o O(h) time · O(1) space
+@order 1
+The same walk as a loop: step left while both values are smaller, right while both are bigger, and stop at the first node that splits them. No stack at all.

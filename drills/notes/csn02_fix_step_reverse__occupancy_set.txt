@@ -1,0 +1,4 @@
+@kind Same Axis Test and Occupancy Set
+@big-o O(n) per step · O(n) space
+@order 1
+A turn on the same axis as the heading is either straight on or straight back, so both keep the heading. Collision is a Set of "x,y" keys, minus the tail when the snake is not eating, and one has() for the new head.

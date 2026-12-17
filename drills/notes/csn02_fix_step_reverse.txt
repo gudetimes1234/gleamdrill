@@ -1,0 +1,4 @@
+@kind Delta and Opposite Tables
+@big-o O(n) per step · O(n) space
+@order 2
+The bug was return game on a reversal: the turn was ignored, but so was the tick, and the snake stood still. Ignoring the turn means replacing it with the current heading (next = game.dir) and then moving as usual.

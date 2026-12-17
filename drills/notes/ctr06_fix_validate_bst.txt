@@ -1,0 +1,4 @@
+@kind Range Check
+@big-o O(n) time · O(h) space
+@order 2
+The bug was the right-hand call: going right must raise the lower bound to node.val, but it passed low through unchanged, so a node deep in a right subtree was never checked against the ancestor above it. Going left tightens high, going right tightens low.

@@ -1,0 +1,4 @@
+@kind Dummy Head and Tail
+@big-o O(n + m) time · O(1) space
+@order 2
+The two missing lines were tail = tail.next, which keeps tail on the last node you attached, and tail.next = list1 !== null ? list1 : list2 after the loop, because whatever is left of one list is already sorted and already linked. The dummy node means the first real node needs no special case.

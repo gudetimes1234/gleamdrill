@@ -1,0 +1,4 @@
+@kind Queue With Level Size
+@big-o O(n) time · O(w) space
+@order 2
+The missing lines queued node.left and node.right when they exist, left first. Because size was read before the loop, children added during it wait for the next pass, which is what keeps each level in its own array.

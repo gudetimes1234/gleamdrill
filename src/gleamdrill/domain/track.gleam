@@ -96,11 +96,13 @@ pub fn tag(track: Track) -> String {
     Ok(problem.TypeScript) ->
       case
         string.starts_with(track, catalog.name),
-        string.starts_with(track, "TypeScript Fluency")
+        string.starts_with(track, "TypeScript Fluency"),
+        track == "Concepts"
       {
-        True, _ -> "ts"
-        _, True -> "tf"
-        _, _ -> "am"
+        True, _, _ -> "ts"
+        _, True, _ -> "tf"
+        _, _, True -> "cn"
+        _, _, _ -> "am"
       }
     Ok(problem.Elixir) -> "ex"
     Ok(problem.Go) ->

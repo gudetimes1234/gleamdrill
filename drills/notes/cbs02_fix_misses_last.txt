@@ -1,0 +1,4 @@
+@kind Closed Range
+@big-o O(log n) time · O(1) space
+@order 2
+The bug was while (left < right) with right = nums.length - 1. Both ends are live indexes, so a range with one index left (left === right) still needs checking: the loop must run while left <= right.

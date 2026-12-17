@@ -1,0 +1,4 @@
+@kind Recursion
+@big-o O(n) time · O(h) space
+@order 1
+One more than the deeper of the two children, with an empty tree at zero. Shorter, and it uses a stack frame per level of depth.

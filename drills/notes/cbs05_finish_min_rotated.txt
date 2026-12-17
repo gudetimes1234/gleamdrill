@@ -1,0 +1,4 @@
+@kind Compare With the Right End
+@big-o O(log n) time · O(1) space
+@order 2
+The two lines were left = mid + 1 when nums[mid] > nums[right] (mid sits before the drop, so the minimum is after it), and right = mid otherwise (mid is after the drop and may be the minimum). The loop ends when one index is left, and that is the minimum.

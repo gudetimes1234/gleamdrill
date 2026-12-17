@@ -1,0 +1,4 @@
+@kind Half-Open Range
+@big-o O(log n) time · O(1) space
+@order 1
+The other consistent choice: right starts at nums.length and is never a live index, so while (left < right) is correct here and the step is right = mid. Pick one convention and keep all three pieces (start, loop test, step) in line with it.

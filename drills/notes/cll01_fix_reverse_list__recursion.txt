@@ -1,0 +1,4 @@
+@kind Recursion
+@big-o O(n) time · O(n) space
+@order 1
+Reverse the rest first, then hook the current node onto its end with head.next.next = head, and cut head.next so the old head ends at null. The new head comes back unchanged through every frame. It uses a stack frame per node, against the loop's O(1).

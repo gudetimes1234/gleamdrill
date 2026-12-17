@@ -1,0 +1,4 @@
+@kind Copy, Then Push and Pop
+@big-o O(n) per tick · O(n) space
+@order 2
+The bug was const snake = game.snake: that is the caller's array, not a copy, so unshift and pop moved the caller's snake too, and later cases that shared it broke. Take a copy first with game.snake.slice() (or [...game.snake]) and the pushes and pops stay yours.

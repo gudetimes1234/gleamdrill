@@ -1,0 +1,4 @@
+@kind Fast and Slow Pointers
+@big-o O(n) time · O(1) space
+@order 2
+The bug was the loop condition: fast takes two steps, so both fast and fast.next must exist before fast.next.next is read. With only fast !== null, a list of odd length crashes on its last node. With a loop, fast never reaches null and catches slow from behind.

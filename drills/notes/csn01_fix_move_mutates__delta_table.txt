@@ -1,0 +1,4 @@
+@kind Build New Arrays
+@big-o O(n) per tick · O(n) space
+@order 1
+Never mutate at all: build the new snake as [head, ...body], where body is the whole snake when it eats and snake.slice(0, -1) otherwise. Spread and slice always return new arrays, so there is nothing to forget to copy.

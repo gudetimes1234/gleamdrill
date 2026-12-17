@@ -1,0 +1,4 @@
+@kind Closed Range
+@big-o O(log n) time · O(1) space
+@order 1
+The classic search, returning left instead of -1 when the target is missing. When the loop ends, left has passed every item smaller than target, so it is exactly where target would go.

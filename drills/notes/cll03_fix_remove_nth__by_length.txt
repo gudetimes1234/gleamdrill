@@ -1,0 +1,4 @@
+@kind Count, Then Walk
+@big-o O(n) time · O(1) space
+@order 1
+Count the nodes, then walk from the dummy to the node at length - n, which is the one just before the target. Two passes instead of one, and it says outright what the gap encodes: nth from the end is length minus n from the front.

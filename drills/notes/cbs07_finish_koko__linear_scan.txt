@@ -1,0 +1,5 @@
+@kind Try Every Speed
+@big-o O(n · m) time · O(1) space
+@order 1
+@shared/brute-force-baseline
+Try speeds 1, 2, 3 and so on until one finishes in time. Correct and obvious, and far too slow when the biggest pile is in the billions: that is what halving the speed range fixes.

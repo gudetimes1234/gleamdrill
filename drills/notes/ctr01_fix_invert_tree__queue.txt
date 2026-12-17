@@ -1,0 +1,4 @@
+@kind Queue, Swap Each Node
+@big-o O(n) time · O(n) space
+@order 1
+Visit every node once, breadth first, and swap its two children with a destructuring swap, which reads both before it writes either. No recursion, so no stack to overflow on a very deep tree.

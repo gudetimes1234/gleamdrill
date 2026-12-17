@@ -1,0 +1,4 @@
+@kind Level by Level
+@big-o O(n) time · O(w) space
+@order 2
+The missing lines pushed node.left and node.right onto next when they are not null. Each pass of the while loop handles one whole level, so counting the passes counts the levels. No recursion, so a very deep tree cannot overflow the stack.

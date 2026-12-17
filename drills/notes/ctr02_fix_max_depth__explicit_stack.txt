@@ -1,0 +1,4 @@
+@kind Explicit Stack
+@big-o O(n) time · O(n) space
+@order 1
+Depth first without recursion: push each node with its depth, pop, record the deepest depth seen, and push only the children that exist. Same walk as the recursion, with the stack written out.

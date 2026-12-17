@@ -1,0 +1,4 @@
+@kind Record and Keep Looking Left
+@big-o O(log n) time · O(1) space
+@order 1
+An ordinary closed-range search that does not stop at a match: it records mid as the best so far and keeps searching to the left of it. Easy to explain, and the same speed.

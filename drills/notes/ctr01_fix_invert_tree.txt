@@ -1,0 +1,4 @@
+@kind Recursion With a Saved Child
+@big-o O(n) time · O(h) space
+@order 2
+The bug was a lost pointer: root.left was overwritten with the inverted right subtree, and then the next line inverted root.left again, which by then was that same subtree. Save the original left child in a const before you overwrite it.
