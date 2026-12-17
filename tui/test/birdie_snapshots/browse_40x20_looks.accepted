@@ -2,38 +2,37 @@
 version: 2.0.3
 title: browse 40x20 looks
 ---
-aabbbbbbbbbbbbbbbbbaaaaaaaaaaaaaaaaaaaaa
-a.ccc.cccccc...........................a
-a......................................a
-a.ddeeeeeeeeeffffffffffffffffffffffffg.a
-a.bbhhh......iiiiii.i.iiiiiii........j.a
-a.bbhhh......iiiiii.i.iiiiiii........j.a
-a.bb.........iiiiii.i.iiiiiii........j.a
-a.bb.........iiiiii.i.iiiiiii........j.a
-a.bb.........iiiiii.i.iiiiiii........j.a
-a.bb.........iiiiii.i.iiiiiii........j.a
-a.bb.........iiiiii.i.iiiiiii........j.a
-a.bb.........iiiiii.i.iiiiiii........j.a
-a.bbhhh......iii.iiiiiiii............j.a
-a.bb.........iii.iiiiiiii............j.a
-a.bb.........iii.iiiiiiii............j.a
-a.bb.........iii.iiiiiiii............j.a
-a.bb.........iii.iiiiiiii............j.a
-a.bbhhh......iiiiiii.iiiiii..........j.a
-aa.i.iiiiii.i.i.iii.i.i.iii.iii.i.i.iiaa
-.iii.i.kkkkkkkkkk..llllllllllllllll
+.a.bbbbbbbbbb.a..a..a..a...aaaaaaaaaaaa
+ccbbbbbbbbcccccccccccccccccccccccccccccc
+c.aaa.aaaaaa...........................c
+c......................................c
+c.ddeeeeeeeeeffffffffffffffffffffffffg.c
+c.hhiii......aaaaaa.a.aaaaaaa........j.c
+c.hhiii......aaaaaa.a.aaaaaaa........j.c
+c.hh.........aaaaaa.a.aaaaaaa........j.c
+c.hh.........aaaaaa.a.aaaaaaa........j.c
+c.hh.........aaaaaa.a.aaaaaaa........j.c
+c.hh.........aaaaaa.a.aaaaaaa........j.c
+c.hh.........aaaaaa.a.aaaaaaa........j.c
+c.hh.........aaaaaa.a.aaaaaaa........j.c
+c.hhiii......aaa.aaaaaaaa............j.c
+c.hh.........aaa.aaaaaaaa............j.c
+c.hh.........aaa.aaaaaaaa............j.c
+c.hh.........aaa.aaaaaaaa............j.c
+c.hh.........aaa.aaaaaaaa............j.c
+cccccccccccccccccccccccccccccccccccccccc
+kkkkkkkkkkkkkkkk..h.aaaaaa..h.aaaa
 
-a  fg #cba6f7 bg default
-b  fg #cba6f7 bg default bold
-c  fg #7f849c bg default
+a  fg #7f849c bg default
+b  fg #cba6f7 bg default bold reverse
+c  fg #cba6f7 bg default
 d  fg #cba6f7 bg #313244 bold
 e  fg #89b4fa bg #313244
-f  fg #a6adc8 bg #313244
+f  fg #7f849c bg #313244
 g  fg #cdd6f4 bg #313244
-h  fg #89b4fa bg default
-i  fg #a6adc8 bg default
+h  fg #cba6f7 bg default bold
+i  fg #89b4fa bg default
 j  fg #cdd6f4 bg default
-k  fg #cba6f7 bg default bold reverse
-l  fg #f9e2af bg default bold
+k  fg #f9e2af bg default bold
 
 cursor: none

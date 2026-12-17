@@ -2,23 +2,23 @@
 version: 2.0.3
 title: concepts 40x20
 ---
-╭─ Python · study ─────────────────────╮
-│ 0 due · 5 new  ·  today: 0 reviewed, │
-│╭─ concepts ─────────────────────────╮│
-││ Amplitude Tech Screen  1/2 · next… ││
-││                                    ││
-││ ▶ Dictionary encoding       · —  … ││
-││   Counting events           · —  … ││
-││   Dedupe, sort and group    · —  … ││
-││   Linked list pointers      · —  … ││
-││   Snake                     · —  … ││
-││   Trees and cycles          · —  … ││
-││   Recursion over values     · —  … ││
-││                                    ││
-││ Split a line into values, give     ││
-││ each new value the next number,    ││
-││ and write it back out.             ││
-││ a session: 3-4 steps, weakest      ││
-│╰─ j/k move · ↵ start · s group · e…─╯│
-╰─ ↵ start · j/k move · s starter set…─╯
- C-a ▸  0 study   ? help  C-a d quit
+ 0 study  1  2  3  4  5    neetcode-150
+╭─ concepts ───────────────────────────╮
+│ Amplitude Tech Screen  1/2 · next: … │
+│                                      │
+│ ▶ Dictionary encoding       · —    … │
+│   Counting events           · —    … │
+│   Dedupe, sort and group    · —    … │
+│   Linked list pointers      · —    … │
+│   Snake                     · —    … │
+│   Trees and cycles          · —    … │
+│   Recursion over values     · —    … │
+│                                      │
+│ Split a line into values, give each  │
+│ new value the next number, and write │
+│ it back out.                         │
+│ a session: 3-4 steps, weakest first, │
+│ each rated 0-10 as it ends           │
+│ coach daemon off: no scores (events  │
+╰──────────────────────────────────────╯
+j/k move  ↵ start  s group  esc close

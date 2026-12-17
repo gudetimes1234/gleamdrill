@@ -2,32 +2,31 @@
 version: 2.0.3
 title: help 40x20 looks
 ---
-aabbbbbbbbbbbbbbbbaaaaaaaaaaaaaaaaaaaaaa
-aaabbbbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
-aa.bbbbbbbbbbbb.......................aa
-aa.c.........ccccc.ccccccc.ccccccc....aa
-aa.ccc.......cccc.....................aa
-aa.ccc.......ccccc.c.cccc.............aa
-aa.ccccc.....ccc.cccc.c.cc............aa
-aa.c.........ccccc.c.ccccccc.ccc......aa
-aa.c.........ccccc.cccc.cccc.ccccccc..aa
-aa.ccccc..............................aa
-aa.c.........ccccccc.ccccccccc.ccc....aa
-aa.cccccc.cccc.c.cccccc...............aa
-aa.c.........cccc.....................aa
-aa.cccccc....cccc.....................aa
-aa.ccc.c.....ccccc.cccc.cccccccc.cc...aa
-aa.ccccccc.cc.cccccccc.cc.ccccc.ccc...aa
-aa.cccccc.............................aa
-aa.dddd.ddd.ddddd.dddd.dddd.dddd......aa
-aaa.eee.eeeeee.e.eee.eeeee.eee.eeeeeeaaa
-.eee.e.fffffffff..d.dddd..ddd.d.dddd
+aaaaaaaaa.b..b..b..b..b....bbbbbbbbbbbb
+ccaaaaaacccccccccccccccccccccccccccccccc
+c.dddddddddddd.........................c
+c.e.........eeeee.eeeeeee.eeeeeee......c
+c.eee.......eeee.......................c
+c.eee.......eeeee.e.eeee...............c
+c.eeeee.....eee.eeee.e.ee..............c
+c.e.........eeeee.e.eeeeeee.eee........c
+c.e.........eeeee.eeee.eeee.eeeeeee....c
+c.eeeee................................c
+c.e.........eeeeeee.eeeeeeeee.eee......c
+c.eeeeee.eeee.e.eeeeee.................c
+c.e.........eeee.......................c
+c.eeeeee....eeee.......................c
+c.eee.e.....eeeee.eeee.eeeeeeee.ee.....c
+c.eeeeeee.ee.eeeeeeee.ee.eeeee.eee.....c
+c.eeeeee...............................c
+c.bbbb.bbb.bbbbb.bbbb.bbbb.bbbb.bbbbb..c
+cccccccccccccccccccccccccccccccccccccccc
+ddd.bbbbbb..bbb.bbbbb.bbb.bbbbbb
 
-a  fg #cba6f7 bg default
-b  fg #cba6f7 bg default bold
-c  fg #cdd6f4 bg default
-d  fg #7f849c bg default
-e  fg #a6adc8 bg default
-f  fg #cba6f7 bg default bold reverse
+a  fg #cba6f7 bg default bold reverse
+b  fg #7f849c bg default
+c  fg #cba6f7 bg default
+d  fg #cba6f7 bg default bold
+e  fg #cdd6f4 bg default
 
 cursor: none

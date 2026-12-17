@@ -2,36 +2,34 @@
 version: 2.0.3
 title: concepts 40x20 looks
 ---
-aabbbbbbbbbbbbbbbbaaaaaaaaaaaaaaaaaaaaaa
-a.cccccccccccccccccccccccccccccccccccc.a
-aaabbbbbbbbbbaaaaaaaaaaaaaaaaaaaaaaaaaaa
-aa.bbbbbbbbbbbbbbbbbbbbb..ddd.d.ddddd.aa
-aa....................................aa
-aa.eeffffffffffffffffffffffffffgggggg.aa
-aa.bbhhhhhhhh.hhhhhh...........d.d..d.aa
-aa.bbhhhhhhh.hhhh.hhh.hhhhh....d.d..d.aa
-aa.bbhhhhhh.hhhh.hhhhhhhh......d.d..d.aa
-aa.bbhhhhh.....................d.d..d.aa
-aa.bbhhhhh.hhh.hhhhhh..........d.d..d.aa
-aa.bbhhhhhhhhh.hhhh.hhhhhh.....d.d..d.aa
-aa....................................aa
-aa.ddddd.d.dddd.dddd.ddddddd.dddd.....aa
-aa.dddd.ddd.ddddd.ddd.dddd.ddddddd....aa
-aa.ddd.ddddd.dd.dddd.dddd.............aa
-aa.d.dddddddd.ddd.dddddd.ddddddd......aa
-aaa.iii.iiii.i.i.iiiii.i.i.iiiii.i.iiaaa
-aa.i.iiiii.i.iii.iiii.i.i.iiiiiii.iiiiaa
-.iii.i.jjjjjjjjj..d.dddd..ddd.d.dddd
+aaaaaaaaa.b..b..b..b..b....bbbbbbbbbbbb
+ccaaaaaaaaaacccccccccccccccccccccccccccc
+c.ddddddddddddddddddddd..bbb.b.bbbbb.b.c
+c......................................c
+c.eeffffffffffffffffffffffffffgggggggg.c
+c.ddhhhhhhhh.hhhhhh...........b.b....b.c
+c.ddhhhhhhh.hhhh.hhh.hhhhh....b.b....b.c
+c.ddhhhhhh.hhhh.hhhhhhhh......b.b....b.c
+c.ddhhhhh.....................b.b....b.c
+c.ddhhhhh.hhh.hhhhhh..........b.b....b.c
+c.ddhhhhhhhhh.hhhh.hhhhhh.....b.b....b.c
+c......................................c
+c.bbbbb.b.bbbb.bbbb.bbbbbbb.bbbb.bbbb..c
+c.bbb.bbbbb.bbb.bbbb.bbbbbbb.bbb.bbbbb.c
+c.bb.bbbb.bbbb.........................c
+c.b.bbbbbbbb.bbb.bbbbbb.bbbbbbb.bbbbbb.c
+c.bbbb.bbbbb.bbbb.bb.bb.bbbb...........c
+c.bbbbb.bbbbbb.bbbb.bb.bbbbbb.bbbbbbb..c
+cccccccccccccccccccccccccccccccccccccccc
+ddd.bbbb..d.bbbbb..d.bbbbb..ddd.bbbbb
 
-a  fg #cba6f7 bg default
-b  fg #cba6f7 bg default bold
-c  fg #cdd6f4 bg default bold
-d  fg #7f849c bg default
+a  fg #cba6f7 bg default bold reverse
+b  fg #7f849c bg default
+c  fg #cba6f7 bg default
+d  fg #cba6f7 bg default bold
 e  fg #cba6f7 bg #313244 bold
 f  fg #cdd6f4 bg #313244
 g  fg #7f849c bg #313244
 h  fg #cdd6f4 bg default
-i  fg #a6adc8 bg default
-j  fg #cba6f7 bg default bold reverse
 
 cursor: none

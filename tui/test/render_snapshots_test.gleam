@@ -34,6 +34,16 @@ fn set_env(name: String, value: String) -> Nil
 @external(javascript, "./gleamdrill_tui_test_ffi.mjs", "getEnv")
 fn get_env(name: String) -> String
 
+@external(javascript, "./gleamdrill_tui_test_ffi.mjs", "attempt")
+fn attempt(f: fn() -> Nil) -> Result(Nil, String)
+
+/// Every snapshot is tried before the test fails, so one run leaves a
+/// `.new` file for each changed frame.
+fn all_of(snaps: List(fn() -> Nil)) -> Nil {
+  let failed = list.filter(snaps, fn(snap) { attempt(snap) != Ok(Nil) })
+  assert failed == []
+}
+
 const sizes = [#(40, 20), #(80, 24), #(120, 40), #(200, 60)]
 
 /// The app's own prefix, so the keys shown are the ones a user sees.
@@ -43,12 +53,15 @@ const prefix = "ctrl+a"
 const clock = 1_796_083_200
 
 fn snap_all(name: String, m: app.Model) -> Nil {
-  list.each(sizes, fn(size) {
+  list.flat_map(sizes, fn(size) {
     let #(w, h) = size
     let label = name <> " " <> int.to_string(w) <> "x" <> int.to_string(h)
-    screen_text.text(m, w, h) |> birdie.snap(label)
-    screen_text.looks(m, w, h) |> birdie.snap(label <> " looks")
+    [
+      fn() { screen_text.text(m, w, h) |> birdie.snap(label) },
+      fn() { screen_text.looks(m, w, h) |> birdie.snap(label <> " looks") },
+    ]
   })
+  |> all_of
 }
 
 /// Builds the fixture with its own empty data and config folders (opening a

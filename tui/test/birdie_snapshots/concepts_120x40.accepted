@@ -2,7 +2,8 @@
 version: 2.0.3
 title: concepts 120x40
 ---
-╭─ Python · study ─────────────────────────────────────────────────────────────────────────────────────────────────────╮
+ 0 study  1 browse  2 queue  3 stats  4 tour  5 settings                                                   neetcode-150
+╭─ study ──────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │ 0 due · 5 new  ·  today: 0 reviewed, 0 new seen                                                                      │
 │ 15 queued past today's limit: m studies 10 more                                                                      │
 │                                                                                                                      │
@@ -11,7 +12,6 @@ title: concepts 120x40
 │   new      Arrays & Hashing        Two Sum                                       Easy                                │
 │   new      Two Pointers            Valid Palindrome                              Easy                                │
 │   new      Sliding Window          Best Time to Buy and Sell Stock               Easy                                │
-│                                                                                                                      │
 │                                                                                                                      │
 │                                                                                                                      │
 │                     ╭─ concepts ───────────────────────────────────────────────────────────────╮                     │
@@ -29,7 +29,7 @@ title: concepts 120x40
 │                     │ it back out.                                                             │                     │
 │                     │ a session: 3-4 steps, weakest first, each rated 0-10 as it ends          │                     │
 │                     │ coach daemon off: no scores (events kept for its next start)             │                     │
-│                     ╰─────────────────────────────── j/k move · ↵ start · s group · esc close ─╯                     │
+│                     ╰──────────────────────────────────────────────────────────────────────────╯                     │
 │                                                                                                                      │
 │                                                                                                                      │
 │                                                                                                                      │
@@ -40,5 +40,5 @@ title: concepts 120x40
 │                                                                                                                      │
 │                                                                                                                      │
 │                                                                                                                      │
-╰────────────────────────────────────────────────── ↵ start · j/k move · s starter set · m more · c concepts · q quit ─╯
-[neetcode-150]  C-a ▸  0 study  1 browse  2 queue  3 stats  4 tour  5 settings   ? help  C-a d quit
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+j/k move  ↵ start  s group  esc close  C-a d quit

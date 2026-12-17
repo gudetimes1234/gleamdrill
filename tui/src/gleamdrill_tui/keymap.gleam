@@ -1026,7 +1026,7 @@ fn pane_rows() -> List(Row) {
       #("ctrl+u", Move(PageUp)),
       #("pageup", Move(PageUp)),
     ]),
-    Row("tab", "", "next pane", Unlisted, [#("tab", NextPane)]),
+    Row("tab", "pane", "next pane", Border, [#("tab", NextPane)]),
     Row("p", "prompt", "hide / show the prompt", Border, [#("p", TogglePrompt)]),
     Row("esc", "", "back to study (the sitting waits)", Unlisted, [
       #("esc", LeaveDrill),
@@ -1085,33 +1085,46 @@ fn prefix_groups(prefix_key: String) -> List(Group) {
   let of = fn(wanted: Kind) {
     list.filter(binds, fn(bind) { kind(bind.command) == wanted })
   }
+  // While the prefix waits, the key bar shows what can follow it.
+  let place = fn(hint) {
+    case hint {
+      "" -> Unlisted
+      _ -> Footer
+    }
+  }
   let each = fn(binds: List(prefix.Bind)) {
     list.map(binds, fn(bind) {
-      Row(prefix.key_name(bind), "", note(bind), Unlisted, [
+      let hint = short(bind.command)
+      Row(prefix.key_name(bind), hint, note(bind), place(hint), [
         #(raw_of(bind), Run(bind.command)),
       ])
     })
   }
-  let together = fn(label: String, help: String, binds: List(prefix.Bind)) {
+  let together = fn(
+    label: String,
+    hint: String,
+    help: String,
+    binds: List(prefix.Bind),
+  ) {
     Row(
       label,
-      "",
+      hint,
       help,
-      Unlisted,
+      place(hint),
       list.map(binds, fn(bind) { #(raw_of(bind), Run(bind.command)) }),
     )
   }
   let name = keys.tmux_name(prefix_key)
   [
     Group("windows", [
-      together("0…9", "Window by number", of(WindowNumber)),
+      together("0…9", "window", "Window by number", of(WindowNumber)),
       ..each(of(Windows))
     ]),
     Group("tracks", each(of(Tracks))),
     Group(
       "panes",
       list.flatten([
-        [together("arrows", "Pane in that direction", of(PaneArrow))],
+        [together("arrows", "", "Pane in that direction", of(PaneArrow))],
         each(of(Panes)),
         // The app's own: the web has no prompt to fold away.
         [
@@ -1148,6 +1161,19 @@ fn prefix_groups(prefix_key: String) -> List(Group) {
       ]),
     ),
   ]
+}
+
+/// A word for the key bar while the prefix waits, for the few worth one.
+fn short(cmd: Command) -> String {
+  case cmd {
+    command.SelectPane(command.PaneNext) -> "pane"
+    command.ZoomPane -> "zoom"
+    command.ChooseSession -> "track"
+    command.CommandPrompt -> "command"
+    command.ListKeys -> "keys"
+    command.DetachClient -> "quit"
+    _ -> ""
+  }
 }
 
 /// The table's note, in this app's words where the web's don't fit.

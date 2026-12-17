@@ -2,13 +2,14 @@
 version: 2.0.3
 title: drill 80x24 looks 16
 ---
-.aaaaaa...aaaa..bbbbbbbb..ccc.cccccccc
-ddeeeeeeeedddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
-d.ffffffffff...................................................................d
+.a.bbbbb..a.bbbbbb..a.bbbbb..a.bbbbb..a.bbbb..a.bbbbbbbb.ccccccccc.aaaaaaaaaaaa
+.bbbbbb...bbbb..cccccccc
+ddccccccccdddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
+d.eeeeeeeeee...................................................................d
+d.f.fff........................................................................d
+d.....aaaaaaaa.a...............................................................d
+d.....aaa......a...............................................................d
 d.g.ggg........................................................................d
-d.....cccccccc.c...............................................................d
-d.....ccc......c...............................................................d
-d.h.hhh........................................................................d
 d..............................................................................d
 d..............................................................................d
 d..............................................................................d
@@ -23,17 +24,16 @@ d..............................................................................d
 d..............................................................................d
 d..............................................................................d
 d..............................................................................d
-d..............................................................................d
-ddddddddddddddddddd.a.aaaa.a.a.aaa.a.a.aaaaaaaa.a.a.aaaaa.a.a.aaaa.a.a.aaaaaa.dd
-.aaa.a.bbbbbbbbb..c.ccccc..c.cccc..c.cccc..c.cccc..c.cccc..ccc.c.cccc
+dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
+h.aaaa..h.aaa..h.aaaaaaaa..h.aaaaa..h.aaaa..hhh.aaaa..hhh.aaaaa..h.aaaa
 
-a  fg default bg default
-b  fg colour5 bg default bold reverse
-c  fg colour8 bg default
+a  fg colour8 bg default
+b  fg default bg default
+c  fg colour5 bg default bold reverse
 d  fg colour5 bg default
-e  fg colour5 bg default bold
-f  fg colour1 bg default bold
-g  fg colour1 bg default
-h  fg colour2 bg default
+e  fg colour1 bg default bold
+f  fg colour1 bg default
+g  fg colour2 bg default
+h  fg colour5 bg default bold
 
 cursor: none

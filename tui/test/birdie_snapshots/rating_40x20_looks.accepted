@@ -2,33 +2,32 @@
 version: 2.0.3
 title: rating 40x20 looks
 ---
-aabbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbaa
-a.cccccccccccccccccccccccccccccccccccc.a
-a.dddddd.dd.ddd.d.d.d.ddd..............a
-a......................................a
-a.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.a
-a......................................a
-a...e...e.eeeeeeee.eeee.eeeeee.eee.....a
-a...e...e.eeee.eee.eeee.eee.eeeeee.....a
-a.eeee.eeee.eee.eeeee..................a
-a...ee..e.eeee.eee.eeee.eee.eeeeeeeeee.a
-a.eee.ee.eee...........................a
-a......................................a
-a.dddd.dd.d.ddd.dd.....................a
-a......................................a
-a......................................a
-a......................................a
-a......................................a
-a......................................a
-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
-.fff.f.ggggggggg..ddd.d.dddd
+.a..a..a..a..a..a.bbbbbbbbb
+ccbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbcc
+c.dddddddddddddddddddddddddddddddddddd.c
+c.aaaaaa.aa.aaa.a.a.a.aaa..............c
+c......................................c
+c.eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee.c
+c......................................c
+c...f...f.ffffffff.ffff.ffffff.fff.....c
+c...f...f.ffff.fff.ffff.fff.ffffff.....c
+c.ffff.ffff.fff.fffff..................c
+c...ff..f.ffff.fff.ffff.fff.ffffffffff.c
+c.fff.ff.fff...........................c
+c......................................c
+c.aaaa.aa.a.aaa.aa.....................c
+c......................................c
+c......................................c
+c......................................c
+c......................................c
+cccccccccccccccccccccccccccccccccccccccc
+eeeee.aaaa.aaaa..eee.aaaa.aaaaaa..e.aaaa
 
-a  fg #cba6f7 bg default
-b  fg #cba6f7 bg default bold
-c  fg #a6e3a1 bg default bold
-d  fg #7f849c bg default
-e  fg #cdd6f4 bg default
-f  fg #a6adc8 bg default
-g  fg #cba6f7 bg default bold reverse
+a  fg #7f849c bg default
+b  fg #cba6f7 bg default bold reverse
+c  fg #cba6f7 bg default
+d  fg #a6e3a1 bg default bold
+e  fg #cba6f7 bg default bold
+f  fg #cdd6f4 bg default
 
 cursor: none

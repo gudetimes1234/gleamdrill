@@ -636,8 +636,7 @@ fn fit_term(m: Model) -> Bool {
     Some(Sitting(term: Some(t), ..) as s) -> {
       case m.screen == screen.Drill && !s.revealed {
         True -> {
-          let #(cols, rows) = sys.window_size()
-          let body = geometry.rect_new(0, 0, cols, int.max(0, rows - 1))
+          let body = window_body()
           case list.key_find(layout(m, s, body).panes, CodePane) {
             Ok(rect) -> {
               let inner = term_area(rect)
@@ -2339,8 +2338,7 @@ fn embed(
   case sys.write_file(file, s.draft) {
     Error(reason) -> Error(reason)
     Ok(Nil) -> {
-      let #(cols, rows) = sys.window_size()
-      let body = geometry.rect_new(0, 0, cols, int.max(0, rows - 1))
+      let body = window_body()
       let inner =
         list.key_find(layout(m, s, body).panes, CodePane)
         |> result.map(term_area)
@@ -2440,6 +2438,23 @@ fn settled(m: Model, then: fn(Model) -> Step) -> Step {
 }
 
 // --- the drill's layout -----------------------------------------------------------
+
+/// Where the screens draw: the terminal less its top row (the tab bar) and
+/// its bottom row (the key bar).
+pub fn body(screen: Rect) -> Rect {
+  geometry.rect_new(
+    screen.position.x,
+    screen.position.y + 1,
+    screen.size.width,
+    int.max(0, screen.size.height - 2),
+  )
+}
+
+/// The body of the terminal as it is now.
+fn window_body() -> Rect {
+  let #(cols, rows) = sys.window_size()
+  body(geometry.rect_new(0, 0, cols, rows))
+}
 
 /// Narrower than this, the drill shows one pane at a time, with tabs.
 pub const narrow_width = 90
@@ -2546,8 +2561,7 @@ pub fn strip_page(m: Model, s: Sitting, area: Rect) -> List(String) {
 fn more_of_reply(m: Model) -> Model {
   case m.sitting {
     Some(s) -> {
-      let #(cols, rows) = sys.window_size()
-      let body = geometry.rect_new(0, 0, cols, int.max(0, rows - 1))
+      let body = window_body()
       case layout(m, s, body).coach {
         Some(area) ->
           case list.length(strip_pages(m, s, area)) > 1 {

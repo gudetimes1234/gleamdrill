@@ -2,7 +2,8 @@
 version: 2.0.3
 title: help 80x24
 ---
-╭─ Python · study ─────────────────────────────────────────────────────────────╮
+ 0 study  1 browse  2 queue  3 stats  4 tour  5 settings           neetcode-150
+╭─ study ──────────────────────────────────────────────────────────────────────╮
 │ 0 due ╭─ keys ───────────────────────────────────────────────────────╮       │
 │ 15 que│ here · study                                                 │       │
 │       │ ↵         start today's sitting                              │       │
@@ -21,8 +22,7 @@ title: help 80x24
 │       │ 0…9       Window by number                                   │       │
 │       │ n         Next window                                        │       │
 │       │ p         Previous window                                    │       │
-│       │ l         Last window                                        │       │
-│       │ w         Choose a window                                    │       │
 │       │ tmux and herdr keep C-b. This app's prefix: C-a (twice sends │       │
-╰───────╰────────────────────────── j/k scroll · any other key closes ─╯ quit ─╯
- C-a ▸  0 study   ? help  C-a d quit
+│       ╰──────────────────────────────────────────────────────────────╯       │
+╰──────────────────────────────────────────────────────────────────────────────╯
+j/k scroll  any other key closes  C-a d quit

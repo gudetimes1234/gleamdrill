@@ -2,7 +2,8 @@
 version: 2.0.3
 title: browse 80x24
 ---
-╭─ Python · browse ────────────────────────────────────────────────────────────╮
+ 0 study  1 browse  2 queue  3 stats  4 tour  5 settings           neetcode-150
+╭─ browse ─────────────────────────────────────────────────────────────────────╮
 │ 150 drills                                                                   │
 │                                                                              │
 │ ▶ new      Arrays & Hashing        Contains Duplicate                      … │
@@ -23,6 +24,5 @@ title: browse 80x24
 │            Sliding Window          Longest Substring Without Repeating Char… │
 │            Sliding Window          Longest Repeating Character Replacement … │
 │            Sliding Window          Permutation in String                   … │
-│            Sliding Window          Minimum Window Substring                … │
-╰── / filter · a add · A add all · ↵ practise · esc clear · j/k move · q quit ─╯
- C-a ▸  1 browse   20 drills queued
+╰──────────────────────────────────────────────────────────────────────────────╯
+20 drills queued  / filter  a add  A add all  ↵ practise  esc clear  ? help

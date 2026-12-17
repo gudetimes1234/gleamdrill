@@ -2,7 +2,8 @@
 version: 2.0.3
 title: study 80x24
 ---
-╭─ Python · study ─────────────────────────────────────────────────────────────╮
+ 0 study  1 browse  2 queue  3 stats  4 tour  5 settings           neetcode-150
+╭─ study ──────────────────────────────────────────────────────────────────────╮
 │ 0 due · 5 new  ·  today: 0 reviewed, 0 new seen                              │
 │ 15 queued past today's limit: m studies 10 more                              │
 │                                                                              │
@@ -23,6 +24,5 @@ title: study 80x24
 │                                                                              │
 │                                                                              │
 │                                                                              │
-│                                                                              │
-╰────────── ↵ start · j/k move · s starter set · m more · c concepts · q quit ─╯
- C-a ▸  0 study   20 drills queued
+╰──────────────────────────────────────────────────────────────────────────────╯
+20 drills queued  ↵ start  j/k move  s starter set  m more  c concepts  ? help

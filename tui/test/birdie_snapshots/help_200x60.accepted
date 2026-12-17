@@ -2,7 +2,8 @@
 version: 2.0.3
 title: help 200x60
 ---
-╭─ Python · study ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+ 0 study  1 browse  2 queue  3 stats  4 tour  5 settings                                                                                                                                   neetcode-150
+╭─ study ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │ 0 due · 5 new  ·  today: 0 reviewed, 0 new seen                                                                                                                                                      │
 │ 15 queued past today's limit: m studies 10 more                                                                                                                                                      │
 │                                                                                                                                                                                                      │
@@ -11,7 +12,6 @@ title: help 200x60
 │   new      Arrays & Hashing        Two Sum                                       Easy                                                                                                                │
 │   new      Two Pointers            Valid Palindrome                              Easy                                                                                                                │
 │   new      Sliding Window          Best Time to Buy and Sell Stock               Easy                                                                                                                │
-│                                                                                                                                                                                                      │
 │                                                                                                                                                                                                      │
 │                                                                                                                                                                                                      │
 │                                                                                                                                                                                                      │
@@ -45,7 +45,7 @@ title: help 200x60
 │                                                 │ (         Previous track                                                                         │                                                 │
 │                                                 │ )         Next track                                                                             │                                                 │
 │                                                 │ tmux and herdr keep C-b. This app's prefix: C-a (twice sends it on; GLEAMDRILL_PREFIX sets it).  │                                                 │
-│                                                 ╰────────────────────────────────────────────────────────────── j/k scroll · any other key closes ─╯                                                 │
+│                                                 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯                                                 │
 │                                                                                                                                                                                                      │
 │                                                                                                                                                                                                      │
 │                                                                                                                                                                                                      │
@@ -60,5 +60,5 @@ title: help 200x60
 │                                                                                                                                                                                                      │
 │                                                                                                                                                                                                      │
 │                                                                                                                                                                                                      │
-╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── ↵ start · j/k move · s starter set · m more · c concepts · q quit ─╯
-[neetcode-150]  C-a ▸  0 study  1 browse  2 queue  3 stats  4 tour  5 settings   ? help  C-a d quit
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+j/k scroll  any other key closes  C-a d quit

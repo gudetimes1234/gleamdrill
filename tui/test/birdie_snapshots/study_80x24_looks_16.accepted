@@ -2,40 +2,40 @@
 version: 2.0.3
 title: study 80x24 looks 16
 ---
-aabbbbbbbbbbbbbbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
-a.ccccccccccccccccccccccccccccccccccccccccccccccc..............................a
-a.dd.dddddd.dddd.ddddddd.dddddd.d.ddddddd.dd.dddd..............................a
-a..............................................................................a
-a.eeffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff.a
-a.bbggg......hhhhhh.h.hhhhhhh........hhhhh.hhhhhhh...........................h.a
-a.bbggg......hhhhhh.h.hhhhhhh........hhh.hhh.................................h.a
-a.bbggg......hhh.hhhhhhhh............hhhhh.hhhhhhhhhh........................h.a
-a.bbggg......hhhhhhh.hhhhhh..........hhhh.hhhh.hh.hhh.hhh.hhhh.hhhhh.........h.a
-a..............................................................................a
-a..............................................................................a
-a..............................................................................a
-a..............................................................................a
-a..............................................................................a
-a..............................................................................a
-a..............................................................................a
-a..............................................................................a
-a..............................................................................a
-a..............................................................................a
-a..............................................................................a
-a..............................................................................a
-a..............................................................................a
-aaaaaaaaaaa.h.hhhhh.h.hhh.hhhh.h.h.hhhhhhh.hhh.h.h.hhhh.h.h.hhhhhhhh.h.h.hhhh.aa
-.hhh.h.iiiiiiiii..jjjjjjjjjjjjjjjj
+aaaaaaaaa.b.cccccc..b.ccccc..b.ccccc..b.cccc..b.cccccccc...........bbbbbbbbbbbb
+ddaaaaaaaddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
+d.eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee..............................d
+d.bb.bbbbbb.bbbb.bbbbbbb.bbbbbb.b.bbbbbbb.bb.bbbb..............................d
+d..............................................................................d
+d.ffgggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg.d
+d.hhiii......bbbbbb.b.bbbbbbb........ccccc.ccccccc...........................c.d
+d.hhiii......bbbbbb.b.bbbbbbb........ccc.ccc.................................c.d
+d.hhiii......bbb.bbbbbbbb............ccccc.cccccccccc........................c.d
+d.hhiii......bbbbbbb.bbbbbb..........cccc.cccc.cc.ccc.ccc.cccc.ccccc.........c.d
+d..............................................................................d
+d..............................................................................d
+d..............................................................................d
+d..............................................................................d
+d..............................................................................d
+d..............................................................................d
+d..............................................................................d
+d..............................................................................d
+d..............................................................................d
+d..............................................................................d
+d..............................................................................d
+d..............................................................................d
+dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
+jjjjjjjjjjjjjjjj..h.bbbbb..hhh.bbbb..h.bbbbbbb.bbb..h.bbbb..h.bbbbbbbb..h.bbbb
 
-a  fg colour5 bg default
-b  fg colour5 bg default bold
-c  fg default bg default bold
-d  fg colour8 bg default
-e  fg default bg default bold reverse
-f  fg default bg default reverse
-g  fg colour4 bg default
-h  fg default bg default
-i  fg colour5 bg default bold reverse
+a  fg colour5 bg default bold reverse
+b  fg colour8 bg default
+c  fg default bg default
+d  fg colour5 bg default
+e  fg default bg default bold
+f  fg default bg default bold reverse
+g  fg default bg default reverse
+h  fg colour5 bg default bold
+i  fg colour4 bg default
 j  fg colour3 bg default bold
 
 cursor: none

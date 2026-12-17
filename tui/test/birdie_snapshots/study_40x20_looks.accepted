@@ -2,39 +2,38 @@
 version: 2.0.3
 title: study 40x20 looks
 ---
-aabbbbbbbbbbbbbbbbaaaaaaaaaaaaaaaaaaaaaa
-a.cccccccccccccccccccccccccccccccccccc.a
-a.cccccccccc...........................a
-a.dd.dddddd.dddd.ddddddd.dddddd.d......a
-a.eefffffffffggggggggggggggggggggggggh.a
-a.bbiii......jjjjjj.j.jjjjjjj........k.a
-a.bbiii......jjjjjj.j.jjjjjjj........k.a
-a.bbiii......jjj.jjjjjjjj............k.a
-a.bbiii......jjjjjjj.jjjjjj..........k.a
-a......................................a
-a......................................a
-a......................................a
-a......................................a
-a......................................a
-a......................................a
-a......................................a
-a......................................a
-a......................................a
-aa.j.jjjjj.j.jjj.jjjj.j.j.jjjjjjj.jjjjaa
-.jjj.j.lllllllll..mmmmmmmmmmmmmmmm
+aaaaaaaaa.b..b..b..b..b....bbbbbbbbbbbb
+ccaaaaaaaccccccccccccccccccccccccccccccc
+c.dddddddddddddddddddddddddddddddddddd.c
+c.dddddddddd...........................c
+c.bb.bbbbbb.bbbb.bbbbbbb.bbbbbb.b......c
+c.eefffffffffggggggggggggggggggggggggh.c
+c.iijjj......bbbbbb.b.bbbbbbb........k.c
+c.iijjj......bbbbbb.b.bbbbbbb........k.c
+c.iijjj......bbb.bbbbbbbb............k.c
+c.iijjj......bbbbbbb.bbbbbb..........k.c
+c......................................c
+c......................................c
+c......................................c
+c......................................c
+c......................................c
+c......................................c
+c......................................c
+c......................................c
+cccccccccccccccccccccccccccccccccccccccc
+llllllllllllllll..i.bbbbb..i.bbbb
 
-a  fg #cba6f7 bg default
-b  fg #cba6f7 bg default bold
-c  fg #cdd6f4 bg default bold
-d  fg #7f849c bg default
+a  fg #cba6f7 bg default bold reverse
+b  fg #7f849c bg default
+c  fg #cba6f7 bg default
+d  fg #cdd6f4 bg default bold
 e  fg #cba6f7 bg #313244 bold
 f  fg #89b4fa bg #313244
-g  fg #a6adc8 bg #313244
+g  fg #7f849c bg #313244
 h  fg #cdd6f4 bg #313244
-i  fg #89b4fa bg default
-j  fg #a6adc8 bg default
+i  fg #cba6f7 bg default bold
+j  fg #89b4fa bg default
 k  fg #cdd6f4 bg default
-l  fg #cba6f7 bg default bold reverse
-m  fg #f9e2af bg default bold
+l  fg #f9e2af bg default bold
 
 cursor: none

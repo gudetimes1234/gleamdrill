@@ -2,43 +2,43 @@
 version: 2.0.3
 title: study 80x24 looks 256
 ---
-aabbbbbbbbbbbbbbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
-a.ccccccccccccccccccccccccccccccccccccccccccccccc..............................a
-a.dd.dddddd.dddd.ddddddd.dddddd.d.ddddddd.dd.dddd..............................a
-a..............................................................................a
-a.eefffffffffgggggggggggggggggggggggghhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh.a
-a.bbiii......jjjjjj.j.jjjjjjj........kkkkk.kkkkkkk...........................k.a
-a.bbiii......jjjjjj.j.jjjjjjj........kkk.kkk.................................k.a
-a.bbiii......jjj.jjjjjjjj............kkkkk.kkkkkkkkkk........................k.a
-a.bbiii......jjjjjjj.jjjjjj..........kkkk.kkkk.kk.kkk.kkk.kkkk.kkkkk.........k.a
-a..............................................................................a
-a..............................................................................a
-a..............................................................................a
-a..............................................................................a
-a..............................................................................a
-a..............................................................................a
-a..............................................................................a
-a..............................................................................a
-a..............................................................................a
-a..............................................................................a
-a..............................................................................a
-a..............................................................................a
-a..............................................................................a
-aaaaaaaaaaa.j.jjjjj.j.jjj.jjjj.j.j.jjjjjjj.jjj.j.j.jjjj.j.j.jjjjjjjj.j.j.jjjj.aa
-.jjj.j.lllllllll..mmmmmmmmmmmmmmmm
+aaaaaaaaa.b.cccccc..b.ccccc..b.ccccc..b.cccc..b.cccccccc...........bbbbbbbbbbbb
+ddaaaaaaaddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
+d.eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee..............................d
+d.bb.bbbbbb.bbbb.bbbbbbb.bbbbbb.b.bbbbbbb.bb.bbbb..............................d
+d..............................................................................d
+d.ffggggggggghhhhhhhhhhhhhhhhhhhhhhhhiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii.d
+d.jjkkk......bbbbbb.b.bbbbbbb........lllll.lllllll...........................l.d
+d.jjkkk......bbbbbb.b.bbbbbbb........lll.lll.................................l.d
+d.jjkkk......bbb.bbbbbbbb............lllll.llllllllll........................l.d
+d.jjkkk......bbbbbbb.bbbbbb..........llll.llll.ll.lll.lll.llll.lllll.........l.d
+d..............................................................................d
+d..............................................................................d
+d..............................................................................d
+d..............................................................................d
+d..............................................................................d
+d..............................................................................d
+d..............................................................................d
+d..............................................................................d
+d..............................................................................d
+d..............................................................................d
+d..............................................................................d
+d..............................................................................d
+dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
+mmmmmmmmmmmmmmmm..j.bbbbb..jjj.bbbb..j.bbbbbbb.bbb..j.bbbb..j.bbbbbbbb..j.bbbb
 
-a  fg colour183 bg default
-b  fg colour183 bg default bold
-c  fg colour189 bg default bold
-d  fg colour103 bg default
-e  fg colour183 bg colour236 bold
-f  fg colour111 bg colour236
-g  fg colour146 bg colour236
-h  fg colour189 bg colour236
-i  fg colour111 bg default
-j  fg colour146 bg default
-k  fg colour189 bg default
-l  fg colour183 bg default bold reverse
+a  fg colour183 bg default bold reverse
+b  fg colour103 bg default
+c  fg colour146 bg default
+d  fg colour183 bg default
+e  fg colour189 bg default bold
+f  fg colour183 bg colour236 bold
+g  fg colour111 bg colour236
+h  fg colour103 bg colour236
+i  fg colour189 bg colour236
+j  fg colour183 bg default bold
+k  fg colour111 bg default
+l  fg colour189 bg default
 m  fg colour223 bg default bold
 
 cursor: none

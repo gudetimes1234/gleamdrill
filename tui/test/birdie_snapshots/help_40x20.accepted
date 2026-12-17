@@ -2,23 +2,23 @@
 version: 2.0.3
 title: help 40x20
 ---
-╭─ Python · study ─────────────────────╮
-│╭─ keys ─────────────────────────────╮│
-││ here · study                       ││
-││ ↵         start today's sitting    ││
-││ j/k       move                     ││
-││ g/G       first / last             ││
-││ ^d/^u     ten down / up            ││
-││ s         queue a starter set      ││
-││ m         study more past today's  ││
-││ limit                              ││
-││ c         concept sessions: 3-4    ││
-││ steps, then a rating               ││
-││ q         quit                     ││
-││ ctrl+c    quit                     ││
-││ C-a d     quit, from anywhere (a   ││
-││ session in progress is ended and   ││
-││ saved)                             ││
-││ tmux and herdr keep C-b. This      ││
-╰╰─ j/k scroll · any other key close…─╯╯
- C-a ▸  0 study   ? help  C-a d quit
+ 0 study  1  2  3  4  5    neetcode-150
+╭─ keys ───────────────────────────────╮
+│ here · study                         │
+│ ↵         start today's sitting      │
+│ j/k       move                       │
+│ g/G       first / last               │
+│ ^d/^u     ten down / up              │
+│ s         queue a starter set        │
+│ m         study more past today's    │
+│ limit                                │
+│ c         concept sessions: 3-4      │
+│ steps, then a rating                 │
+│ q         quit                       │
+│ ctrl+c    quit                       │
+│ C-a d     quit, from anywhere (a     │
+│ session in progress is ended and     │
+│ saved)                               │
+│ tmux and herdr keep C-b. This app's  │
+╰──────────────────────────────────────╯
+j/k scroll  any other key closes
