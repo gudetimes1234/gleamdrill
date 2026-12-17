@@ -85,6 +85,8 @@ pub type Model {
     coachd: coachd.Daemon,
     /// The concepts list, open, with its cursor.
     concepts: Option(Int),
+    /// The concepts list's group: the last one chosen, while the app runs.
+    concept_group: String,
     quit: Bool,
   )
 }
@@ -360,6 +362,7 @@ pub fn new(guest: store.Guest, writable: Bool, prefix_key: String) -> Model {
     coach: coach.new(),
     coachd: coachd.new(),
     concepts: None,
+    concept_group: concept.groups() |> list.first |> result.unwrap(""),
     quit: False,
   )
 }
@@ -1501,10 +1504,18 @@ fn perform(m: Model, ctx: Context, action: Action) -> Step {
       [],
     )
     keymap.CloseConcepts -> #(Model(..m, concepts: None), [])
+    keymap.NextGroup -> #(
+      Model(
+        ..m,
+        concept_group: concept.next_group(m.concept_group),
+        concepts: Some(0),
+      ),
+      [],
+    )
     keymap.StartConcept ->
       case m.concepts {
         Some(cursor) ->
-          case list.drop(concept.all(), cursor) |> list.first {
+          case list.drop(group_concepts(m), cursor) |> list.first {
             Ok(c) ->
               settled(Model(..m, concepts: None), fn(m) {
                 #(start_concept(m, c), [])
@@ -1627,7 +1638,7 @@ fn move(m: Model, ctx: Context, motion: Motion) -> Model {
       Model(
         ..m,
         concepts: option.map(m.concepts, fn(cursor) {
-          moved(cursor, list.length(concept.all()), motion)
+          moved(cursor, list.length(group_concepts(m)), motion)
         }),
       )
     keymap.DrillCode(_, _)
@@ -3116,16 +3127,17 @@ pub fn recall_now(m: Model, id: String) -> Float {
   }
 }
 
-/// Every concept with its card, if it has one: for the concepts list.
-///
-/// The seam for grouping: once the catalogue has groups
-/// (`concepts.groups()`, `in_group`), the list shows one group at a time,
-/// filtered here, with `s` on the list (`keymap.ConceptList`) switching
-/// groups (`C-a s` is "choose a track", so not that).
+/// The concepts of the list's group, easiest first.
+pub fn group_concepts(m: Model) -> List(catalogue.Concept) {
+  concept.in_group(m.concept_group)
+}
+
+/// The concepts of the list's group (`s` switches; `C-a s` is "choose a
+/// track", so not that), each with its card, if it has one.
 pub fn concept_rows(
   m: Model,
 ) -> List(#(catalogue.Concept, Option(concept.Card))) {
-  list.map(concept.all(), fn(c) {
+  list.map(group_concepts(m), fn(c) {
     #(c, concept.card_for(m.guest.concepts, c.id))
   })
 }

@@ -3,6 +3,7 @@
 //// file without them too), a whole session by key presses, and the chat
 //// before the code through a fake coach.
 
+import concepts_list
 import fsrs
 import gleam/javascript/promise.{type Promise}
 import gleam/json
@@ -10,10 +11,12 @@ import gleam/list
 import gleam/option.{None, Some}
 import gleam/string
 import gleam/time/timestamp
+import gleamdrill/content/problems/generated/concepts as catalogue
 import gleamdrill/domain/guest
 import gleamdrill/model as web
 import gleamdrill_tui/app
 import gleamdrill_tui/coach
+import gleamdrill_tui/coachd
 import gleamdrill_tui/concept
 import gleamdrill_tui/keymap
 import gleamdrill_tui/runtime
@@ -200,9 +203,10 @@ fn type_text(m: app.Model, text: String) -> app.Model {
 pub fn a_concept_session_from_start_to_rating_test() -> Nil {
   // The tests run with the coach and its daemon off: no chat before the
   // code, and the events go to pending.jsonl.
-  let m = app.open_guest(fresh(), "NeetCode 150") |> press(["c"])
+  let m =
+    app.open_guest(fresh(), "NeetCode 150")
+    |> concepts_list.pick("binary-search")
   assert app.context(m) == keymap.ConceptList
-  assert m.concepts == Some(0)
   let m = press(m, ["enter"])
   assert m.concepts == None
   let assert Some(s) = m.sitting
@@ -314,8 +318,7 @@ pub fn the_chat_before_the_code_test() -> Promise(Nil) {
   set_env("GLEAMDRILL_COACH", "0")
   set_env("GLEAMDRILL_COACH_CMD", "exit 0")
   let _ = coach_messages()
-  // Linked list pointers, the second concept.
-  let m = press(m, ["c", "j", "enter"])
+  let m = concepts_list.pick(m, "linked-list-pointers") |> press(["enter"])
   let assert Some(s) = m.sitting
   let assert Some(session) = s.concept
   assert session.id == "linked-list-pointers"
@@ -379,4 +382,89 @@ pub fn the_chat_can_be_turned_off_test() -> Nil {
   let m = press(m, ["k", "K"])
   assert !m.guest.concepts.settings.chat_concepts
   assert m.guest.concepts.settings.chat_drills
+}
+
+// --- the groups ---------------------------------------------------------------------
+
+const amplitude = "Amplitude Tech Screen"
+
+fn ids(concepts: List(catalogue.Concept)) -> List(String) {
+  list.map(concepts, fn(c) { c.id })
+}
+
+pub fn the_groups_come_in_a_fixed_order_easiest_first_test() -> Nil {
+  assert concept.groups() == [amplitude, "Concepts"]
+  assert ids(concept.in_group(amplitude))
+    == [
+      "dictionary-encoding", "counting-events", "dedupe-sort-group",
+      "linked-list-pointers", "snake", "trees-and-cycles",
+      "recursion-over-values",
+    ]
+  // Snake is in both groups, and not in this group's easiest-first list:
+  // after the named ones.
+  assert ids(concept.in_group("Concepts"))
+    == ["linked-list-pointers", "binary-search", "tree-traversal", "snake"]
+  assert concept.next_group(amplitude) == "Concepts"
+  assert concept.next_group("Concepts") == amplitude
+}
+
+pub fn s_switches_group_and_the_choice_is_kept_test() -> Nil {
+  let m = app.open_guest(fresh(), "NeetCode 150") |> press(["c"])
+  assert m.concept_group == amplitude
+  assert list.map(app.concept_rows(m), fn(row) { { row.0 }.id })
+    |> list.first
+    == Ok("dictionary-encoding")
+  assert keymap.resolve(keymap.ConceptList, prefix, "s") == Ok(keymap.NextGroup)
+  assert list.any(
+    keymap.hints(keymap.ConceptList, prefix, keymap.Border),
+    fn(row) { row.label == "s" && row.hint == "group" },
+  )
+  // Down the list, then s: the other group, from its top.
+  let m = press(m, ["j", "j", "s"])
+  assert m.concept_group == "Concepts"
+  assert m.concepts == Some(0)
+  assert list.length(app.concept_rows(m)) == 4
+  // The cursor stays in the group: four rows, no further.
+  let m = press(m, ["j", "j", "j", "j", "j"])
+  assert m.concepts == Some(3)
+  let m = press(m, ["k", "k", "k"])
+  // Closed and opened again: still Concepts.
+  let m = press(m, ["esc", "c"])
+  assert m.concept_group == "Concepts"
+  let m = press(m, ["enter"])
+  let assert Some(app.Sitting(concept: Some(session), ..)) = m.sitting
+  assert session.id == "linked-list-pointers"
+}
+
+pub fn a_concept_in_two_groups_is_one_concept_test() -> Nil {
+  let state =
+    coachd.State(
+      score: 0.42,
+      help: 6,
+      questions: 3,
+      last_e: None,
+      sessions: 1,
+      in_session: False,
+      session_score_start: 0.0,
+      recent: [],
+    )
+  let m = app.open_guest(fresh(), "NeetCode 150")
+  let m =
+    app.Model(
+      ..m,
+      coachd: coachd.heard(m.coachd, "linked-list-pointers", state),
+    )
+  let row_of = fn(m: app.Model) {
+    let assert Ok(#(c, card)) =
+      list.find(app.concept_rows(m), fn(row) {
+        { row.0 }.id == "linked-list-pointers"
+      })
+    #(c, card, coachd.row_text(app.concept_state(m, c.id)))
+  }
+  let m = press(m, ["c"])
+  let in_amplitude = row_of(m)
+  let m = press(m, ["s"])
+  assert m.concept_group == "Concepts"
+  assert row_of(m) == in_amplitude
+  assert in_amplitude.2 == "42% · help 6"
 }

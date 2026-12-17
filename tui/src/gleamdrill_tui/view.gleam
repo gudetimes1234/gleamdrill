@@ -937,16 +937,51 @@ fn concepts_view(buf: Buffer, screen: Rect, m: Model, cursor: Int) -> Buffer {
       buf,
       screen,
       76,
-      list.length(entries) + 7,
+      list.length(entries) + 9,
       "concepts",
       border(m, keymap.ConceptList),
     )
+  // The group shown, which of how many, and the one `s` goes to.
+  let all_groups = concept.groups()
+  let place =
+    list.index_map(all_groups, fn(g, i) { #(g, i + 1) })
+    |> list.key_find(m.concept_group)
+    |> result.unwrap(1)
+  let others = case list.length(all_groups) {
+    n if n > 1 ->
+      "  "
+      <> int.to_string(place)
+      <> "/"
+      <> int.to_string(n)
+      <> " · next: "
+      <> concept.next_group(m.concept_group)
+    _ -> ""
+  }
+  let buf =
+    print(
+      buf,
+      inner.position.x,
+      inner.position.y,
+      inner.size.width,
+      m.concept_group,
+      bold(mauve, base),
+    )
+  let buf =
+    print(
+      buf,
+      inner.position.x + width_of(m.concept_group),
+      inner.position.y,
+      inner.size.width - width_of(m.concept_group),
+      others,
+      look(overlay, base),
+    )
+  let top = inner.position.y + 2
   let buf =
     rows(
       buf,
       geometry.rect_new(
         inner.position.x,
-        inner.position.y,
+        top,
         inner.size.width,
         list.length(entries),
       ),
@@ -982,9 +1017,9 @@ fn concepts_view(buf: Buffer, screen: Rect, m: Model, cursor: Int) -> Buffer {
     buf,
     geometry.rect_new(
       inner.position.x,
-      inner.position.y + list.length(entries),
+      top + list.length(entries),
       inner.size.width,
-      int.max(0, inner.size.height - list.length(entries)),
+      int.max(0, inner.size.height - 2 - list.length(entries)),
     ),
     list.flatten([
       summary,

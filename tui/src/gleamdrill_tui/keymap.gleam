@@ -109,6 +109,8 @@ pub type Action {
   OpenConcepts
   StartConcept
   CloseConcepts
+  /// The concepts list: show the next group.
+  NextGroup
   /// A concept session: the question is over (it is rated next, unless it
   /// had no run), then on to the next step.
   NextStep
@@ -762,6 +764,9 @@ fn layer(ctx: Context, prefix_key: String) -> List(Row) {
       ]),
       Row("↵", "start", "start a session of this concept", Border, [
         #("enter", StartConcept),
+      ]),
+      Row("s", "group", "the next group of concepts", Border, [
+        #("s", NextGroup),
       ]),
       Row("esc", "close", "close", Border, [
         #("esc", CloseConcepts),

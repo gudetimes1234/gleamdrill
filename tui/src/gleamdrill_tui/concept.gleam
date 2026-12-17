@@ -180,6 +180,69 @@ pub fn find(id: String) -> Result(catalogue.Concept, Nil) {
   list.find(catalogue.all(), fn(c) { c.id == id })
 }
 
+// --- the groups ---------------------------------------------------------------------
+
+/// The concepts list's groups, in the order shown: these first, then any
+/// other group the catalogue has, as it first names them.
+const group_order = ["Amplitude Tech Screen", "Concepts"]
+
+/// Within a group, easiest first; a concept not named here comes after
+/// these, in id order.
+fn easiest_first(group: String) -> List(String) {
+  case group {
+    "Amplitude Tech Screen" -> [
+      "dictionary-encoding", "counting-events", "dedupe-sort-group",
+      "linked-list-pointers", "snake", "trees-and-cycles",
+      "recursion-over-values",
+    ]
+    "Concepts" -> ["linked-list-pointers", "binary-search", "tree-traversal"]
+    _ -> []
+  }
+}
+
+/// A concept's groups: "Concepts" for one that names none.
+fn groups_of(c: catalogue.Concept) -> List(String) {
+  case c.groups {
+    [] -> ["Concepts"]
+    groups -> groups
+  }
+}
+
+/// Every group with a concept in it, in the order the list shows them.
+pub fn groups() -> List(String) {
+  let named = list.flat_map(all(), groups_of) |> list.unique
+  list.append(
+    list.filter(group_order, list.contains(named, _)),
+    list.filter(named, fn(g) { !list.contains(group_order, g) }),
+  )
+}
+
+/// A group's concepts, easiest first. A concept in two groups is in both
+/// lists, the same concept (its card and score are keyed by its id).
+pub fn in_group(group: String) -> List(catalogue.Concept) {
+  let named = easiest_first(group)
+  let rank = fn(c: catalogue.Concept) {
+    list.index_map(named, fn(id, i) { #(id, i) })
+    |> list.key_find(c.id)
+    |> result.unwrap(list.length(named))
+  }
+  all()
+  |> list.filter(fn(c) { list.contains(groups_of(c), group) })
+  |> list.sort(fn(a, b) {
+    int.compare(rank(a), rank(b))
+    |> order.break_tie(string.compare(a.id, b.id))
+  })
+}
+
+/// The group after `group`, round to the first.
+pub fn next_group(group: String) -> String {
+  let all_groups = groups()
+  case list.drop_while(all_groups, fn(g) { g != group }) {
+    [_, next, ..] -> next
+    _ -> list.first(all_groups) |> result.unwrap(group)
+  }
+}
+
 // --- the guest file's `concepts` --------------------------------------------------
 
 /// The format of the `concepts` block, for a later change to read old files.

@@ -3,6 +3,7 @@
 //// (`test/fake_coachd.mjs`, which writes down every line it is sent) and
 //// with the daemon off (every event in `pending.jsonl`).
 
+import concepts_list
 import etui/geometry
 import fsrs
 import gleam/dict
@@ -33,6 +34,11 @@ fn sleep(ms: Int) -> Promise(Nil)
 
 fn fresh() -> app.Model {
   app.new(store.empty_guest(), False, prefix)
+}
+
+/// A session of concept `id`, from the concepts list.
+fn start(m: app.Model, id: String) -> app.Model {
+  concepts_list.pick(m, id) |> press(["enter"])
 }
 
 fn press(m: app.Model, keys: List(String)) -> app.Model {
@@ -230,7 +236,9 @@ pub fn starting_waits_for_ready_and_retries_a_few_times_test() -> Nil {
 
 pub fn with_the_daemon_off_events_go_to_pending_test() -> Nil {
   // The tests run with GLEAMDRILL_COACHD=0.
-  let m = app.open_guest(fresh(), "NeetCode 150") |> press(["c"])
+  let m =
+    app.open_guest(fresh(), "NeetCode 150")
+    |> concepts_list.pick("binary-search")
   assert coachd.is_off(m.coachd)
   let m = press(m, ["enter"])
   let first = session(m)
@@ -312,7 +320,7 @@ pub fn a_session_with_the_daemon_test() -> Promise(Nil) {
   let m = with_fake(told, False)
   set_env("FAKE_COACHD_MUTE", "")
   // The concepts list starts it, and asks for every concept once it's up.
-  let m = press(m, ["c"])
+  let m = concepts_list.pick(m, "binary-search")
   let assert coachd.Starting(_, _) = m.coachd.process
   use _ <- promise.await(sleep(500))
   let m = deliver(m)
@@ -388,7 +396,7 @@ pub fn a_daemon_that_never_says_ready_is_off_test() -> Promise(Nil) {
   let _ = runtime.take_posted()
   let m = with_fake(dir <> "/told", True)
   set_env("FAKE_COACHD_MUTE", "")
-  let m = press(m, ["c", "enter"])
+  let m = start(m, "binary-search")
   let key = int.to_string(session(m).started)
   let assert coachd.Starting(id, since) = m.coachd.process
   // Five seconds on: given up, and what was queued goes to pending.
@@ -442,7 +450,7 @@ pub fn a_hint_asked_for_counts_apart_from_the_coach_s_own_test() -> Promise(Nil)
   set_env("GLEAMDRILL_COACH_CMD", "exit 0")
   // The chat comes first with the coach on: esc skips it (and sends the
   // daemon nothing).
-  let m = press(m, ["c", "enter"])
+  let m = start(m, "binary-search")
   assert app.context(m) == keymap.DrillChat
   let m = press(m, ["esc"])
   let key = int.to_string(session(m).started)
@@ -475,7 +483,8 @@ pub fn a_hint_asked_for_counts_apart_from_the_coach_s_own_test() -> Promise(Nil)
 pub fn a_skipped_question_doesn_t_break_the_evidence_test() -> Promise(Nil) {
   let dir = sys.temp_dir("gleamdrill-fake-coachd-")
   let _ = runtime.take_posted()
-  let m = with_fake(dir <> "/told", False) |> press(["c"])
+  let m =
+    with_fake(dir <> "/told", False) |> concepts_list.pick("binary-search")
   use _ <- promise.await(sleep(500))
   let m = deliver(m)
   let m = press(m, ["enter"])
@@ -519,7 +528,7 @@ fn pending_kinds(key: String) -> List(String) {
 }
 
 pub fn esc_on_a_step_asks_then_keeps_going_or_ends_test() -> Nil {
-  let m = app.open_guest(fresh(), "NeetCode 150") |> press(["c", "enter"])
+  let m = app.open_guest(fresh(), "NeetCode 150") |> start("binary-search")
   let key = int.to_string(session(m).started)
   // esc asks; esc again keeps going.
   let m = press(m, ["esc"])
@@ -550,7 +559,7 @@ pub fn esc_on_a_step_asks_then_keeps_going_or_ends_test() -> Nil {
 }
 
 pub fn esc_on_the_rating_screen_logs_it_unrated_test() -> Nil {
-  let m = app.open_guest(fresh(), "NeetCode 150") |> press(["c", "enter"])
+  let m = app.open_guest(fresh(), "NeetCode 150") |> start("binary-search")
   let key = int.to_string(session(m).started)
   let m = ran(m, False) |> press(["n"])
   assert app.context(m) == keymap.ConceptRate
@@ -566,7 +575,7 @@ pub fn esc_on_the_rating_screen_logs_it_unrated_test() -> Nil {
 }
 
 pub fn the_prefix_then_d_quits_from_the_editor_s_pane_test() -> Nil {
-  let m = app.open_guest(fresh(), "NeetCode 150") |> press(["c", "enter"])
+  let m = app.open_guest(fresh(), "NeetCode 150") |> start("binary-search")
   let key = int.to_string(session(m).started)
   let m = ran(m, True) |> press(["n", "9"])
   // nvim has the keys (a stand-in: no process runs as this id).
