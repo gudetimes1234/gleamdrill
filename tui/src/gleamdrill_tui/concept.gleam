@@ -21,6 +21,7 @@ import gleam/string
 import gleam/time/timestamp.{type Timestamp}
 import gleamdrill/content/problems/generated/concepts as catalogue
 import gleamdrill_tui/coach
+import wire
 
 // --- the cards and their settings --------------------------------------------------
 
@@ -40,11 +41,12 @@ pub type Settings {
   )
 }
 
+/// The steps and the cap are every track's (`wire.default_scheduler`).
 pub fn default_settings() -> Settings {
   Settings(
-    learning_steps: [30, 120],
-    relearning_steps: [30],
-    maximum_days: 2,
+    learning_steps: wire.learning_steps,
+    relearning_steps: wire.relearning_steps,
+    maximum_days: wire.maximum_days,
     chat_concepts: True,
     chat_drills: False,
   )
@@ -68,12 +70,11 @@ pub fn empty() -> Store {
   Store(default_settings(), [])
 }
 
-/// The FSRS config concepts are scheduled with: the per-problem defaults,
-/// with the concept's steps and cap, and no fuzz (it only moves intervals
-/// past 2.5 days, which the cap rules out anyway).
+/// The FSRS config concepts are scheduled with: every track's
+/// (`wire.default_scheduler`, no fuzz), with the concept's steps and cap.
 pub fn scheduler(s: Settings) -> fsrs.Config {
   fsrs.Config(
-    ..fsrs.default_config(),
+    ..wire.default_scheduler(),
     learning_steps: s.learning_steps,
     relearning_steps: s.relearning_steps,
     maximum_interval: int.max(1, s.maximum_days),

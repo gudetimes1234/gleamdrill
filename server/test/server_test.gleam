@@ -258,6 +258,12 @@ pub fn default_settings_are_the_documented_values_test() {
   let settings = profile.default_settings()
   settings.new_per_day |> should.equal(5)
   settings.reviews_per_day |> should.equal(100)
+  // A drill is minutes of typing: 30 minutes, then 2 hours, then a day or
+  // two, and back in 30 minutes after a lapse (T382).
+  settings.scheduler.learning_steps |> should.equal([30, 120])
+  settings.scheduler.relearning_steps |> should.equal([30])
+  settings.scheduler.maximum_interval |> should.equal(2)
+  settings.scheduler.enable_fuzz |> should.equal(False)
 }
 
 /// The knobs about the person rather than about what they study. Split from

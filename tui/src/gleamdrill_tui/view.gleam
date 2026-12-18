@@ -1025,6 +1025,7 @@ fn settings(buf: Buffer, area: Rect, m: Model) -> Buffer {
             <> " in "
             <> track.label(m.shared.active_track),
         ),
+        plain(t, track_scheduler_text(m.shared.settings.scheduler)),
         case m.shared.mode {
           web.Guest -> dim(t, "in steps of 5 new and 50 reviews")
           web.Account(_) ->
@@ -1044,6 +1045,17 @@ fn settings(buf: Buffer, area: Rect, m: Model) -> Buffer {
     ]),
     0,
   )
+}
+
+/// The track's steps, its cap and how a drill is rated.
+fn track_scheduler_text(c: fsrs.Config) -> String {
+  "learning "
+  <> concept.minutes_text(c.learning_steps)
+  <> " · relearning "
+  <> concept.minutes_text(c.relearning_steps)
+  <> " · at most "
+  <> plural(c.maximum_interval, "day")
+  <> " · rating 0-10"
 }
 
 fn concept_scheduler_text(s: concept.Settings) -> String {
@@ -1625,6 +1637,10 @@ fn drill(buf: Buffer, area: Rect, m: Model) -> #(Buffer, Option(Position)) {
     )
     Some(s) if s.done -> #(summary(buf, area, m, s), None)
     Some(s) if s.waiting -> #(waiting(buf, area, m, s), None)
+    Some(app.Sitting(rating: Some(pick), ..) as s) -> #(
+      drill_rating(buf, area, m, s, pick),
+      None,
+    )
     Some(
       app.Sitting(concept: Some(app.Session(asking: True, ..) as session), ..) as s,
     ) -> #(concept_rating(buf, area, m, s, session), None)
@@ -1886,41 +1902,17 @@ fn concept_rating(
         ]
         None -> []
       },
-      [plain(t, "")],
-      rating_picker(t, session.pick, inner.size.width),
-      [plain(t, "")],
-      list.map(rating_anchors, fn(anchor) {
-        let #(value, words) = anchor
-        let near = nearest_anchor(session.pick) == value
-        let style = case near {
-          True -> bold(t, theme.Text)
-          False -> look(t, theme.Subtle)
-        }
-        // The words wrap beside the value, not under it.
-        let gutter =
-          case near {
-            True -> "▶ "
-            False -> "  "
-          }
-          <> pad(int.to_string(value), 4)
-        Gutter([#(gutter, style)], width_of(gutter), [#(words, style)])
-      }),
-      [
-        plain(t, ""),
-        dim(
-          t,
-          key(m, keymap.ConceptRate, keymap.ConfirmPick)
-            <> " rates it "
-            <> int.to_string(session.pick)
-            <> " · "
-            <> key(m, keymap.ConceptRate, keymap.RateQuestion(0))
-            <> "-"
-            <> key(m, keymap.ConceptRate, keymap.RateQuestion(9))
-            <> " or "
-            <> key(m, keymap.ConceptRate, keymap.RateQuestion(10))
-            <> " (10) rate at once",
+      rating_block(
+        m,
+        session.pick,
+        inner.size.width,
+        RatingKeys(
+          keymap.ConceptRate,
+          keymap.ConfirmPick,
+          keymap.RateQuestion,
+          "",
         ),
-      ],
+      ),
       case session.played {
         [] -> []
         _ -> [
@@ -1931,6 +1923,143 @@ fn concept_rating(
       },
     ])
   lines(buf, inner, content, 0)
+}
+
+/// A track's drill is done: how well was it known? The rating is the
+/// grade, and what it gives is said beside the pick.
+fn drill_rating(
+  buf: Buffer,
+  area: Rect,
+  m: Model,
+  s: Sitting,
+  pick: Int,
+) -> Buffer {
+  let t = m.theme
+  let #(buf, inner) =
+    framed(
+      t,
+      buf,
+      area,
+      track.label(m.shared.active_track)
+        <> " · drill "
+        <> int.to_string(s.index + 1)
+        <> "/"
+        <> int.to_string(list.length(s.refs)),
+      True,
+    )
+  let passed = web.run_passed(s.run)
+  let how =
+    [
+      case s.run, s.chosen {
+        _, Some(_) -> None
+        web.Ran(..), None if passed -> Some("passed")
+        web.Ran(..), None -> Some("not passed")
+        _, None -> None
+      },
+      case s.peeked {
+        True -> Some("solution shown")
+        False -> None
+      },
+    ]
+    |> option.values
+    |> string.join(" · ")
+  let grade = app.grade_of_score(pick)
+  let gives =
+    grade_name(grade)
+    <> ", back in "
+    <> format.interval(app.grade_hint(m, s, grade))
+  let content =
+    list.flatten([
+      [
+        Line(
+          s.problem.title,
+          bold(t, case passed {
+            True -> theme.Success
+            False -> theme.Text
+          }),
+        ),
+      ],
+      case how {
+        "" -> []
+        _ -> [dim(t, how)]
+      },
+      [
+        plain(t, ""),
+        Line("How well did you know it?", bold(t, theme.Accent)),
+        dim(t, "0-3 again · 4-5 hard · 6-8 good · 9-10 easy"),
+      ],
+      rating_block(
+        m,
+        pick,
+        inner.size.width,
+        RatingKeys(
+          keymap.DrillRate,
+          keymap.ConfirmDrillPick,
+          keymap.RateDrill,
+          ": " <> gives,
+        ),
+      ),
+    ])
+  lines(buf, inner, content, 0)
+}
+
+/// Which keys a 0-10 rating screen names, and what its pick gives.
+type RatingKeys {
+  RatingKeys(
+    ctx: keymap.Context,
+    confirm: keymap.Action,
+    rate: fn(Int) -> keymap.Action,
+    gives: String,
+  )
+}
+
+/// The 0-10 bar, the anchors with the nearest marked, and the keys: the
+/// concept's rating screen and a drill's share it.
+fn rating_block(
+  m: Model,
+  pick: Int,
+  width: Int,
+  keys: RatingKeys,
+) -> List(Line) {
+  let t = m.theme
+  list.flatten([
+    [plain(t, "")],
+    rating_picker(t, pick, width),
+    [plain(t, "")],
+    list.map(rating_anchors, fn(anchor) {
+      let #(value, words) = anchor
+      let near = nearest_anchor(pick) == value
+      let style = case near {
+        True -> bold(t, theme.Text)
+        False -> look(t, theme.Subtle)
+      }
+      // The words wrap beside the value, not under it.
+      let gutter =
+        case near {
+          True -> "▶ "
+          False -> "  "
+        }
+        <> pad(int.to_string(value), 4)
+      Gutter([#(gutter, style)], width_of(gutter), [#(words, style)])
+    }),
+    [
+      plain(t, ""),
+      dim(
+        t,
+        key(m, keys.ctx, keys.confirm)
+          <> " rates it "
+          <> int.to_string(pick)
+          <> keys.gives
+          <> " · "
+          <> key(m, keys.ctx, keys.rate(0))
+          <> "-"
+          <> key(m, keys.ctx, keys.rate(9))
+          <> " or "
+          <> key(m, keys.ctx, keys.rate(10))
+          <> " (10) rate at once",
+      ),
+    ],
+  ])
 }
 
 /// The three anchors of the 0-10 rating, in the learner's words.
@@ -3265,10 +3394,9 @@ fn bar_context(m: Model) -> keymap.Context {
 }
 
 /// The key bar's hints from the keymap: the context's own keys first, in
-/// the keymap's order of importance, then the grades, the rest, `? help`
-/// and the way to quit. The grades say what each would give where there is
-/// room and shrink to `1-4 grade` where there isn't; past that, the least
-/// wanted go first.
+/// the keymap's order of importance, then the rest, `? help` and the way to
+/// quit. Where they don't fit, the least wanted go first; a drill's `rate`
+/// stays longest.
 fn entries(m: Model, room: Int) -> List(Entry) {
   let ctx = bar_context(m)
   let rows = fn(place) {
@@ -3279,40 +3407,21 @@ fn entries(m: Model, room: Int) -> List(Entry) {
   let own =
     rows(keymap.Border)
     |> list.index_map(fn(row, i) { Entry(row.label, row.hint, 80 - i) })
-  let footer = rows(keymap.Footer)
-  let #(grades, others) =
-    list.partition(footer, fn(row) { result.is_ok(grade_of(row)) })
   let rest =
-    list.index_map(others, fn(row, i) {
-      Entry(row.label, row.hint, case row.label {
-        "?" -> keep
-        _ ->
+    rows(keymap.Footer)
+    |> list.index_map(fn(row, i) {
+      Entry(row.label, row.hint, case row.label, row.keys {
+        "?", _ -> keep
+        // A drill's way to its rating goes last, as the grades did.
+        _, [#(_, keymap.OpenRating), ..] -> 90
+        _, _ ->
           case row.hint == "quit" {
             True -> 10
             False -> 50 - i
           }
       })
     })
-  let full =
-    list.map(grades, fn(row) {
-      let does = case grade_of(row), m.sitting {
-        Ok(rating), Some(s) ->
-          row.hint <> " " <> format.interval(app.grade_hint(m, s, rating))
-        _, _ -> row.hint
-      }
-      Entry(row.label, does, 90)
-    })
-  let named = list.map(grades, fn(row) { Entry(row.label, row.hint, 90) })
-  let short = case grades, list.last(grades) {
-    [first, ..], Ok(last) -> [
-      Entry(first.label <> "-" <> last.label, "grade", 90),
-    ]
-    _, _ -> []
-  }
-  let with = fn(grades) { list.flatten([own, grades, rest]) }
-  [with(full), with(named)]
-  |> list.find(fn(all) { bar_width(all) <= room })
-  |> result.lazy_unwrap(fn() { dropped(with(short), room) })
+  dropped(list.append(own, rest), room)
 }
 
 fn bar_width(entries: List(Entry)) -> Int {
@@ -3350,12 +3459,5 @@ fn dropped(entries: List(Entry), room: Int) -> List(Entry) {
           )
       }
     }
-  }
-}
-
-fn grade_of(row: keymap.Row) -> Result(fsrs.Rating, Nil) {
-  case row.keys {
-    [#(_, keymap.Grade(rating)), ..] -> Ok(rating)
-    _ -> Error(Nil)
   }
 }

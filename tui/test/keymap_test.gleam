@@ -2,7 +2,7 @@
 //// row's keys do what the row says, text fields type their keys, and each
 //// state of the model lands in the context it should.
 
-import fsrs
+import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/string
@@ -76,20 +76,15 @@ pub fn a_sentence_can_name_a_key_test() -> Nil {
 
 // --- digits -------------------------------------------------------------------------
 
-pub fn a_digit_grades_in_a_drill_and_nowhere_else_test() -> Nil {
-  let grades = [
-    #("1", fsrs.Again),
-    #("2", fsrs.Hard),
-    #("3", fsrs.Good),
-    #("4", fsrs.Easy),
-  ]
-  use #(key, rating) <- list.each(grades)
+pub fn a_digit_says_where_windows_are_and_rates_a_drill_test() -> Nil {
+  use n <- list.each([1, 2, 3, 4])
+  let key = int.to_string(n)
+  // No 1-4 grades in a drill any more: the 0-10 rating is the grade.
   assert keymap.resolve(keymap.DrillCode(True, False), prefix, key)
-    == Ok(keymap.Grade(rating))
-  assert keymap.resolve(keymap.DrillQuiz, prefix, key)
-    == Ok(keymap.Grade(rating))
-  let assert Ok(n) =
-    list.key_find([#("1", 1), #("2", 2), #("3", 3), #("4", 4)], key)
+    == Error(Nil)
+  assert keymap.resolve(keymap.DrillQuiz, prefix, key) == Error(Nil)
+  assert keymap.resolve(keymap.DrillRate, prefix, key)
+    == Ok(keymap.RateDrill(n))
   use ctx <- list.each([
     keymap.StudyList,
     keymap.BrowseList,
@@ -99,6 +94,36 @@ pub fn a_digit_grades_in_a_drill_and_nowhere_else_test() -> Nil {
     keymap.SettingsPage(False),
   ])
   assert keymap.resolve(ctx, prefix, key) == Ok(keymap.WindowHint(n))
+}
+
+pub fn a_drill_is_rated_0_to_10_with_the_concept_picker_test() -> Nil {
+  use ctx <- list.each([keymap.DrillCode(True, False), keymap.DrillQuiz])
+  assert keymap.resolve(ctx, prefix, "enter") == Ok(keymap.OpenRating)
+  // The bar says `rate 0-10`, never the old grades.
+  let labels =
+    list.map(keymap.hints(ctx, prefix, keymap.Footer), fn(row) {
+      row.label <> " " <> row.hint
+    })
+  assert list.contains(labels, "↵ rate 0-10")
+  assert !list.any(labels, fn(l) { string.contains(l, "again") })
+  // The picker's rows are the concept's, with its own way out.
+  assert list.map(
+      keymap.hints(keymap.DrillRate, prefix, keymap.Footer),
+      fn(row) { row.label },
+    )
+    == ["←/→", "↵", "0-9 t", "esc", "?", "C-a d"]
+  assert keymap.resolve(keymap.DrillRate, prefix, "t")
+    == Ok(keymap.RateDrill(10))
+  assert keymap.resolve(keymap.DrillRate, prefix, "0")
+    == Ok(keymap.RateDrill(0))
+  assert keymap.resolve(keymap.DrillRate, prefix, "left")
+    == Ok(keymap.MoveDrillPick(-1))
+  assert keymap.resolve(keymap.DrillRate, prefix, "l")
+    == Ok(keymap.MoveDrillPick(1))
+  assert keymap.resolve(keymap.DrillRate, prefix, "enter")
+    == Ok(keymap.ConfirmDrillPick)
+  assert keymap.resolve(keymap.DrillRate, prefix, "esc")
+    == Ok(keymap.CloseRating)
 }
 
 pub fn a_question_is_rated_0_to_10_and_steps_are_not_graded_test() -> Nil {
@@ -223,8 +248,10 @@ pub fn each_state_of_a_drill_has_its_context_test() -> Nil {
   assert app.context(press(m, ["E", "ctrl+s"]))
     == keymap.DrillSolutionOverEditor(has_check: True)
   assert app.context(press(m, ["ctrl+a", "q"])) == keymap.DrillNumbered
-  assert app.context(press(studying_one(), ["4"])) == keymap.DrillDone
-  assert app.context(press(studying_one(), ["1"])) == keymap.DrillWaiting
+  assert app.context(press(studying_one(), ["enter", "t"])) == keymap.DrillDone
+  assert app.context(press(studying_one(), ["enter", "0"]))
+    == keymap.DrillWaiting
+  assert app.context(press(studying_one(), ["enter"])) == keymap.DrillRate
 }
 
 pub fn an_editor_left_open_hints_at_the_drill_s_keys_test() -> Nil {

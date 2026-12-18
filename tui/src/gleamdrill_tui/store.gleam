@@ -47,11 +47,13 @@ pub fn guest_file() -> String {
 
 /// An empty store when there is no file yet; an error when there is one that
 /// doesn't read, so a bad file is never silently replaced by an empty one.
-pub fn load_guest() -> Result(Guest, String) {
+/// True beside the store when reading it upgraded a track's settings
+/// (`guest.upgrade_settings`): the file is to be saved again.
+pub fn load_guest() -> Result(#(Guest, Bool), String) {
   case sys.read_file(guest_file()) {
-    Error(Nil) -> Ok(empty_guest())
+    Error(Nil) -> Ok(#(empty_guest(), False))
     Ok(text) ->
-      decode_guest(text)
+      read_guest(text)
       |> result.replace_error(
         guest_file() <> " doesn't read as a GleamDrill export; move it aside",
       )
@@ -74,7 +76,21 @@ pub fn encode_guest(store: Guest, now: Timestamp) -> String {
   <> "}"
 }
 
+/// The guest file read, with any track still on the old scheduler defaults
+/// moved onto the new ones.
 pub fn decode_guest(text: String) -> Result(Guest, Nil) {
+  read_guest(text) |> result.map(fn(read) { read.0 })
+}
+
+/// `decode_guest`, and whether a track's settings were upgraded on the way.
+pub fn read_guest(text: String) -> Result(#(Guest, Bool), Nil) {
+  use stored <- result.map(decode_stored(text))
+  let tracks = guest.upgrade_tracks(stored.tracks)
+  #(Guest(..stored, tracks:), tracks != stored.tracks)
+}
+
+/// The file as it is, nothing upgraded.
+fn decode_stored(text: String) -> Result(Guest, Nil) {
   let concepts =
     decode.optional_field("concepts", concept.empty(), concept.decoder(), fn(c) {
       decode.success(c)

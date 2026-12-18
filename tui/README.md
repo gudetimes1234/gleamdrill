@@ -80,7 +80,7 @@ In a drill:
 | `r` | Runs the check |
 | `s` | Shows the solution; again for your code |
 | `[` `]` | Previous and next solution, when there are several |
-| `1` to `4` | Grades the drill: again, hard, good, easy |
+| `↵` | Done: puts up the 0–10 rating (the concept sessions' picker). `0`-`9` or `t` (10) rate at once, `←`/`→` and `↵` rate by the bar, `esc` goes back to the drill ungraded. 0–3 grades again, 4–5 hard, 6–8 good, 9–10 easy |
 | `n` | Skips the drill |
 | `c` | Asks the coach now (`C-a c` while an editor has the keys) |
 | `m` | Mutes the coach's own hints, or lets them back; `c` still asks (`C-a m`) |
@@ -94,8 +94,13 @@ drill shown, so `/hash` then `A` queues a whole search. In settings, a guest
 sets the daily limits: `n`/`N` 5 more or fewer new, `u` no limit, `r`/`R`
 50 more or fewer reviews.
 
+Every track schedules in steps of 30 minutes, then 2 hours, then at most 2
+days; a card forgotten comes back in 30 minutes. A new card rated 0–3 is due
+in 30m, 4–5 in 75m, 6–8 in 2h, 9–10 in 2 days. The settings window shows the
+track's steps.
+
 The queue is live: a card graded in a sitting that is due back within the
-hour (again 1m, good 10m) comes back into the sitting at its time. When the
+hour (again, 30m) comes back into the sitting at its time. When the
 rest are done the sitting counts down to it, then opens it; `n` ends the
 sitting instead. The study window redraws each minute, so what's due turns up
 by itself.
