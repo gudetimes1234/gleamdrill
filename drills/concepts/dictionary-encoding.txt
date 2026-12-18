@@ -5,7 +5,7 @@ summary: Split a line into values, give each new value the next number, and writ
 steps:
   amp36_split_empty
   amp37_first_seen_map
+  amp40_join_commas
   amp38_split_first_colon
   amp39_map_number
-  amp40_join_commas
   amp13_dictionary_encoding

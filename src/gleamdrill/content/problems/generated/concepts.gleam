@@ -61,11 +61,11 @@ pub fn all() -> List(Concept) {
       groups: [
         "Amplitude Tech Screen",
       ],
-      summary: "Sort events without changing the input, drop repeats, group them by user and split them into sessions by time gaps.",
+      summary: "Drop repeated events, sort them without changing the input, group them by user and split them into sessions by time gaps.",
       steps: [
-        "amp48_to_sorted",
         "amp49_seen_set",
         "amp16_dedupe_events",
+        "amp48_to_sorted",
         "amp50_group_by_user",
         "amp51_time_gaps",
         "amp52_split_runs",
@@ -83,9 +83,9 @@ pub fn all() -> List(Concept) {
       steps: [
         "amp36_split_empty",
         "amp37_first_seen_map",
+        "amp40_join_commas",
         "amp38_split_first_colon",
         "amp39_map_number",
-        "amp40_join_commas",
         "amp13_dictionary_encoding",
       ],
     ),
@@ -136,7 +136,6 @@ pub fn all() -> List(Concept) {
       summary: "Move, turn, grow and collide a snake on a grid without changing the game you were given.",
       steps: [
         "amp7_snake_next_head",
-        "amp8_snake_turn",
         "csn01_fix_move_mutates",
         "amp9_snake_move",
         "amp10_snake_bite",
@@ -154,8 +153,8 @@ pub fn all() -> List(Concept) {
       ],
       summary: "Walk a binary tree by recursion or level by level, with the right base case.",
       steps: [
-        "ctr01_fix_invert_tree",
         "ctr02_fix_max_depth",
+        "ctr01_fix_invert_tree",
         "ctr03_finish_depth_by_levels",
         "ctr04_fix_same_tree",
         "ctr05_finish_level_order",

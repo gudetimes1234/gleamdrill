@@ -1,4 +1,0 @@
-@kind Nullish Coalescing
-@big-o O(1) time · O(1) space
-@order 2
-?? uses the right side only when the left is null or undefined, so a real direction passes through and a missing key becomes null. || would also replace "" and 0, which is wrong when those are real values. One catch with a plain object: KEYS["toString"] finds a built-in method, which is why amp8 keeps its keys in a Map.

@@ -4,7 +4,6 @@ group: Amplitude Tech Screen, Concepts
 summary: Move, turn, grow and collide a snake on a grid without changing the game you were given.
 steps:
   amp7_snake_next_head
-  amp8_snake_turn
   csn01_fix_move_mutates
   amp9_snake_move
   amp10_snake_bite

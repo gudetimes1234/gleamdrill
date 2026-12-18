@@ -1,4 +1,0 @@
-@kind Four Comparisons
-@big-o O(1) time · O(1) space
-@order 1
-Exact and fast, and fine for four values. The array reads better and grows by one item, not one more || clause.

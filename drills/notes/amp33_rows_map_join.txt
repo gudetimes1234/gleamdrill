@@ -1,4 +1,0 @@
-@kind map and join
-@big-o O(w·h) time · O(w·h) space
-@order 2
-map turns each row into something else, one for one, and join("") glues a row's cells together. Without the argument join uses a comma: ["H", "."].join() is "H,.".

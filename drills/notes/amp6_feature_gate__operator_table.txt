@@ -1,4 +1,0 @@
-@kind Operator Table
-@big-o O(r·c) time · O(1) space
-@order 1
-The operators as a table typed with a mapped type, so adding an operator without its implementation does not compile. find() picks the first rule whose conditions all hold, and the rollout is one comparison. Shorter than the switch, and the version that answers "how would you add more operators?".

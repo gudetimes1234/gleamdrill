@@ -1,4 +1,0 @@
-@kind Array includes
-@big-o O(1) time · O(1) space
-@order 2
-An array's includes asks whether one element equals ch. A string's includes asks whether ch appears anywhere inside it, and the empty string appears inside every string. Same name, different question.

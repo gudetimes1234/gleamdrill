@@ -1,4 +1,4 @@
 @kind Lookup Object
 @big-o O(1) time · O(1) space
 @order 2
-The four pairs are data, so write them down once as an object and index it: OPPOSITE[current] is the one direction that would reverse. amp8's turn uses the same table to ignore a turn into the neck.
+The four pairs are data, so write them down once as an object and index it: OPPOSITE[current] is the one direction that would reverse. The full Snake step uses the same table to ignore a turn straight back.

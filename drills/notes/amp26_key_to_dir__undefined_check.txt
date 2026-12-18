@@ -1,4 +1,0 @@
-@kind Check for undefined
-@big-o O(1) time · O(1) space
-@order 1
-What ?? does, written out: read the key once, and turn undefined into null by hand.

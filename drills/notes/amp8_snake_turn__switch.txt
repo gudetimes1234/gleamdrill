@@ -1,4 +1,0 @@
-@kind Switch
-@big-o O(1) time · O(1) space
-@order 1
-A switch with stacked cases maps the keys, and the reversal test needs no OPPOSITE table: once the same direction has been ruled out, a new direction on the same axis (both vertical or both horizontal) can only be straight back. It is the same rule said through geometry instead of a lookup, and it is the version to show if the interviewer asks for fewer moving parts.
