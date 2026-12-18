@@ -32,11 +32,15 @@ a coach needs: the problem, its tests, the draft and the last run.
 
 ### The coach process
 
-The TUI starts the `claude` CLI in the background, headless, on Haiku, using
+The `claude` CLI runs in the background, headless, on Haiku, using
 the learner's own Claude Code login (no API key). It gets a coaching system
-prompt and no tools. The TUI talks to it over stream-json on stdin/stdout.
-`GLEAMDRILL_COACH=0` turns it off; `GLEAMDRILL_COACH_CMD` swaps in another
-command (tests use a fake).
+prompt and no tools, and is spoken to over stream-json on stdin/stdout.
+On a concept's step the coach daemon runs it, one process per question, so
+the question's whole coach transcript is in the daemon's log; anywhere else,
+or when the daemon can't, the TUI runs it itself (see "Where the coach
+lives (T420)" below). `GLEAMDRILL_COACH=0` turns it off;
+`GLEAMDRILL_COACH_CMD` swaps in another command (tests use a fake), on
+either path.
 
 ### What it sees
 
@@ -448,6 +452,45 @@ first; the earlier hints moved from `h` to `H` (`C-a H`). A new reply, or
 `H`, starts at the first page. The coach's system prompt and the judge's
 ask rule both say: at most 2 sentences and about 200 characters, a hard
 limit; the strip doesn't rely on it.
+
+## Where the coach lives (T420)
+
+Phase 5 of `docs/prd/coach-next.md`; the daemon's side is "The live coach"
+in `docs/prd/coachd.md` (protocol v1.3).
+
+**Which path.** When a coach process is to start (`coach.should_start`),
+`app.coach_route` asks where:
+
+- a concept's step, and coachd ready with the `coach` capability in its
+  `ready` line: **in coachd**. `coach.start` sends `coach_open` with the
+  question (concept, stem, session) and `coach.system_prompt()`, so the
+  prompt still lives here only;
+- a concept's step while coachd is still starting: it waits (at most the
+  5 s coachd has to say `ready`; a turn wanted meanwhile goes once it
+  starts);
+- any other drill, coachd off, dead or older (no `coach` capability), or a
+  question whose coach hit an `error` in coachd: **here**, exactly as in
+  milestone 1 (the fallback).
+
+**The same either way.** A coach in coachd has an id like a local process
+(`coach.Running(id)`, from the same count), so everything above the process
+is unchanged: the triggers, the help bands, one turn at a time, the 45 s
+timeout and the restarts, the strip, `c`, `m`, `h`, `H`, the chat, the
+follow-up turn, the record and `coach_said`. Only the plumbing differs
+(`coach_ffi.mjs` keeps both kinds): a turn goes as `coach_turn` (with its
+reason), `coach.stop` as `coach_close`, a `coach_reply` line is handled as
+the process's reply (`app.coach_replied`), and a `coach_status` `closed` or
+`error` as its exit (`app.coach_exited`; `error` also makes the question's
+coach run here from then on). coachd going away ends its coaches the same
+way, and the next start runs here until it is back.
+
+**Tests** (`tui/test/coach_coachd_test.gleam`, the fake daemon with
+`FAKE_COACHD_COACH=1`, which runs `GLEAMDRILL_COACH_CMD` as coachd does): a
+concept step's coach runs in the daemon (one `coach_open` with the prompt,
+a turn per `c` and failing run, the reply in the strip, `coach_close` on
+quitting); the same turns and reply with coachd and without; an older daemon
+leaves the coach here; a coach that crashes in coachd runs here when asked
+again; coachd dying takes its coach.
 
 ## Not in scope
 

@@ -16,7 +16,14 @@
 ////   concept's run, so stdin keeps being read; its answer lands in the log
 ////   as an event, and the scribe writes the `followup` reply from it.
 //// - `history` reads a concept's log, and starts no run.
+//// - v1.3: `coach_open` starts a question's live coach (`coachd/coach`) as
+////   waggle background work on the question's own run, in a second hive
+////   (`coachd/coach/`, id `<concept>/<stem>/<session>`); `coach_turn` and
+////   `coach_close` reach it by message. Its turns and replies are appended
+////   to that run, and its `coach_reply` and `coach_status` lines written by
+////   the work. One live coach per question.
 
+import coachd/coach as live
 import coachd/followup
 import coachd/history
 import coachd/index
@@ -24,13 +31,14 @@ import coachd/judge.{type Judge}
 import coachd/memory
 import coachd/protocol
 import coachd/state.{type State}
+import coachd/transcript.{type Transcript}
 import envoy
 import gleam/dict.{type Dict}
 import gleam/erlang/process.{type Pid, type Subject}
 import gleam/int
 import gleam/json
 import gleam/list
-import gleam/option.{None}
+import gleam/option.{type Option, None, Some}
 import gleam/otp/actor
 import gleam/result
 import gleam/set.{type Set}
@@ -48,8 +56,12 @@ pub type Config {
     memory_dir: String,
     judge: Judge,
     judge_timeout_ms: Int,
-    /// Where the judge's temporary working folders go.
+    /// Where the judge's and the coach's temporary working folders go.
     tmp_dir: String,
+    /// The coaches' runs: one log per question.
+    coach_dir: String,
+    coach: live.Command,
+    coach_timeout_ms: Int,
   )
 }
 
@@ -70,13 +82,25 @@ pub fn config_from_env() -> Config {
     judge_timeout_ms: judge.timeout_from_env(envoy.get(
       "GLEAMDRILL_JUDGE_TIMEOUT_MS",
     )),
+    coach: live.from_env(
+      envoy.get("GLEAMDRILL_COACH"),
+      envoy.get("GLEAMDRILL_COACH_CMD"),
+      on_path("claude"),
+    ),
+    coach_timeout_ms: live.timeout_from_env(envoy.get(
+      "GLEAMDRILL_COACH_TIMEOUT_MS",
+    )),
   )
 }
 
-/// The layout under one root folder (`<data home>/gleamdrill`), judge off.
+/// The layout under one root folder (`<data home>/gleamdrill`), judge and
+/// coach off.
 pub fn config_in(root: String) -> Config {
   Config(
     runs_dir: root <> "/coachd/runs",
+    coach_dir: root <> "/coachd/coach",
+    coach: live.Off,
+    coach_timeout_ms: live.default_timeout_ms,
     pending_file: root <> "/coachd/pending.jsonl",
     memory_dir: root <> "/memory",
     judge: judge.Off,
@@ -91,6 +115,21 @@ pub fn config_in(root: String) -> Config {
 pub type Coach =
   Hive(String, State, String)
 
+/// The coaches' hive: one run per question, its transcript the state.
+pub type Coaches =
+  Hive(String, Transcript, String)
+
+/// A question's coach that may still be running.
+type Live {
+  Live(
+    open: live.Open,
+    key: String,
+    /// The process that watches the work (`background_with`).
+    watcher: Pid,
+    orders: Subject(live.Order),
+  )
+}
+
 pub opaque type Daemon {
   Daemon(
     config: Config,
@@ -102,6 +141,11 @@ pub opaque type Daemon {
     /// Judges asked and maybe still running: the concept and the process
     /// that watches the judge's work.
     judges: List(#(String, Pid)),
+    coaches: Coaches,
+    /// Coaches opened and not closed, newest first.
+    live: List(Live),
+    /// The watchers of coaches told to close, which may still be closing.
+    closing: List(Pid),
   )
 }
 
@@ -110,12 +154,44 @@ pub fn start(
   config: Config,
   emit: fn(String) -> Nil,
 ) -> Result(Daemon, actor.StartError) {
-  use coach <- result.map(
+  use coach <- result.try(
     hive.new(disk.logs(config.runs_dir), state.init, state.apply_json)
     |> hive.start,
   )
+  use coaches <- result.map(
+    hive.new(
+      disk.logs(config.coach_dir),
+      transcript.init,
+      transcript.apply_json,
+    )
+    |> hive.start,
+  )
   let scribe = start_scribe(coach, config, emit)
-  Daemon(config:, hive: coach, scribe:, watched: set.new(), emit:, judges: [])
+  Daemon(
+    config:,
+    hive: coach,
+    scribe:,
+    watched: set.new(),
+    emit:,
+    judges: [],
+    coaches:,
+    live: [],
+    closing: [],
+  )
+}
+
+/// What the `ready` line announces: `history` always, `coach` when a coach
+/// can be run.
+pub fn capabilities(daemon: Daemon) -> List(String) {
+  case daemon.config.coach {
+    live.Off -> ["history"]
+    _ -> ["history", "coach"]
+  }
+}
+
+/// The coaches' hive, for tests.
+pub fn coaches(daemon: Daemon) -> Coaches {
+  daemon.coaches
 }
 
 /// The hive, for tests that kill a run.
@@ -174,6 +250,33 @@ pub fn handle_line(daemon: Daemon, line: String) -> #(Daemon, Bool) {
         _, _ -> #(ask_judge(daemon, request), True)
       }
     }
+    protocol.CoachOpen(open) -> #(open_coach(daemon, open), True)
+    protocol.CoachTurn(req:, concept:, stem:, text:, reason:) -> {
+      let daemon = prune(daemon)
+      case find_live(daemon, req, concept, stem) {
+        Ok(coach) -> process.send(coach.orders, live.Turn(text:, reason:))
+        Error(Nil) ->
+          daemon.emit(live.status_line(
+            live.Open(
+              req: option.unwrap(req, ""),
+              concept:,
+              stem:,
+              session: "",
+              system: None,
+            ),
+            "error",
+            "no coach is open for " <> concept <> "/" <> stem,
+          ))
+      }
+      #(daemon, True)
+    }
+    protocol.CoachClose(req:, concept:, stem:) -> {
+      let daemon = prune(daemon)
+      case find_live(daemon, req, concept, stem) {
+        Ok(coach) -> #(close_live(daemon, coach), True)
+        Error(Nil) -> #(daemon, True)
+      }
+    }
     protocol.Quit -> {
       shutdown(daemon)
       #(daemon, False)
@@ -185,6 +288,31 @@ pub fn handle_line(daemon: Daemon, line: String) -> #(Daemon, Bool) {
 /// child and the processes under it are killed, its folder removed; the
 /// offer gets no reply), then `flush`.
 pub fn shutdown(daemon: Daemon) -> Nil {
+  // Each coach is stopped as `waggle.cancel` stops work: its watcher gets an
+  // exit signal, kills the work and runs its cleanups (the child and every
+  // process under it killed, its folder removed). Nothing more is logged.
+  let coaches =
+    list.filter_map(daemon.live, fn(coach) {
+      case process.is_alive(coach.watcher) {
+        True -> {
+          process.send_abnormal_exit(coach.watcher, "cancel")
+          Ok(coach.watcher)
+        }
+        False -> Error(Nil)
+      }
+    })
+  list.each(coaches, await_cancelled)
+  // A coach told to close finishes closing (its child killed, its event
+  // logged), or is cancelled.
+  list.each(daemon.closing, fn(watcher) {
+    case process.is_alive(watcher) && !wait_down(watcher, 3000) {
+      True -> {
+        process.send_abnormal_exit(watcher, "cancel")
+        await_cancelled(watcher)
+      }
+      False -> Nil
+    }
+  })
   let running = list.filter(daemon.judges, fn(j) { process.is_alive(j.1) })
   running
   |> list.map(fn(j) { j.0 })
@@ -429,6 +557,139 @@ fn judge_failed(
 
 @external(erlang, "coachd_ffi", "now_ms")
 fn now_ms() -> Int
+
+// ---------------------------------------------------------------- the coach
+
+/// How long `coach_open` waits for the work to hand over its subject (it is
+/// the work's first step, so this is only a guard).
+const coach_hand_ms = 5000
+
+/// Start the question's coach as `waggle.background_with` work on the
+/// question's run. A coach still open for the same question is closed
+/// first, so there is at most one per question.
+fn open_coach(daemon: Daemon, open: live.Open) -> Daemon {
+  let daemon = prune(daemon)
+  let key = live.key(open)
+  let daemon =
+    list.fold(daemon.live, daemon, fn(daemon, coach) {
+      case coach.key == key {
+        True -> close_live(daemon, coach)
+        False -> daemon
+      }
+    })
+  let config = daemon.config
+  let fail = fn(why) {
+    log("coach " <> open.req <> " for " <> key <> " not started: " <> why)
+    daemon.emit(live.status_line(open, "error", why))
+    daemon
+  }
+  case config.coach, hive.wake(daemon.coaches, key) {
+    live.Off, _ -> fail("the coach is off in coachd")
+    _, Error(e) ->
+      fail("couldn't start the question's run: " <> string.inspect(e))
+    command, Ok(run) -> {
+      let coaches = daemon.coaches
+      let emit = daemon.emit
+      let hooks =
+        live.Hooks(
+          record: fn(event) {
+            case hive.append(coaches, key, event) {
+              Ok(_) -> Nil
+              Error(e) ->
+                log(
+                  "couldn't log the coach's event for "
+                  <> key
+                  <> ": "
+                  <> describe(e),
+                )
+            }
+          },
+          emit:,
+          now: now_ms,
+        )
+      let dir = live.folder(config.tmp_dir)
+      let hand = process.new_subject()
+      let watcher =
+        waggle.background_with(
+          run,
+          fn() { live.work(command, open, dir, hand, hooks) },
+          waggle.options()
+            |> waggle.timeout(config.coach_timeout_ms)
+            |> waggle.on_cancel(fn() {
+              let _ = simplifile.delete(dir)
+              Nil
+            })
+            |> waggle.on_failure(fn(ending) {
+              case ending {
+                waggle.TimedOut ->
+                  live.failed(
+                    open,
+                    "timed out after "
+                      <> int.to_string(config.coach_timeout_ms)
+                      <> " ms",
+                    False,
+                    hooks,
+                  )
+                waggle.Crashed(reason) ->
+                  live.failed(open, "crashed: " <> reason, True, hooks)
+                waggle.NoneAccepted | waggle.Cancelled ->
+                  live.failed(open, "stopped", True, hooks)
+              }
+            }),
+        )
+      case process.receive(hand, coach_hand_ms) {
+        Ok(orders) ->
+          Daemon(..daemon, live: [
+            Live(open:, key:, watcher:, orders:),
+            ..daemon.live
+          ])
+        Error(Nil) -> {
+          process.send_abnormal_exit(watcher, "cancel")
+          fail("the coach's work didn't start")
+        }
+      }
+    }
+  }
+}
+
+/// Tell a coach to close (it kills its child and removes its folder) and
+/// forget it.
+fn close_live(daemon: Daemon, coach: Live) -> Daemon {
+  process.send(coach.orders, live.Close)
+  Daemon(
+    ..daemon,
+    live: list.filter(daemon.live, fn(c) { c != coach }),
+    closing: [coach.watcher, ..daemon.closing],
+  )
+}
+
+/// The open coach a turn or a close is for: by the open's `req`, else the
+/// newest for the concept and stem.
+fn find_live(
+  daemon: Daemon,
+  req: Option(String),
+  concept: String,
+  stem: String,
+) -> Result(Live, Nil) {
+  list.find(daemon.live, fn(coach) {
+    case req {
+      Some(req) -> coach.open.req == req
+      None -> coach.open.concept == concept && coach.open.stem == stem
+    }
+  })
+}
+
+/// Forget coaches whose work has ended.
+fn prune(daemon: Daemon) -> Daemon {
+  Daemon(
+    ..daemon,
+    live: list.filter(daemon.live, fn(coach) { process.is_alive(coach.watcher) }),
+    closing: list.filter(daemon.closing, process.is_alive),
+  )
+}
+
+@external(erlang, "coachd_ffi", "on_path")
+fn on_path(program: String) -> Bool
 
 // ---------------------------------------------------------------- scribe
 

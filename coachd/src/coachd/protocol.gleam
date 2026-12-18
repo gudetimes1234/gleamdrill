@@ -1,6 +1,9 @@
 //// Protocol v1: one JSON object per line. Ops come in on stdin, replies and
-//// state lines go out on stdout. See docs/prd/coachd.md.
+//// state lines go out on stdout. See docs/prd/coachd.md. v1.1-v1.3 are
+//// additive; the `ready` line says `"protocol":1` still, with `version` and
+//// `capabilities` beside it.
 
+import coachd/coach
 import coachd/event
 import coachd/followup.{
   type Eligible, type Reply, type Request, Eligible, Request, Variant,
@@ -15,6 +18,9 @@ import gleam/result
 
 pub const version = 1
 
+/// The protocol's minor version, in the `ready` line.
+pub const minor = "1.3"
+
 pub type Op {
   /// `event` is the event's JSON text, as it goes into the log.
   Append(concept: String, id: String, event: String)
@@ -22,6 +28,19 @@ pub type Op {
   /// v1.2: the concept's score and help after each rated question.
   History(req: Option(String), concept: String)
   OfferFollowup(Request)
+  /// v1.3: start the question's coach.
+  CoachOpen(coach.Open)
+  /// v1.3: a turn for the coach that `coach_open` `req` started (or, with no
+  /// req, the one for the concept and stem).
+  CoachTurn(
+    req: Option(String),
+    concept: String,
+    stem: String,
+    text: String,
+    reason: String,
+  )
+  /// v1.3: stop it.
+  CoachClose(req: Option(String), concept: String, stem: String)
   Quit
   /// A line that isn't a valid op. `req` is echoed back when there was one.
   Invalid(req: Option(String), message: String)
@@ -127,6 +146,44 @@ fn op_decoder() -> Decoder(Op) {
         )),
       )
     }
+    "coach_open" -> {
+      use concept <- decode.optional_field("concept", "", decode.string)
+      use stem <- decode.optional_field("stem", "", decode.string)
+      use session <- decode.optional_field("session", "", decode.string)
+      use system <- decode.optional_field(
+        "system",
+        None,
+        decode.optional(decode.string),
+      )
+      decode.success(case req, concept, stem {
+        Some(req), concept, stem if concept != "" && stem != "" ->
+          CoachOpen(coach.Open(req:, concept:, stem:, session:, system:))
+        _, _, _ ->
+          Invalid(
+            req:,
+            message: "coach_open: needs string \"req\", \"concept\" and \"stem\"",
+          )
+      })
+    }
+    "coach_turn" -> {
+      use concept <- decode.optional_field("concept", "", decode.string)
+      use stem <- decode.optional_field("stem", "", decode.string)
+      use text <- decode.optional_field(
+        "text",
+        None,
+        decode.optional(decode.string),
+      )
+      use reason <- decode.optional_field("reason", "", decode.string)
+      decode.success(case text {
+        Some(text) -> CoachTurn(req:, concept:, stem:, text:, reason:)
+        None -> Invalid(req:, message: "coach_turn: needs a string \"text\"")
+      })
+    }
+    "coach_close" -> {
+      use concept <- decode.optional_field("concept", "", decode.string)
+      use stem <- decode.optional_field("stem", "", decode.string)
+      decode.success(CoachClose(req:, concept:, stem:))
+    }
     "quit" -> decode.success(Quit)
     _ -> decode.success(Invalid(req:, message: "unknown op: " <> op))
   }
@@ -158,10 +215,14 @@ fn eligible_decoder() -> Decoder(Eligible) {
 
 // ---------------------------------------------------------------- replies
 
-pub fn ready() -> String {
+/// The first line. `capabilities` names what this daemon can do beyond v1:
+/// `history` (v1.2), and `coach` (v1.3) when it can run a coach.
+pub fn ready(capabilities: List(String)) -> String {
   json.object([
     #("type", json.string("ready")),
     #("protocol", json.int(version)),
+    #("version", json.string(minor)),
+    #("capabilities", json.array(capabilities, json.string)),
   ])
   |> json.to_string
 }

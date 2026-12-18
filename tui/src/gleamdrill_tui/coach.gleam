@@ -10,6 +10,12 @@
 //// `GLEAMDRILL_COACH=0` turns the coach off. `GLEAMDRILL_COACH_CMD` runs
 //// another command in place of `claude` (the tests use a fake that answers
 //// with canned JSON); it is run through `sh -c`.
+////
+//// On a concept's step with the coach daemon up and able (protocol v1.3,
+//// the `coach` capability), the process runs in the daemon instead, one per
+//// question, so every turn and reply is in the daemon's log (`Remote`).
+//// Everything else here is the same either way; a coach that errors in the
+//// daemon runs here again for the rest of the question.
 
 import etui/text as etext
 import gleam/dynamic/decode
@@ -21,6 +27,7 @@ import gleam/result
 import gleam/string
 import gleamdrill/content/problem.{type Problem}
 import gleamdrill/model as web
+import gleamdrill_tui/coachd
 import gleamdrill_tui/sys
 
 // --- the state ------------------------------------------------------------------
@@ -1440,6 +1447,12 @@ pub fn claude_args() -> List(String) {
   ]
 }
 
+/// The question a coach is for when the daemon runs it: the daemon's
+/// process id, and the concept, step stem and session.
+pub type Remote {
+  Remote(daemon: Int, concept: String, stem: String, session: String)
+}
+
 @external(javascript, "./coach_ffi.mjs", "start")
 fn start_ffi(
   program: String,
@@ -1449,23 +1462,121 @@ fn start_ffi(
   on_exit: fn(Int, Int, String) -> Nil,
 ) -> Result(Int, String)
 
-/// Starts the coach's process in `cwd`. Each reply comes to `on_reply(id,
-/// text, is_error)`; its end to `on_exit(id, code, stderr)`.
+/// Starts the coach: in the daemon when `remote` says where (and it hasn't
+/// failed there on this question), else as a process here in `cwd`. A local
+/// process's replies come to `on_reply(id, text, is_error)` and its end to
+/// `on_exit(id, code, stderr)`; a remote one's come as the daemon's lines
+/// (`remote_id`, `remote_ended`, `remotes_gone`).
 pub fn start(
   c: Coach,
   cwd: String,
+  remote: Option(Remote),
   on_reply: fn(Int, String, Bool) -> Nil,
   on_exit: fn(Int, Int, String) -> Nil,
 ) -> Result(Int, String) {
-  case c.command {
-    #("", _) -> Error("no command to run")
-    #(program, args) -> start_ffi(program, args, cwd, on_reply, on_exit)
+  case remote, c.command {
+    Some(r), _ ->
+      case fell_back(question(r)) {
+        False -> start_remote(r)
+        True -> start(c, cwd, None, on_reply, on_exit)
+      }
+    _, #("", _) -> Error("no command to run")
+    _, #(program, args) -> start_ffi(program, args, cwd, on_reply, on_exit)
   }
 }
 
-/// A turn to the process; False if it is gone.
+/// The question a remote coach is for, as the daemon names its run.
+fn question(r: Remote) -> String {
+  r.concept <> "/" <> r.stem <> "/" <> r.session
+}
+
+/// `coach_open` to the daemon, with the system prompt; the coach's id, its
+/// `req` `c<id>`.
+fn start_remote(r: Remote) -> Result(Int, String) {
+  let id = fresh_id()
+  let req = "c" <> int.to_string(id)
+  let open =
+    coachd.coach_open_line(
+      req:,
+      concept: r.concept,
+      stem: r.stem,
+      session: r.session,
+      system: system_prompt(),
+    )
+  case coachd.send(r.daemon, open) {
+    False -> Error("coachd took no input")
+    True -> {
+      add_remote(
+        id,
+        req,
+        question(r),
+        fn(text, reason) {
+          coachd.send(
+            r.daemon,
+            coachd.coach_turn_line(
+              req:,
+              concept: r.concept,
+              stem: r.stem,
+              text:,
+              reason:,
+            ),
+          )
+        },
+        fn() {
+          let _ =
+            coachd.send(
+              r.daemon,
+              coachd.coach_close_line(req:, concept: r.concept, stem: r.stem),
+            )
+          Nil
+        },
+      )
+      Ok(id)
+    }
+  }
+}
+
+/// A turn to the coach, sent for `reason`; False if it is gone.
+pub fn send_turn(id: Int, reason: Reason, text: String) -> Bool {
+  send_turn_ffi(id, text, reason_name(reason))
+}
+
+@external(javascript, "./coach_ffi.mjs", "sendTurn")
+fn send_turn_ffi(id: Int, text: String, reason: String) -> Bool
+
+/// A turn to a local process; False if it is gone.
 @external(javascript, "./coach_ffi.mjs", "send")
 pub fn send(id: Int, text: String) -> Bool
+
+@external(javascript, "./coach_ffi.mjs", "freshId")
+fn fresh_id() -> Int
+
+@external(javascript, "./coach_ffi.mjs", "addRemote")
+fn add_remote(
+  id: Int,
+  req: String,
+  question: String,
+  turn: fn(String, String) -> Bool,
+  close: fn() -> Nil,
+) -> Nil
+
+/// The id of the daemon's coach `req` (a `coach_reply`), while it is open.
+@external(javascript, "./coach_ffi.mjs", "remoteId")
+pub fn remote_id(req: String) -> Result(Int, Nil)
+
+/// The daemon's coach `req` is `closed` or hit an `error` (a
+/// `coach_status`): its id, now gone. After an error the question's coach
+/// runs here.
+@external(javascript, "./coach_ffi.mjs", "remoteEnded")
+pub fn remote_ended(req: String, status: String) -> Result(Int, Nil)
+
+/// The daemon is gone, and its coaches with it: their ids.
+@external(javascript, "./coach_ffi.mjs", "remotesGone")
+pub fn remotes_gone() -> List(Int)
+
+/// Whether the question's coach fell back to running here.
+@external(javascript, "./coach_ffi.mjs", "fellBack")
+fn fell_back(question: String) -> Bool
 
 @external(javascript, "./coach_ffi.mjs", "stop")
 pub fn stop(id: Int) -> Nil

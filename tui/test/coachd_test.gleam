@@ -109,7 +109,21 @@ fn has(e: Event, field: String) -> Bool {
 // --- the lines ------------------------------------------------------------------------
 
 pub fn the_daemon_s_lines_read_test() -> Nil {
-  assert coachd.parse("{\"type\":\"ready\",\"protocol\":1}") == coachd.Said(1)
+  // An older daemon lists no capabilities; v1.3 lists them.
+  assert coachd.parse("{\"type\":\"ready\",\"protocol\":1}")
+    == coachd.Said(1, [])
+  assert coachd.parse(
+      "{\"type\":\"ready\",\"protocol\":1,\"version\":\"1.3\",\"capabilities\":[\"history\",\"coach\"]}",
+    )
+    == coachd.Said(1, ["history", "coach"])
+  assert coachd.parse(
+      "{\"type\":\"coach_reply\",\"req\":\"c7\",\"concept\":\"bs\",\"stem\":\"s\",\"text\":\"{}\",\"error\":false,\"line\":null}",
+    )
+    == coachd.CoachReply("c7", "{}", False)
+  assert coachd.parse(
+      "{\"type\":\"coach_status\",\"req\":\"c7\",\"concept\":\"bs\",\"stem\":\"s\",\"status\":\"error\",\"message\":\"gone\"}",
+    )
+    == coachd.CoachStatus("c7", "error", "gone")
   let assert coachd.StateOf("binary-search", Some("r12"), state) =
     coachd.parse(
       "{\"type\":\"state\",\"concept\":\"binary-search\",\"req\":\"r12\",\"state\":"
