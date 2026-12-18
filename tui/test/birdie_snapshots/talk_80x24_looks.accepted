@@ -1,0 +1,39 @@
+---
+version: 2.0.3
+title: talk 80x24 looks
+---
+.a.bbbbb..a.bbbbbb..a.bbbbb..a.bbbbb..a.bbbb..a.bbbbbbbb.ccccccccc.aaaaaaaaaaaa
+dd.aaaa.dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
+d.a..eee.fffffffffffffffffggggggg..............................................d
+d.a......eeee..................................................................d
+d..............................................................................d
+d..............................................................................d
+d..............................................................................d
+d..............................................................................d
+d..............................................................................d
+d..............................................................................d
+d..............................................................................d
+dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
+eeccccccccccccccccccceeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+e.aaa.aaaaa.aaa.aaaaaaaa.aa.aaaa.aa.aa.aaaa.aaa.aaaaa.aaaa.aaaa.aaaa.aaa.......e
+e.aaaaaaa.aa.a.aaa.aaaaaaaaaa.aaaaa.aaaa.aaa.aaaaaaaaa.........................e
+e..............................................................................e
+e.ggg.g.gg.g.ggg.gggggg.gggg.g.gggg.ggg.ggg.ggggggg.ggggg......................e
+e.fffff.f.ffff.f.fffff.fffff.ff.ffff.fffff.ffffffffff.fffff.fff.fffff.ffff.ff..e
+e.fff.ffff.ff.ffffffff.fffff.ffff.ffffff.ff.fff.ffff.fff.......................e
+e..............................................................................e
+e..............................................................................e
+e.g.ggg.ggg.ggggg.gggggggg.....................................................e
+eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+h.aaaa..hhh.aaaaa..hhh.aaaaaa..hhhhh.aaaa
+
+a  fg #7f849c bg default
+b  fg #a6adc8 bg default
+c  fg #cba6f7 bg default bold reverse
+d  fg #45475a bg default
+e  fg #cba6f7 bg default
+f  fg #89b4fa bg default
+g  fg #cdd6f4 bg default
+h  fg #cba6f7 bg default bold
+
+cursor: 4,21

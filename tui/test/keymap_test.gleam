@@ -190,6 +190,7 @@ pub fn a_text_field_types_the_keys_screens_use_test() -> Nil {
     keymap.BrowseFilter,
     keymap.DrillEditor,
     keymap.DrillChat,
+    keymap.DrillTalk,
   ])
   assert keymap.fallback(ctx) == keymap.TypeText
   use key <- list.each(["?", "q", "1", "a", "j", "s", "n"])

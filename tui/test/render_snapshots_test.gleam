@@ -272,6 +272,46 @@ pub fn drill_screen_test() -> Nil {
   }
 }
 
+/// The talk box open on a drill, a question asked and answered (put in the
+/// model by hand) and the next one being typed: where the output and the
+/// coach's strip were, the code pane beside or above it.
+pub fn talk_box_test() -> Nil {
+  fixture(fn() {
+    let m = studying() |> press(["enter"])
+    let said = [
+      #(True, "is a Set faster than a list for the lookups here?"),
+      #(
+        False,
+        "Yes: a Set's has() is O(1) where includes() walks the list. What do you need to remember about each number as you pass it?",
+      ),
+    ]
+    let m =
+      app.Model(
+        ..m,
+        coach: coach.Coach(..m.coach, process: coach.Running(424_242)),
+        sitting: option.map(m.sitting, fn(s) {
+          app.Sitting(
+            ..s,
+            talking: Some(s.pane),
+            talk: app.Chat(..app.new_chat(app.Talking), said:),
+          )
+        }),
+      )
+    m
+  })
+  |> fn(m) {
+    list.flat_map([#(40, 20), #(80, 24), #(120, 40)], fn(size) {
+      let #(w, h) = size
+      let label = "talk " <> int.to_string(w) <> "x" <> int.to_string(h)
+      [
+        fn() { screen_text.text(m, w, h) |> birdie.snap(label) },
+        fn() { screen_text.looks(m, w, h) |> birdie.snap(label <> " looks") },
+      ]
+    })
+    |> all_of
+  }
+}
+
 /// A concept session's question, passed, asking how well it is understood.
 pub fn concept_rating_test() -> Nil {
   fixture(fn() {

@@ -25,4 +25,4 @@ title: drill overflowing 80x24
 │ true if any value appears at least   ┃│     expected True                    │
 │ twice in the array, and return false ││     got      False                   ┃
 ╰──────────────────────────────────────╯╰──────────────────────────────────────╯
-e edit  r run  s solution  n skip  tab pane  p prompt  ↵ rate 0-10  ? help
+e edit  r run  s solution  t talk  n skip  tab pane  ↵ rate 0-10  ? help
