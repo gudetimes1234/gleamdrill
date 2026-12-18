@@ -29,6 +29,21 @@ steps:
   `Concepts`. A group only sets how the list is grouped: keep
   `track: Concepts` in every file, because steps are played only through
   that track. A concept in two groups is still one concept with one score.
+- `covers:` is optional: the catalogue groups whose drills practise the
+  concept when they are played on their own track, not as a concept's
+  steps. Each entry is `track / group`, as the catalogue names them, such
+  as `covers: Amplitude Tech Screen / Snake`; several are separated by
+  commas. A comma starts a new entry only when what follows it has a `/`,
+  so `Amplitude Tech Screen / Dedupe, sort, group and sessions` is one
+  entry. The track must be a catalogue module's `name` under
+  `src/gleamdrill/content/problems/`, that module must name the group, and
+  a group may be covered by one concept only.
+- A drill played on its track counts towards one concept (the terminal
+  app's coach reports it to the coach daemon, and the concept's score and
+  card move): the concept whose `steps:` list the drill's stem, or else the
+  concept that `covers` the drill's track and group. The Snake idiom drills
+  (`amp11`, `amp18` to `amp34`) are in no concept's steps, so they count
+  through `covers: Amplitude Tech Screen / Snake`.
 - `steps:` is followed by one drill stem per line, indented, easiest first.
   A stem is the file name of the drill's primary solution without `.ts`:
   `drills/ts/solutions/<stem>.ts`, with its harness at
@@ -52,6 +67,7 @@ pub type Concept {
     groups: List(String),
     summary: String,
     steps: List(String),
+    covers: List(#(String, String)),           // #(track, group)
   )
 }
 
@@ -59,7 +75,11 @@ pub fn all() -> List(Concept)                   // in id order
 pub fn by_id(id: String) -> Result(Concept, Nil)
 pub fn groups() -> List(String)                 // in the order first seen
 pub fn in_group(name: String) -> List(Concept)  // in id order
+pub fn covering(track: String, group: String) -> Result(Concept, Nil)
 ```
+
+`cd drills && gleam test` tests the `covers:` reader and its checks
+(`src/concept_covers.gleam`).
 
 `embedded_ts.by_stem(stem)` gives a step's starter, harness and solutions,
 and `concepts.ref_for(stem)` in the Concepts track module gives the

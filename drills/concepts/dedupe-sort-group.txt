@@ -2,6 +2,7 @@ title: Dedupe, sort and group
 track: Concepts
 group: Amplitude Tech Screen
 summary: Drop repeated events, sort them without changing the input, group them by user and split them into sessions by time gaps.
+covers: Amplitude Tech Screen / Dedupe, sort, group and sessions
 steps:
   amp49_seen_set
   amp16_dedupe_events

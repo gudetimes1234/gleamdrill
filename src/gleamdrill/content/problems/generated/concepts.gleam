@@ -6,7 +6,9 @@ import gleam/list
 /// A named idea studied as a short session of small steps. `steps` are
 /// TypeScript drill stems (`embedded_ts.by_stem`), easiest first; `track`
 /// is the catalogue track that lists every step; `groups` are the
-/// headings the concepts list shows it under (one or more).
+/// headings the concepts list shows it under (one or more); `covers` are
+/// the catalogue groups, `#(track, group)`, whose drills practise it when
+/// played on their own track.
 pub type Concept {
   Concept(
     id: String,
@@ -15,6 +17,7 @@ pub type Concept {
     groups: List(String),
     summary: String,
     steps: List(String),
+    covers: List(#(String, String)),
   )
 }
 
@@ -37,6 +40,7 @@ pub fn all() -> List(Concept) {
         "cbs06_fix_search_rotated",
         "cbs07_finish_koko",
       ],
+      covers: [],
     ),
     Concept(
       id: "counting-events",
@@ -52,6 +56,9 @@ pub fn all() -> List(Concept) {
         "amp46_map_pairs",
         "amp47_sort_tie_break",
         "amp15_events_per_user",
+      ],
+      covers: [
+        #("Amplitude Tech Screen", "Counting events"),
       ],
     ),
     Concept(
@@ -71,6 +78,9 @@ pub fn all() -> List(Concept) {
         "amp52_split_runs",
         "amp17_sessions",
       ],
+      covers: [
+        #("Amplitude Tech Screen", "Dedupe, sort, group and sessions"),
+      ],
     ),
     Concept(
       id: "dictionary-encoding",
@@ -87,6 +97,9 @@ pub fn all() -> List(Concept) {
         "amp38_split_first_colon",
         "amp39_map_number",
         "amp13_dictionary_encoding",
+      ],
+      covers: [
+        #("Amplitude Tech Screen", "Dictionary encoding"),
       ],
     ),
     Concept(
@@ -108,6 +121,9 @@ pub fn all() -> List(Concept) {
         "cll04_fix_cycle_check",
         "amp14_swap_kth_head",
       ],
+      covers: [
+        #("Amplitude Tech Screen", "Linked lists"),
+      ],
     ),
     Concept(
       id: "recursion-over-values",
@@ -123,6 +139,9 @@ pub fn all() -> List(Concept) {
         "crv03_finish_stringify_arrays",
         "amp2_schema_validator",
         "amp5_stringify",
+      ],
+      covers: [
+        #("Amplitude Tech Screen", "Schema validator and stringify"),
       ],
     ),
     Concept(
@@ -143,6 +162,9 @@ pub fn all() -> List(Concept) {
         "csn03_finish_step_bite",
         "amp1_snake",
       ],
+      covers: [
+        #("Amplitude Tech Screen", "Snake"),
+      ],
     ),
     Concept(
       id: "tree-traversal",
@@ -161,6 +183,7 @@ pub fn all() -> List(Concept) {
         "ctr06_fix_validate_bst",
         "ctr07_finish_lca_bst",
       ],
+      covers: [],
     ),
     Concept(
       id: "trees-and-cycles",
@@ -176,6 +199,9 @@ pub fn all() -> List(Concept) {
         "cty03_finish_headcount",
         "amp3_employee_tree",
         "amp4_employee_cycle",
+      ],
+      covers: [
+        #("Amplitude Tech Screen", "Employee tree"),
       ],
     ),
   ]
@@ -196,4 +222,11 @@ pub fn groups() -> List(String) {
 /// The concepts in this group, in id order.
 pub fn in_group(name: String) -> List(Concept) {
   list.filter(all(), fn(concept) { list.contains(concept.groups, name) })
+}
+
+/// The concept that covers this catalogue track's group, if one does.
+pub fn covering(track: String, group: String) -> Result(Concept, Nil) {
+  list.find(all(), fn(concept) {
+    list.contains(concept.covers, #(track, group))
+  })
 }

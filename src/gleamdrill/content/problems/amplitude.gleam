@@ -469,6 +469,15 @@ pub fn by_stem(stem: String) -> Result(problem.Problem, Nil) {
   |> result.try(build)
 }
 
+/// A drill's stem by its title in this track: how a drill played here is
+/// matched to the concept whose steps list it (tsk T382).
+pub fn stem_of(title: String) -> Result(String, Nil) {
+  groups()
+  |> list.flat_map(fn(group) { group.1 })
+  |> list.find(fn(drill) { drill.title == title })
+  |> result.map(fn(drill) { drill.stem })
+}
+
 fn build(drill: Drill) -> Result(problem.Problem, Nil) {
   use embedded <- result.map(embedded_ts.by_stem(drill.stem))
   Problem(

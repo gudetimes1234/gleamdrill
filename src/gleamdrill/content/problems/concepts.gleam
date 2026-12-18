@@ -249,6 +249,22 @@ pub fn ref_for(stem: String) -> Result(ProblemRef, Nil) {
   ProblemRef(name, concept.title, found.title)
 }
 
+/// A step's stem by where it is played on this track: its concept's title
+/// (the group) and its own title. Error for anything else.
+pub fn stem_of(group: String, title: String) -> Result(String, Nil) {
+  use concept <- result.try(
+    list.find(concept_list.all(), fn(concept) {
+      concept.track == name && concept.title == group
+    }),
+  )
+  list.find(concept.steps, fn(stem) {
+    case problem_for(stem) {
+      Ok(found) -> found.title == title
+      Error(Nil) -> False
+    }
+  })
+}
+
 fn problem_for(stem: String) -> Result(problem.Problem, Nil) {
   case own_step(stem) {
     Ok(step) -> build(stem, step)

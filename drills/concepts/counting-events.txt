@@ -2,6 +2,7 @@ title: Counting events
 track: Concepts
 group: Amplitude Tech Screen
 summary: Filter a list of events, count them by key in a Map, and sort the counts with a tie-break.
+covers: Amplitude Tech Screen / Counting events
 steps:
   amp44_filter_type
   amp45_count_map

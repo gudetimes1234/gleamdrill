@@ -2,6 +2,7 @@ title: Dictionary encoding
 track: Concepts
 group: Amplitude Tech Screen
 summary: Split a line into values, give each new value the next number, and write it back out.
+covers: Amplitude Tech Screen / Dictionary encoding
 steps:
   amp36_split_empty
   amp37_first_seen_map

@@ -5,6 +5,7 @@ import gleam/list
 import gleam/option.{Some}
 import gleamdrill/content/problem
 import gleamdrill/content/problems
+import gleamdrill/content/problems/amplitude
 import gleamdrill/content/problems/concepts
 import gleamdrill/content/problems/generated/concepts as concept_list
 
@@ -71,4 +72,34 @@ pub fn amplitude_group_test() {
 pub fn no_stem_in_two_concepts_test() {
   let stems = list.flat_map(concept_list.all(), fn(concept) { concept.steps })
   assert list.length(list.unique(stems)) == list.length(stems)
+}
+
+/// `covers:` names catalogue groups that hold drills (the generator checks
+/// the names; this checks the drills are there).
+pub fn every_covered_group_has_drills_test() {
+  use concept <- list.each(concept_list.all())
+  use cover <- list.each(concept.covers)
+  assert problems.problems_in(cover.0, cover.1) != []
+  assert concept_list.covering(cover.0, cover.1) == Ok(concept)
+}
+
+pub fn covering_test() {
+  let assert Ok(snake) = concept_list.covering(amplitude.name, "Snake")
+  assert snake.id == "snake"
+  assert concept_list.covering(amplitude.name, "No such group") == Error(Nil)
+  assert concept_list.covering("NeetCode 150", "Arrays & Hashing") == Error(Nil)
+}
+
+/// A drill's stem from where it is played: the Amplitude track by title,
+/// the Concepts track by concept and title.
+pub fn stem_of_test() {
+  assert amplitude.stem_of("Map · word to index, first seen first")
+    == Ok("amp37_first_seen_map")
+  assert amplitude.stem_of("No such drill") == Error(Nil)
+  let assert Ok(ref) = concepts.ref_for("cbs01_fix_never_ends")
+  assert concepts.stem_of(ref.subcategory, ref.title)
+    == Ok("cbs01_fix_never_ends")
+  let assert Ok(ref) = concepts.ref_for("amp36_split_empty")
+  assert concepts.stem_of(ref.subcategory, ref.title) == Ok("amp36_split_empty")
+  assert concepts.stem_of("Binary search", "No such step") == Error(Nil)
 }

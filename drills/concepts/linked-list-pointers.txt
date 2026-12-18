@@ -2,6 +2,7 @@ title: Linked list pointers
 track: Concepts
 group: Amplitude Tech Screen, Concepts
 summary: Walk, build and relink a singly linked list without losing nodes.
+covers: Amplitude Tech Screen / Linked lists
 steps:
   amp42_list_to_array
   amp41_build_list

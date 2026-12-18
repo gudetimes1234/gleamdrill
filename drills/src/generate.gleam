@@ -21,6 +21,7 @@
 ////
 //// Run from drills/: `gleam run -m generate`
 
+import concept_covers
 import gleam/dict.{type Dict}
 import gleam/dynamic/decode
 import gleam/int
@@ -34,8 +35,7 @@ import simplifile
 
 const out_path = "../src/gleamdrill/content/problems/generated/embedded.gleam"
 
-const python_out_path =
-  "../src/gleamdrill/content/problems/generated/embedded_python.gleam"
+const python_out_path = "../src/gleamdrill/content/problems/generated/embedded_python.gleam"
 
 pub fn main() {
   generate_approaches()
@@ -493,8 +493,7 @@ fn refactor_sources(
 /// after passes every case; the before passes every behaviour case and fails
 /// at least one `style:` case, so the drill's checks are what tell the two
 /// apart. Python source, shared by the Python and Go verifiers.
-const refactor_verdict =
-  "def verdict(side, cases):
+const refactor_verdict = "def verdict(side, cases):
     style = [c for c in cases if c[0].startswith(\"style:\")]
     plain = [c for c in cases if not c[0].startswith(\"style:\")]
     if not cases:
@@ -1144,8 +1143,7 @@ fn generate_typescript() {
 
 // --- Follow-ups -------------------------------------------------------------
 
-const followups_out_path =
-  "../src/gleamdrill/content/problems/generated/followups.gleam"
+const followups_out_path = "../src/gleamdrill/content/problems/generated/followups.gleam"
 
 /// The kinds a follow-up can be, as written in its `kind:` line.
 const followup_kinds = [
@@ -1831,8 +1829,7 @@ fn strip_brace(line: String) -> String {
   }
 }
 
-const approaches_out_path =
-  "../src/gleamdrill/content/problems/generated/approaches.gleam"
+const approaches_out_path = "../src/gleamdrill/content/problems/generated/approaches.gleam"
 
 /// The approach hint ladders: drills/approaches/<slug>.txt, sections split by
 /// `== nudge` / `== walk` / `== pseudocode`, emitted as a generated module
@@ -2806,8 +2803,7 @@ fn escape(source: String) -> String {
 
 // --- Concepts ---------------------------------------------------------------
 
-const concepts_out_path =
-  "../src/gleamdrill/content/problems/generated/concepts.gleam"
+const concepts_out_path = "../src/gleamdrill/content/problems/generated/concepts.gleam"
 
 /// drills/concepts/<id>.txt -> generated/concepts.gleam.
 ///
@@ -2825,14 +2821,17 @@ const concepts_out_path =
 ///       cbs02_fix_misses_last
 ///
 /// `group:` is optional: a comma-separated list of the groups the concepts
-/// list shows the concept under, `Concepts` when it is missing. Blank lines
-/// and `#` comment lines are ignored. Every rule fails the build with the
-/// file named: title, track and summary present and non-empty, no empty
-/// group, between `concept_min_steps` and `concept_max_steps` steps, no stem
-/// listed twice in a concept or in two concepts (a step's draft is keyed by
-/// its stem), and every stem a TypeScript drill (a harness and a primary
-/// solution under drills/ts). drills/concepts/README.md says the same for
-/// authors.
+/// list shows the concept under, `Concepts` when it is missing. `covers:` is
+/// optional too: the catalogue groups (`track / group`, comma-separated)
+/// whose drills practise the concept when played on their own track
+/// (`concept_covers`). Blank lines and `#` comment lines are ignored. Every
+/// rule fails the build with the file named: title, track and summary
+/// present and non-empty, no empty group, between `concept_min_steps` and
+/// `concept_max_steps` steps, no stem listed twice in a concept or in two
+/// concepts (a step's draft is keyed by its stem), every stem a TypeScript
+/// drill (a harness and a primary solution under drills/ts), every covered
+/// track and group in the catalogue, and no group covered by two concepts.
+/// drills/concepts/README.md says the same for authors.
 fn generate_concepts() {
   let assert Ok(entries) = simplifile.read_directory("concepts")
   let concepts =
@@ -2865,6 +2864,33 @@ fn generate_concepts() {
       })
     })
 
+  // Every covered group is in the catalogue, and belongs to one concept.
+  let tracks = concept_covers.tracks_in("../src/gleamdrill/content/problems/")
+  list.each(concepts, fn(concept) {
+    case concept_covers.check(concept.covers, tracks) {
+      Ok(Nil) -> Nil
+      Error(problem) -> fail_concept(concept.id, problem)
+    }
+  })
+  case
+    concept_covers.clashes(
+      list.map(concepts, fn(concept) { #(concept.id, concept.covers) }),
+    )
+  {
+    [] -> Nil
+    [#(track, group, first, second), ..] ->
+      fail_concept(
+        second,
+        "covers "
+          <> track
+          <> " / "
+          <> group
+          <> ", which drills/concepts/"
+          <> first
+          <> ".txt covers; a group's drills count towards one concept",
+      )
+  }
+
   let strings = fn(values: List(String), indent: String) {
     values
     |> list.map(fn(value) { indent <> "\"" <> escape(value) <> "\",\n" })
@@ -2886,6 +2912,18 @@ fn generate_concepts() {
       <> escape(concept.summary)
       <> "\",\n      steps: [\n"
       <> strings(concept.steps, "        ")
+      <> "      ],\n      covers: [\n"
+      <> {
+        concept.covers
+        |> list.map(fn(cover) {
+          "        #(\""
+          <> escape(cover.0)
+          <> "\", \""
+          <> escape(cover.1)
+          <> "\"),\n"
+        })
+        |> string.concat
+      }
       <> "      ],\n    ),\n"
     })
     |> string.concat
@@ -2897,7 +2935,9 @@ fn generate_concepts() {
     <> "/// A named idea studied as a short session of small steps. `steps` are\n"
     <> "/// TypeScript drill stems (`embedded_ts.by_stem`), easiest first; `track`\n"
     <> "/// is the catalogue track that lists every step; `groups` are the\n"
-    <> "/// headings the concepts list shows it under (one or more).\n"
+    <> "/// headings the concepts list shows it under (one or more); `covers` are\n"
+    <> "/// the catalogue groups, `#(track, group)`, whose drills practise it when\n"
+    <> "/// played on their own track.\n"
     <> "pub type Concept {\n"
     <> "  Concept(\n"
     <> "    id: String,\n"
@@ -2906,6 +2946,7 @@ fn generate_concepts() {
     <> "    groups: List(String),\n"
     <> "    summary: String,\n"
     <> "    steps: List(String),\n"
+    <> "    covers: List(#(String, String)),\n"
     <> "  )\n"
     <> "}\n\n"
     <> "/// Every concept, in id order.\n"
@@ -2927,6 +2968,12 @@ fn generate_concepts() {
     <> "/// The concepts in this group, in id order.\n"
     <> "pub fn in_group(name: String) -> List(Concept) {\n"
     <> "  list.filter(all(), fn(concept) { list.contains(concept.groups, name) })\n"
+    <> "}\n\n"
+    <> "/// The concept that covers this catalogue track's group, if one does.\n"
+    <> "pub fn covering(track: String, group: String) -> Result(Concept, Nil) {\n"
+    <> "  list.find(all(), fn(concept) {\n"
+    <> "    list.contains(concept.covers, #(track, group))\n"
+    <> "  })\n"
     <> "}\n"
   let assert Ok(Nil) = simplifile.write(concepts_out_path, source)
   io.println(
@@ -2963,6 +3010,7 @@ type ConceptFile {
     groups: List(String),
     summary: String,
     steps: List(String),
+    covers: List(#(String, String)),
   )
 }
 
@@ -2993,10 +3041,10 @@ fn parse_concept(id: String, text: String) -> ConceptFile {
   }
   list.each(header, fn(line) {
     case
-      list.any(["title:", "track:", "group:", "summary:"], string.starts_with(
-        line,
-        _,
-      ))
+      list.any(
+        ["title:", "track:", "group:", "summary:", "covers:"],
+        string.starts_with(line, _),
+      )
     {
       True -> Nil
       False -> fail_concept(id, "unexpected line before `steps:`: " <> line)
@@ -3022,6 +3070,14 @@ fn parse_concept(id: String, text: String) -> ConceptFile {
         False -> fail_concept(id, "`group:` names a group twice")
       }
     }
+  }
+  let covers = case list.any(header, string.starts_with(_, "covers:")) {
+    False -> []
+    True ->
+      case concept_covers.parse(field("covers")) {
+        Ok(covers) -> covers
+        Error(problem) -> fail_concept(id, problem)
+      }
   }
   let steps = case steps {
     [] -> fail_concept(id, "needs a `steps:` line")
@@ -3072,13 +3128,12 @@ fn parse_concept(id: String, text: String) -> ConceptFile {
         )
     }
   })
-  ConceptFile(id:, title:, track:, groups:, summary:, steps:)
+  ConceptFile(id:, title:, track:, groups:, summary:, steps:, covers:)
 }
 
 // --- Line Drill patterns ----------------------------------------------------
 
-const patterns_out_path =
-  "../src/gleamdrill/content/problems/generated/patterns.gleam"
+const patterns_out_path = "../src/gleamdrill/content/problems/generated/patterns.gleam"
 
 /// The languages whose solutions carry Line Drill tags, as
 /// #(language slug, solutions directory, extension, line-comment marker).
@@ -3765,8 +3820,7 @@ fn pattern_census(
 
 // --- The Gleam Language Tour ------------------------------------------------
 
-const tour_out_path =
-  "../src/gleamdrill/content/problems/generated/embedded_tour.gleam"
+const tour_out_path = "../src/gleamdrill/content/problems/generated/embedded_tour.gleam"
 
 /// The vendored lessons of tour.gleam.run, one card each. Unlike every other
 /// emitter this one derives no signature or starter: the lesson's program is
