@@ -112,389 +112,387 @@ import * as v107 from "./.verify/cbs01_fix_never_ends__recursive/harness";
 import * as v108 from "./.verify/cbs01_fix_never_ends/harness";
 import * as v109 from "./.verify/cbs02_fix_misses_last__half_open/harness";
 import * as v110 from "./.verify/cbs02_fix_misses_last/harness";
-import * as v111 from "./.verify/cbs03_finish_first_position__keep_looking/harness";
-import * as v112 from "./.verify/cbs03_finish_first_position/harness";
-import * as v113 from "./.verify/cbs04_fix_insert_position__closed_range/harness";
-import * as v114 from "./.verify/cbs04_fix_insert_position/harness";
-import * as v115 from "./.verify/cbs05_finish_min_rotated__linear_scan/harness";
-import * as v116 from "./.verify/cbs05_finish_min_rotated/harness";
-import * as v117 from "./.verify/cbs06_fix_search_rotated__find_pivot/harness";
-import * as v118 from "./.verify/cbs06_fix_search_rotated/harness";
-import * as v119 from "./.verify/cbs07_finish_koko__linear_scan/harness";
-import * as v120 from "./.verify/cbs07_finish_koko/harness";
-import * as v121 from "./.verify/cll01_fix_reverse_list__recursion/harness";
-import * as v122 from "./.verify/cll01_fix_reverse_list/harness";
-import * as v123 from "./.verify/cll01_fix_reverse_list__tail/harness";
-import * as v124 from "./.verify/cll02_finish_merge_lists__recursion/harness";
-import * as v125 from "./.verify/cll02_finish_merge_lists/harness";
-import * as v126 from "./.verify/cll03_fix_remove_nth__by_length/harness";
-import * as v127 from "./.verify/cll03_fix_remove_nth/harness";
-import * as v128 from "./.verify/cll04_fix_cycle_check__seen_set/harness";
-import * as v129 from "./.verify/cll04_fix_cycle_check/harness";
-import * as v130 from "./.verify/crv01_finish_type_of__to_string_tag/harness";
-import * as v131 from "./.verify/crv01_finish_type_of/harness";
-import * as v132 from "./.verify/crv02_fix_count_leaves__explicit_stack/harness";
-import * as v133 from "./.verify/crv02_fix_count_leaves/harness";
-import * as v134 from "./.verify/crv03_finish_stringify_arrays__loop/harness";
-import * as v135 from "./.verify/crv03_finish_stringify_arrays/harness";
-import * as v136 from "./.verify/csn01_fix_move_mutates__delta_table/harness";
-import * as v137 from "./.verify/csn01_fix_move_mutates/harness";
-import * as v138 from "./.verify/csn02_fix_step_reverse__occupancy_set/harness";
-import * as v139 from "./.verify/csn02_fix_step_reverse/harness";
-import * as v140 from "./.verify/csn03_finish_step_bite__occupancy_set/harness";
-import * as v141 from "./.verify/csn03_finish_step_bite/harness";
-import * as v142 from "./.verify/ctr01_fix_invert_tree__queue/harness";
-import * as v143 from "./.verify/ctr01_fix_invert_tree/harness";
-import * as v144 from "./.verify/ctr02_fix_max_depth__explicit_stack/harness";
-import * as v145 from "./.verify/ctr02_fix_max_depth/harness";
-import * as v146 from "./.verify/ctr03_finish_depth_by_levels__recursion/harness";
-import * as v147 from "./.verify/ctr03_finish_depth_by_levels/harness";
-import * as v148 from "./.verify/ctr04_fix_same_tree__pair_stack/harness";
-import * as v149 from "./.verify/ctr04_fix_same_tree/harness";
-import * as v150 from "./.verify/ctr05_finish_level_order__by_depth/harness";
-import * as v151 from "./.verify/ctr05_finish_level_order/harness";
-import * as v152 from "./.verify/ctr06_fix_validate_bst__in_order/harness";
-import * as v153 from "./.verify/ctr06_fix_validate_bst/harness";
-import * as v154 from "./.verify/ctr07_finish_lca_bst__loop/harness";
-import * as v155 from "./.verify/ctr07_finish_lca_bst/harness";
-import * as v156 from "./.verify/cty01_finish_reports_map__filter_per_id/harness";
-import * as v157 from "./.verify/cty01_finish_reports_map/harness";
-import * as v158 from "./.verify/cty02_fix_self_manager__known_safe/harness";
-import * as v159 from "./.verify/cty02_fix_self_manager/harness";
-import * as v160 from "./.verify/cty03_finish_headcount__reverse_level_order/harness";
-import * as v161 from "./.verify/cty03_finish_headcount/harness";
-import * as v162 from "./.verify/nc01_contains_duplicate__sorting/harness";
-import * as v163 from "./.verify/nc01_contains_duplicate/harness";
-import * as v164 from "./.verify/nc02_valid_anagram__sorting/harness";
-import * as v165 from "./.verify/nc02_valid_anagram/harness";
-import * as v166 from "./.verify/nc03_two_sum__sorted_two_pointer/harness";
-import * as v167 from "./.verify/nc03_two_sum/harness";
-import * as v168 from "./.verify/nc04_group_anagrams__sorted_key/harness";
-import * as v169 from "./.verify/nc04_group_anagrams/harness";
-import * as v170 from "./.verify/nc05_top_k_frequent__sorting/harness";
-import * as v171 from "./.verify/nc05_top_k_frequent/harness";
-import * as v172 from "./.verify/nc06_product_except_self__brute_force/harness";
-import * as v173 from "./.verify/nc06_product_except_self/harness";
-import * as v174 from "./.verify/nc07_longest_consecutive__sorting/harness";
-import * as v175 from "./.verify/nc07_longest_consecutive/harness";
-import * as v176 from "./.verify/nc08_valid_palindrome__cleaned_reverse/harness";
-import * as v177 from "./.verify/nc08_valid_palindrome/harness";
-import * as v178 from "./.verify/nc09_two_sum_sorted__binary_search/harness";
-import * as v179 from "./.verify/nc09_two_sum_sorted/harness";
-import * as v180 from "./.verify/nc100_edit_distance__memoised/harness";
-import * as v181 from "./.verify/nc100_edit_distance/harness";
-import * as v182 from "./.verify/nc101_burst_balloons__bottom_up/harness";
-import * as v183 from "./.verify/nc101_burst_balloons/harness";
-import * as v184 from "./.verify/nc102_regular_expression_matching__no_cache/harness";
-import * as v185 from "./.verify/nc102_regular_expression_matching/harness";
-import * as v186 from "./.verify/nc103_implement_trie__prefix_set/harness";
-import * as v187 from "./.verify/nc103_implement_trie/harness";
-import * as v188 from "./.verify/nc104_word_dictionary__by_length/harness";
-import * as v189 from "./.verify/nc104_word_dictionary/harness";
-import * as v190 from "./.verify/nc105_word_search_ii__each_word/harness";
-import * as v191 from "./.verify/nc105_word_search_ii/harness";
-import * as v192 from "./.verify/nc106_number_of_islands__union_find/harness";
-import * as v193 from "./.verify/nc106_number_of_islands/harness";
-import * as v194 from "./.verify/nc107_clone_graph__depth_first/harness";
-import * as v195 from "./.verify/nc107_clone_graph/harness";
-import * as v196 from "./.verify/nc108_max_area_of_island__breadth_first/harness";
-import * as v197 from "./.verify/nc108_max_area_of_island/harness";
-import * as v198 from "./.verify/nc109_pacific_atlantic__from_each_cell/harness";
-import * as v199 from "./.verify/nc109_pacific_atlantic/harness";
-import * as v200 from "./.verify/nc10_three_sum__brute_force/harness";
-import * as v201 from "./.verify/nc10_three_sum/harness";
-import * as v202 from "./.verify/nc110_surrounded_regions__per_region/harness";
-import * as v203 from "./.verify/nc110_surrounded_regions/harness";
-import * as v204 from "./.verify/nc111_rotting_oranges__simulate_minutes/harness";
-import * as v205 from "./.verify/nc111_rotting_oranges/harness";
-import * as v206 from "./.verify/nc112_walls_and_gates__from_each_room/harness";
-import * as v207 from "./.verify/nc112_walls_and_gates/harness";
-import * as v208 from "./.verify/nc113_course_schedule__dfs_colours/harness";
-import * as v209 from "./.verify/nc113_course_schedule/harness";
-import * as v210 from "./.verify/nc114_course_schedule_ii__dfs_postorder/harness";
-import * as v211 from "./.verify/nc114_course_schedule_ii/harness";
-import * as v212 from "./.verify/nc115_redundant_connection__by_removal/harness";
-import * as v213 from "./.verify/nc115_redundant_connection/harness";
-import * as v214 from "./.verify/nc116_connected_components__by_traversal/harness";
-import * as v215 from "./.verify/nc116_connected_components/harness";
-import * as v216 from "./.verify/nc117_graph_valid_tree__union_find/harness";
-import * as v217 from "./.verify/nc117_graph_valid_tree/harness";
-import * as v218 from "./.verify/nc118_word_ladder__compare_pairs/harness";
-import * as v219 from "./.verify/nc118_word_ladder/harness";
-import * as v220 from "./.verify/nc119_reconstruct_itinerary__backtracking/harness";
-import * as v221 from "./.verify/nc119_reconstruct_itinerary/harness";
-import * as v222 from "./.verify/nc11_container_water__brute_force/harness";
-import * as v223 from "./.verify/nc11_container_water/harness";
-import * as v224 from "./.verify/nc120_min_cost_connect_points__kruskal/harness";
-import * as v225 from "./.verify/nc120_min_cost_connect_points/harness";
-import * as v226 from "./.verify/nc121_network_delay_time__bellman_ford/harness";
-import * as v227 from "./.verify/nc121_network_delay_time/harness";
-import * as v228 from "./.verify/nc122_swim_in_water__binary_search/harness";
-import * as v229 from "./.verify/nc122_swim_in_water/harness";
-import * as v230 from "./.verify/nc123_alien_dictionary__dfs_postorder/harness";
-import * as v231 from "./.verify/nc123_alien_dictionary/harness";
-import * as v232 from "./.verify/nc124_cheapest_flights__breadth_first/harness";
-import * as v233 from "./.verify/nc124_cheapest_flights/harness";
-import * as v234 from "./.verify/nc125_reverse_linked_list__by_recursion/harness";
-import * as v235 from "./.verify/nc125_reverse_linked_list/harness";
-import * as v236 from "./.verify/nc126_merge_two_sorted_lists__by_recursion/harness";
-import * as v237 from "./.verify/nc126_merge_two_sorted_lists/harness";
-import * as v238 from "./.verify/nc127_reorder_list__via_array/harness";
-import * as v239 from "./.verify/nc127_reorder_list/harness";
-import * as v240 from "./.verify/nc128_remove_nth_from_end__by_length/harness";
-import * as v241 from "./.verify/nc128_remove_nth_from_end/harness";
-import * as v242 from "./.verify/nc129_copy_random_list__interleaved/harness";
-import * as v243 from "./.verify/nc129_copy_random_list/harness";
-import * as v244 from "./.verify/nc12_best_time_stock__brute_force/harness";
-import * as v245 from "./.verify/nc12_best_time_stock/harness";
-import * as v246 from "./.verify/nc130_add_two_numbers__via_digits_array/harness";
-import * as v247 from "./.verify/nc130_add_two_numbers/harness";
-import * as v248 from "./.verify/nc131_linked_list_cycle__seen_set/harness";
-import * as v249 from "./.verify/nc131_linked_list_cycle/harness";
-import * as v250 from "./.verify/nc132_find_the_duplicate__counting/harness";
-import * as v251 from "./.verify/nc132_find_the_duplicate/harness";
-import * as v252 from "./.verify/nc133_lru_cache/harness";
-import * as v253 from "./.verify/nc133_lru_cache__linked_nodes/harness";
-import * as v254 from "./.verify/nc134_merge_k_sorted_lists__smallest_head/harness";
-import * as v255 from "./.verify/nc134_merge_k_sorted_lists/harness";
-import * as v256 from "./.verify/nc135_reverse_k_group__count_first/harness";
-import * as v257 from "./.verify/nc135_reverse_k_group/harness";
-import * as v258 from "./.verify/nc136_invert_binary_tree__by_rebuilding/harness";
-import * as v259 from "./.verify/nc136_invert_binary_tree/harness";
-import * as v260 from "./.verify/nc137_maximum_depth__by_levels/harness";
-import * as v261 from "./.verify/nc137_maximum_depth/harness";
-import * as v262 from "./.verify/nc138_diameter_of_binary_tree__height_per_node/harness";
-import * as v263 from "./.verify/nc138_diameter_of_binary_tree/harness";
-import * as v264 from "./.verify/nc139_balanced_binary_tree__height_per_node/harness";
-import * as v265 from "./.verify/nc139_balanced_binary_tree/harness";
-import * as v266 from "./.verify/nc13_longest_substring__index_scan/harness";
-import * as v267 from "./.verify/nc13_longest_substring/harness";
-import * as v268 from "./.verify/nc140_same_tree__by_serialising/harness";
-import * as v269 from "./.verify/nc140_same_tree/harness";
-import * as v270 from "./.verify/nc141_subtree_of_another_tree/harness";
-import * as v271 from "./.verify/nc141_subtree_of_another_tree__by_serialising/harness";
-import * as v272 from "./.verify/nc142_lowest_common_ancestor_bst__by_paths/harness";
-import * as v273 from "./.verify/nc142_lowest_common_ancestor_bst/harness";
-import * as v274 from "./.verify/nc143_level_order_traversal__by_depth/harness";
-import * as v275 from "./.verify/nc143_level_order_traversal/harness";
-import * as v276 from "./.verify/nc144_right_side_view__right_first/harness";
-import * as v277 from "./.verify/nc144_right_side_view/harness";
-import * as v278 from "./.verify/nc145_count_good_nodes__by_path/harness";
-import * as v279 from "./.verify/nc145_count_good_nodes/harness";
-import * as v280 from "./.verify/nc146_validate_bst__in_order/harness";
-import * as v281 from "./.verify/nc146_validate_bst/harness";
-import * as v282 from "./.verify/nc147_kth_smallest_bst__by_counting/harness";
-import * as v283 from "./.verify/nc147_kth_smallest_bst/harness";
-import * as v284 from "./.verify/nc148_build_tree_preorder_inorder/harness";
-import * as v285 from "./.verify/nc148_build_tree_preorder_inorder__by_bounds/harness";
-import * as v286 from "./.verify/nc149_max_path_sum__all_paths/harness";
-import * as v287 from "./.verify/nc149_max_path_sum/harness";
-import * as v288 from "./.verify/nc14_character_replacement__per_character/harness";
-import * as v289 from "./.verify/nc14_character_replacement/harness";
-import * as v290 from "./.verify/nc150_serialize_deserialize__post_order/harness";
-import * as v291 from "./.verify/nc150_serialize_deserialize/harness";
-import * as v292 from "./.verify/nc15_permutation_in_string__sorted_windows/harness";
-import * as v293 from "./.verify/nc15_permutation_in_string/harness";
-import * as v294 from "./.verify/nc16_valid_parentheses__reduction/harness";
-import * as v295 from "./.verify/nc16_valid_parentheses/harness";
-import * as v296 from "./.verify/nc17_min_stack__pair_stack/harness";
-import * as v297 from "./.verify/nc17_min_stack/harness";
-import * as v298 from "./.verify/nc18_daily_temperatures__brute_force/harness";
-import * as v299 from "./.verify/nc18_daily_temperatures/harness";
-import * as v300 from "./.verify/nc19_binary_search__recursive/harness";
-import * as v301 from "./.verify/nc19_binary_search/harness";
-import * as v302 from "./.verify/nc20_find_min_rotated__linear_scan/harness";
-import * as v303 from "./.verify/nc20_find_min_rotated/harness";
-import * as v304 from "./.verify/nc21_search_rotated__find_pivot/harness";
-import * as v305 from "./.verify/nc21_search_rotated/harness";
-import * as v306 from "./.verify/nc22_encode_decode__escaping/harness";
-import * as v307 from "./.verify/nc22_encode_decode/harness";
-import * as v308 from "./.verify/nc23_valid_sudoku__by_unit/harness";
-import * as v309 from "./.verify/nc23_valid_sudoku/harness";
-import * as v310 from "./.verify/nc24_trapping_rain_water__prefix_maxima/harness";
-import * as v311 from "./.verify/nc24_trapping_rain_water/harness";
-import * as v312 from "./.verify/nc25_min_window_substring__filtered_positions/harness";
-import * as v313 from "./.verify/nc25_min_window_substring/harness";
-import * as v314 from "./.verify/nc26_sliding_window_maximum__brute_force/harness";
-import * as v315 from "./.verify/nc26_sliding_window_maximum__monotonic_deque/harness";
-import * as v316 from "./.verify/nc26_sliding_window_maximum/harness";
-import * as v317 from "./.verify/nc27_eval_rpn__recursive/harness";
-import * as v318 from "./.verify/nc27_eval_rpn/harness";
-import * as v319 from "./.verify/nc28_generate_parentheses__by_composition/harness";
-import * as v320 from "./.verify/nc28_generate_parentheses/harness";
-import * as v321 from "./.verify/nc29_car_fleet__pairwise/harness";
-import * as v322 from "./.verify/nc29_car_fleet/harness";
-import * as v323 from "./.verify/nc30_largest_rectangle__expand_from_each_bar/harness";
-import * as v324 from "./.verify/nc30_largest_rectangle/harness";
-import * as v325 from "./.verify/nc31_search_2d_matrix__staircase/harness";
-import * as v326 from "./.verify/nc31_search_2d_matrix/harness";
-import * as v327 from "./.verify/nc32_koko_bananas__linear_scan/harness";
-import * as v328 from "./.verify/nc32_koko_bananas/harness";
-import * as v329 from "./.verify/nc33_time_map__linear_scan/harness";
-import * as v330 from "./.verify/nc33_time_map/harness";
-import * as v331 from "./.verify/nc34_median_two_sorted__concat_sort/harness";
-import * as v332 from "./.verify/nc34_median_two_sorted/harness";
-import * as v333 from "./.verify/nc34_median_two_sorted__partition_search/harness";
-import * as v334 from "./.verify/nc35_insert_interval__merge_after_append/harness";
-import * as v335 from "./.verify/nc35_insert_interval/harness";
-import * as v336 from "./.verify/nc36_merge_intervals__sweep_counts/harness";
-import * as v337 from "./.verify/nc36_merge_intervals/harness";
-import * as v338 from "./.verify/nc37_non_overlapping__by_start/harness";
-import * as v339 from "./.verify/nc37_non_overlapping/harness";
-import * as v340 from "./.verify/nc38_meeting_rooms__pairwise/harness";
-import * as v341 from "./.verify/nc38_meeting_rooms/harness";
-import * as v342 from "./.verify/nc39_meeting_rooms_ii__count_at_each_start/harness";
-import * as v343 from "./.verify/nc39_meeting_rooms_ii/harness";
-import * as v344 from "./.verify/nc40_min_interval/harness";
-import * as v345 from "./.verify/nc40_min_interval__offline_by_length/harness";
-import * as v346 from "./.verify/nc41_maximum_subarray__prefix_minimum/harness";
-import * as v347 from "./.verify/nc41_maximum_subarray/harness";
-import * as v348 from "./.verify/nc42_jump_game__backwards/harness";
-import * as v349 from "./.verify/nc42_jump_game/harness";
-import * as v350 from "./.verify/nc43_jump_game_ii__reverse_greedy/harness";
-import * as v351 from "./.verify/nc43_jump_game_ii/harness";
-import * as v352 from "./.verify/nc44_gas_station__try_each_start/harness";
-import * as v353 from "./.verify/nc44_gas_station/harness";
-import * as v354 from "./.verify/nc45_hand_of_straights__sorted_consume/harness";
-import * as v355 from "./.verify/nc45_hand_of_straights/harness";
-import * as v356 from "./.verify/nc46_merge_triplets__track_positions/harness";
-import * as v357 from "./.verify/nc46_merge_triplets/harness";
-import * as v358 from "./.verify/nc47_partition_labels__expand_end/harness";
-import * as v359 from "./.verify/nc47_partition_labels/harness";
-import * as v360 from "./.verify/nc48_valid_parenthesis_string__two_passes/harness";
-import * as v361 from "./.verify/nc48_valid_parenthesis_string/harness";
-import * as v362 from "./.verify/nc49_single_number__sum_of_uniques/harness";
-import * as v363 from "./.verify/nc49_single_number/harness";
-import * as v364 from "./.verify/nc50_number_of_one_bits__shift_and_test/harness";
-import * as v365 from "./.verify/nc50_number_of_one_bits/harness";
-import * as v366 from "./.verify/nc51_counting_bits__popcount_each/harness";
-import * as v367 from "./.verify/nc51_counting_bits/harness";
-import * as v368 from "./.verify/nc52_reverse_bits__via_binary_string/harness";
-import * as v369 from "./.verify/nc52_reverse_bits/harness";
-import * as v370 from "./.verify/nc53_missing_number__gauss_sum/harness";
-import * as v371 from "./.verify/nc53_missing_number/harness";
-import * as v372 from "./.verify/nc54_sum_of_two_integers__full_adder/harness";
-import * as v373 from "./.verify/nc54_sum_of_two_integers/harness";
-import * as v374 from "./.verify/nc55_reverse_integer__via_string/harness";
-import * as v375 from "./.verify/nc55_reverse_integer/harness";
-import * as v376 from "./.verify/nc56_rotate_image__by_index/harness";
-import * as v377 from "./.verify/nc56_rotate_image/harness";
-import * as v378 from "./.verify/nc57_spiral_matrix/harness";
-import * as v379 from "./.verify/nc57_spiral_matrix__boundaries/harness";
-import * as v380 from "./.verify/nc58_set_matrix_zeroes__by_scanning/harness";
-import * as v381 from "./.verify/nc58_set_matrix_zeroes/harness";
-import * as v382 from "./.verify/nc59_happy_number__floyd_cycle/harness";
-import * as v383 from "./.verify/nc59_happy_number/harness";
-import * as v384 from "./.verify/nc60_plus_one__via_number/harness";
-import * as v385 from "./.verify/nc60_plus_one/harness";
-import * as v386 from "./.verify/nc61_pow__repeated_multiplication/harness";
-import * as v387 from "./.verify/nc61_pow/harness";
-import * as v388 from "./.verify/nc62_multiply_strings__partial_sums/harness";
-import * as v389 from "./.verify/nc62_multiply_strings/harness";
-import * as v390 from "./.verify/nc63_detect_squares__by_side_length/harness";
-import * as v391 from "./.verify/nc63_detect_squares/harness";
-import * as v392 from "./.verify/nc64_climbing_stairs__memoised/harness";
-import * as v393 from "./.verify/nc64_climbing_stairs/harness";
-import * as v394 from "./.verify/nc65_min_cost_climbing_stairs__from_the_top/harness";
-import * as v395 from "./.verify/nc65_min_cost_climbing_stairs/harness";
-import * as v396 from "./.verify/nc66_house_robber__memoised/harness";
-import * as v397 from "./.verify/nc66_house_robber/harness";
-import * as v398 from "./.verify/nc67_house_robber_ii__both_at_once/harness";
-import * as v399 from "./.verify/nc67_house_robber_ii/harness";
-import * as v400 from "./.verify/nc68_longest_palindrome__brute_force/harness";
-import * as v401 from "./.verify/nc68_longest_palindrome/harness";
-import * as v402 from "./.verify/nc69_palindromic_substrings__dp_table/harness";
-import * as v403 from "./.verify/nc69_palindromic_substrings/harness";
-import * as v404 from "./.verify/nc70_decode_ways__memoised/harness";
-import * as v405 from "./.verify/nc70_decode_ways/harness";
-import * as v406 from "./.verify/nc71_coin_change__breadth_first/harness";
-import * as v407 from "./.verify/nc71_coin_change/harness";
-import * as v408 from "./.verify/nc72_maximum_product_subarray__prefix_and_suffix/harness";
-import * as v409 from "./.verify/nc72_maximum_product_subarray/harness";
-import * as v410 from "./.verify/nc73_word_break__memoised/harness";
-import * as v411 from "./.verify/nc73_word_break/harness";
-import * as v412 from "./.verify/nc74_longest_increasing_subsequence/harness";
-import * as v413 from "./.verify/nc74_longest_increasing_subsequence__patience/harness";
-import * as v414 from "./.verify/nc75_partition_equal_subset__memoised/harness";
-import * as v415 from "./.verify/nc75_partition_equal_subset/harness";
-import * as v416 from "./.verify/nc76_kth_largest_stream__keep_everything/harness";
-import * as v417 from "./.verify/nc76_kth_largest_stream/harness";
-import * as v418 from "./.verify/nc77_last_stone_weight__find_max_each_round/harness";
-import * as v419 from "./.verify/nc77_last_stone_weight/harness";
-import * as v420 from "./.verify/nc78_k_closest_points/harness";
-import * as v421 from "./.verify/nc78_k_closest_points__select_k_times/harness";
-import * as v422 from "./.verify/nc79_kth_largest_array/harness";
-import * as v423 from "./.verify/nc79_kth_largest_array__quickselect/harness";
-import * as v424 from "./.verify/nc80_task_scheduler__simulate/harness";
-import * as v425 from "./.verify/nc80_task_scheduler/harness";
-import * as v426 from "./.verify/nc81_design_twitter/harness";
-import * as v427 from "./.verify/nc81_design_twitter__merge_per_user/harness";
-import * as v428 from "./.verify/nc82_find_median_stream__sorted_list/harness";
-import * as v429 from "./.verify/nc82_find_median_stream/harness";
-import * as v430 from "./.verify/nc83_subsets__bitmask/harness";
-import * as v431 from "./.verify/nc83_subsets/harness";
-import * as v432 from "./.verify/nc84_combination_sum__by_target/harness";
-import * as v433 from "./.verify/nc84_combination_sum/harness";
-import * as v434 from "./.verify/nc85_permutations__insert_everywhere/harness";
-import * as v435 from "./.verify/nc85_permutations/harness";
-import * as v436 from "./.verify/nc86_subsets_ii__by_counts/harness";
-import * as v437 from "./.verify/nc86_subsets_ii/harness";
-import * as v438 from "./.verify/nc87_combination_sum_ii__dedupe_at_the_end/harness";
-import * as v439 from "./.verify/nc87_combination_sum_ii/harness";
-import * as v440 from "./.verify/nc88_word_search/harness";
-import * as v441 from "./.verify/nc88_word_search__prune_by_counts/harness";
-import * as v442 from "./.verify/nc89_palindrome_partitioning/harness";
-import * as v443 from "./.verify/nc89_palindrome_partitioning__with_table/harness";
-import * as v444 from "./.verify/nc90_letter_combinations__iterative_product/harness";
-import * as v445 from "./.verify/nc90_letter_combinations/harness";
-import * as v446 from "./.verify/nc91_n_queens__filter_permutations/harness";
-import * as v447 from "./.verify/nc91_n_queens/harness";
-import * as v448 from "./.verify/nc92_unique_paths/harness";
-import * as v449 from "./.verify/nc92_unique_paths__pascal/harness";
-import * as v450 from "./.verify/nc93_longest_common_subsequence__memoised/harness";
-import * as v451 from "./.verify/nc93_longest_common_subsequence/harness";
-import * as v452 from "./.verify/nc94_coin_change_ii__by_coin_recursion/harness";
-import * as v453 from "./.verify/nc94_coin_change_ii/harness";
-import * as v454 from "./.verify/nc95_target_sum/harness";
-import * as v455 from "./.verify/nc95_target_sum__as_subset_sum/harness";
-import * as v456 from "./.verify/nc96_stock_with_cooldown__memoised/harness";
-import * as v457 from "./.verify/nc96_stock_with_cooldown/harness";
-import * as v458 from "./.verify/nc97_interleaving_string/harness";
-import * as v459 from "./.verify/nc97_interleaving_string__rolling_row/harness";
-import * as v460 from "./.verify/nc98_longest_increasing_path__by_value_order/harness";
-import * as v461 from "./.verify/nc98_longest_increasing_path/harness";
-import * as v462 from "./.verify/nc99_distinct_subsequences__memoised/harness";
-import * as v463 from "./.verify/nc99_distinct_subsequences/harness";
-import * as v464 from "./.verify/tsf01_running_totals/harness";
-import * as v465 from "./.verify/tsf01_running_totals__map_closure/harness";
-import * as v466 from "./.verify/tsf02_score_label__assign_then_return/harness";
-import * as v467 from "./.verify/tsf02_score_label/harness";
-import * as v468 from "./.verify/tsf03_counter__class/harness";
-import * as v469 from "./.verify/tsf03_counter/harness";
-import * as v470 from "./.verify/tsf04_grid_neighbors__loop/harness";
-import * as v471 from "./.verify/tsf04_grid_neighbors/harness";
-import * as v472 from "./.verify/tsf05_describe_user__plain_access/harness";
-import * as v473 from "./.verify/tsf05_describe_user/harness";
-import * as v474 from "./.verify/tsf06_rows_to_records__loop/harness";
-import * as v475 from "./.verify/tsf06_rows_to_records/harness";
-import * as v476 from "./.verify/tsf07_top_scores__pick_max/harness";
-import * as v477 from "./.verify/tsf07_top_scores/harness";
-import * as v478 from "./.verify/tsf08_order_summary__single_loop/harness";
-import * as v479 from "./.verify/tsf08_order_summary/harness";
-import * as v480 from "./.verify/tsf09_group_by__reduce/harness";
-import * as v481 from "./.verify/tsf09_group_by/harness";
-import * as v482 from "./.verify/tsf10_word_counts__plain_object/harness";
-import * as v483 from "./.verify/tsf10_word_counts/harness";
-import * as v484 from "./.verify/tsf11_dedupe__index_of/harness";
-import * as v485 from "./.verify/tsf11_dedupe/harness";
-import * as v486 from "./.verify/tsf12_merge_settings__explicit_fields/harness";
-import * as v487 from "./.verify/tsf12_merge_settings/harness";
-import * as v488 from "./.verify/tsf13_next_light__switch/harness";
-import * as v489 from "./.verify/tsf13_next_light/harness";
-import * as v490 from "./.verify/tsf14_parse_command__handler_table/harness";
-import * as v491 from "./.verify/tsf14_parse_command/harness";
-import * as v492 from "./.verify/tsf15_parse_config__rule_table/harness";
-import * as v493 from "./.verify/tsf15_parse_config/harness";
+import * as v111 from "./.verify/cbs04_fix_insert_position__closed_range/harness";
+import * as v112 from "./.verify/cbs04_fix_insert_position/harness";
+import * as v113 from "./.verify/cbs05_finish_min_rotated__linear_scan/harness";
+import * as v114 from "./.verify/cbs05_finish_min_rotated/harness";
+import * as v115 from "./.verify/cbs06_fix_search_rotated__find_pivot/harness";
+import * as v116 from "./.verify/cbs06_fix_search_rotated/harness";
+import * as v117 from "./.verify/cbs07_finish_koko__linear_scan/harness";
+import * as v118 from "./.verify/cbs07_finish_koko/harness";
+import * as v119 from "./.verify/cll01_fix_reverse_list__recursion/harness";
+import * as v120 from "./.verify/cll01_fix_reverse_list/harness";
+import * as v121 from "./.verify/cll01_fix_reverse_list__tail/harness";
+import * as v122 from "./.verify/cll02_finish_merge_lists__recursion/harness";
+import * as v123 from "./.verify/cll02_finish_merge_lists/harness";
+import * as v124 from "./.verify/cll03_fix_remove_nth__by_length/harness";
+import * as v125 from "./.verify/cll03_fix_remove_nth/harness";
+import * as v126 from "./.verify/cll04_fix_cycle_check__seen_set/harness";
+import * as v127 from "./.verify/cll04_fix_cycle_check/harness";
+import * as v128 from "./.verify/crv01_finish_type_of__to_string_tag/harness";
+import * as v129 from "./.verify/crv01_finish_type_of/harness";
+import * as v130 from "./.verify/crv02_fix_count_leaves__explicit_stack/harness";
+import * as v131 from "./.verify/crv02_fix_count_leaves/harness";
+import * as v132 from "./.verify/crv03_finish_stringify_arrays__loop/harness";
+import * as v133 from "./.verify/crv03_finish_stringify_arrays/harness";
+import * as v134 from "./.verify/csn01_fix_move_mutates__delta_table/harness";
+import * as v135 from "./.verify/csn01_fix_move_mutates/harness";
+import * as v136 from "./.verify/csn02_fix_step_reverse__occupancy_set/harness";
+import * as v137 from "./.verify/csn02_fix_step_reverse/harness";
+import * as v138 from "./.verify/csn03_finish_step_bite__occupancy_set/harness";
+import * as v139 from "./.verify/csn03_finish_step_bite/harness";
+import * as v140 from "./.verify/ctr01_fix_invert_tree__queue/harness";
+import * as v141 from "./.verify/ctr01_fix_invert_tree/harness";
+import * as v142 from "./.verify/ctr02_fix_max_depth__explicit_stack/harness";
+import * as v143 from "./.verify/ctr02_fix_max_depth/harness";
+import * as v144 from "./.verify/ctr03_finish_depth_by_levels__recursion/harness";
+import * as v145 from "./.verify/ctr03_finish_depth_by_levels/harness";
+import * as v146 from "./.verify/ctr04_fix_same_tree__pair_stack/harness";
+import * as v147 from "./.verify/ctr04_fix_same_tree/harness";
+import * as v148 from "./.verify/ctr05_finish_level_order__by_depth/harness";
+import * as v149 from "./.verify/ctr05_finish_level_order/harness";
+import * as v150 from "./.verify/ctr06_fix_validate_bst__in_order/harness";
+import * as v151 from "./.verify/ctr06_fix_validate_bst/harness";
+import * as v152 from "./.verify/ctr07_finish_lca_bst__loop/harness";
+import * as v153 from "./.verify/ctr07_finish_lca_bst/harness";
+import * as v154 from "./.verify/cty01_finish_reports_map__filter_per_id/harness";
+import * as v155 from "./.verify/cty01_finish_reports_map/harness";
+import * as v156 from "./.verify/cty02_fix_self_manager__known_safe/harness";
+import * as v157 from "./.verify/cty02_fix_self_manager/harness";
+import * as v158 from "./.verify/cty03_finish_headcount__reverse_level_order/harness";
+import * as v159 from "./.verify/cty03_finish_headcount/harness";
+import * as v160 from "./.verify/nc01_contains_duplicate__sorting/harness";
+import * as v161 from "./.verify/nc01_contains_duplicate/harness";
+import * as v162 from "./.verify/nc02_valid_anagram__sorting/harness";
+import * as v163 from "./.verify/nc02_valid_anagram/harness";
+import * as v164 from "./.verify/nc03_two_sum__sorted_two_pointer/harness";
+import * as v165 from "./.verify/nc03_two_sum/harness";
+import * as v166 from "./.verify/nc04_group_anagrams__sorted_key/harness";
+import * as v167 from "./.verify/nc04_group_anagrams/harness";
+import * as v168 from "./.verify/nc05_top_k_frequent__sorting/harness";
+import * as v169 from "./.verify/nc05_top_k_frequent/harness";
+import * as v170 from "./.verify/nc06_product_except_self__brute_force/harness";
+import * as v171 from "./.verify/nc06_product_except_self/harness";
+import * as v172 from "./.verify/nc07_longest_consecutive__sorting/harness";
+import * as v173 from "./.verify/nc07_longest_consecutive/harness";
+import * as v174 from "./.verify/nc08_valid_palindrome__cleaned_reverse/harness";
+import * as v175 from "./.verify/nc08_valid_palindrome/harness";
+import * as v176 from "./.verify/nc09_two_sum_sorted__binary_search/harness";
+import * as v177 from "./.verify/nc09_two_sum_sorted/harness";
+import * as v178 from "./.verify/nc100_edit_distance__memoised/harness";
+import * as v179 from "./.verify/nc100_edit_distance/harness";
+import * as v180 from "./.verify/nc101_burst_balloons__bottom_up/harness";
+import * as v181 from "./.verify/nc101_burst_balloons/harness";
+import * as v182 from "./.verify/nc102_regular_expression_matching__no_cache/harness";
+import * as v183 from "./.verify/nc102_regular_expression_matching/harness";
+import * as v184 from "./.verify/nc103_implement_trie__prefix_set/harness";
+import * as v185 from "./.verify/nc103_implement_trie/harness";
+import * as v186 from "./.verify/nc104_word_dictionary__by_length/harness";
+import * as v187 from "./.verify/nc104_word_dictionary/harness";
+import * as v188 from "./.verify/nc105_word_search_ii__each_word/harness";
+import * as v189 from "./.verify/nc105_word_search_ii/harness";
+import * as v190 from "./.verify/nc106_number_of_islands__union_find/harness";
+import * as v191 from "./.verify/nc106_number_of_islands/harness";
+import * as v192 from "./.verify/nc107_clone_graph__depth_first/harness";
+import * as v193 from "./.verify/nc107_clone_graph/harness";
+import * as v194 from "./.verify/nc108_max_area_of_island__breadth_first/harness";
+import * as v195 from "./.verify/nc108_max_area_of_island/harness";
+import * as v196 from "./.verify/nc109_pacific_atlantic__from_each_cell/harness";
+import * as v197 from "./.verify/nc109_pacific_atlantic/harness";
+import * as v198 from "./.verify/nc10_three_sum__brute_force/harness";
+import * as v199 from "./.verify/nc10_three_sum/harness";
+import * as v200 from "./.verify/nc110_surrounded_regions__per_region/harness";
+import * as v201 from "./.verify/nc110_surrounded_regions/harness";
+import * as v202 from "./.verify/nc111_rotting_oranges__simulate_minutes/harness";
+import * as v203 from "./.verify/nc111_rotting_oranges/harness";
+import * as v204 from "./.verify/nc112_walls_and_gates__from_each_room/harness";
+import * as v205 from "./.verify/nc112_walls_and_gates/harness";
+import * as v206 from "./.verify/nc113_course_schedule__dfs_colours/harness";
+import * as v207 from "./.verify/nc113_course_schedule/harness";
+import * as v208 from "./.verify/nc114_course_schedule_ii__dfs_postorder/harness";
+import * as v209 from "./.verify/nc114_course_schedule_ii/harness";
+import * as v210 from "./.verify/nc115_redundant_connection__by_removal/harness";
+import * as v211 from "./.verify/nc115_redundant_connection/harness";
+import * as v212 from "./.verify/nc116_connected_components__by_traversal/harness";
+import * as v213 from "./.verify/nc116_connected_components/harness";
+import * as v214 from "./.verify/nc117_graph_valid_tree__union_find/harness";
+import * as v215 from "./.verify/nc117_graph_valid_tree/harness";
+import * as v216 from "./.verify/nc118_word_ladder__compare_pairs/harness";
+import * as v217 from "./.verify/nc118_word_ladder/harness";
+import * as v218 from "./.verify/nc119_reconstruct_itinerary__backtracking/harness";
+import * as v219 from "./.verify/nc119_reconstruct_itinerary/harness";
+import * as v220 from "./.verify/nc11_container_water__brute_force/harness";
+import * as v221 from "./.verify/nc11_container_water/harness";
+import * as v222 from "./.verify/nc120_min_cost_connect_points__kruskal/harness";
+import * as v223 from "./.verify/nc120_min_cost_connect_points/harness";
+import * as v224 from "./.verify/nc121_network_delay_time__bellman_ford/harness";
+import * as v225 from "./.verify/nc121_network_delay_time/harness";
+import * as v226 from "./.verify/nc122_swim_in_water__binary_search/harness";
+import * as v227 from "./.verify/nc122_swim_in_water/harness";
+import * as v228 from "./.verify/nc123_alien_dictionary__dfs_postorder/harness";
+import * as v229 from "./.verify/nc123_alien_dictionary/harness";
+import * as v230 from "./.verify/nc124_cheapest_flights__breadth_first/harness";
+import * as v231 from "./.verify/nc124_cheapest_flights/harness";
+import * as v232 from "./.verify/nc125_reverse_linked_list__by_recursion/harness";
+import * as v233 from "./.verify/nc125_reverse_linked_list/harness";
+import * as v234 from "./.verify/nc126_merge_two_sorted_lists__by_recursion/harness";
+import * as v235 from "./.verify/nc126_merge_two_sorted_lists/harness";
+import * as v236 from "./.verify/nc127_reorder_list__via_array/harness";
+import * as v237 from "./.verify/nc127_reorder_list/harness";
+import * as v238 from "./.verify/nc128_remove_nth_from_end__by_length/harness";
+import * as v239 from "./.verify/nc128_remove_nth_from_end/harness";
+import * as v240 from "./.verify/nc129_copy_random_list__interleaved/harness";
+import * as v241 from "./.verify/nc129_copy_random_list/harness";
+import * as v242 from "./.verify/nc12_best_time_stock__brute_force/harness";
+import * as v243 from "./.verify/nc12_best_time_stock/harness";
+import * as v244 from "./.verify/nc130_add_two_numbers__via_digits_array/harness";
+import * as v245 from "./.verify/nc130_add_two_numbers/harness";
+import * as v246 from "./.verify/nc131_linked_list_cycle__seen_set/harness";
+import * as v247 from "./.verify/nc131_linked_list_cycle/harness";
+import * as v248 from "./.verify/nc132_find_the_duplicate__counting/harness";
+import * as v249 from "./.verify/nc132_find_the_duplicate/harness";
+import * as v250 from "./.verify/nc133_lru_cache/harness";
+import * as v251 from "./.verify/nc133_lru_cache__linked_nodes/harness";
+import * as v252 from "./.verify/nc134_merge_k_sorted_lists__smallest_head/harness";
+import * as v253 from "./.verify/nc134_merge_k_sorted_lists/harness";
+import * as v254 from "./.verify/nc135_reverse_k_group__count_first/harness";
+import * as v255 from "./.verify/nc135_reverse_k_group/harness";
+import * as v256 from "./.verify/nc136_invert_binary_tree__by_rebuilding/harness";
+import * as v257 from "./.verify/nc136_invert_binary_tree/harness";
+import * as v258 from "./.verify/nc137_maximum_depth__by_levels/harness";
+import * as v259 from "./.verify/nc137_maximum_depth/harness";
+import * as v260 from "./.verify/nc138_diameter_of_binary_tree__height_per_node/harness";
+import * as v261 from "./.verify/nc138_diameter_of_binary_tree/harness";
+import * as v262 from "./.verify/nc139_balanced_binary_tree__height_per_node/harness";
+import * as v263 from "./.verify/nc139_balanced_binary_tree/harness";
+import * as v264 from "./.verify/nc13_longest_substring__index_scan/harness";
+import * as v265 from "./.verify/nc13_longest_substring/harness";
+import * as v266 from "./.verify/nc140_same_tree__by_serialising/harness";
+import * as v267 from "./.verify/nc140_same_tree/harness";
+import * as v268 from "./.verify/nc141_subtree_of_another_tree/harness";
+import * as v269 from "./.verify/nc141_subtree_of_another_tree__by_serialising/harness";
+import * as v270 from "./.verify/nc142_lowest_common_ancestor_bst__by_paths/harness";
+import * as v271 from "./.verify/nc142_lowest_common_ancestor_bst/harness";
+import * as v272 from "./.verify/nc143_level_order_traversal__by_depth/harness";
+import * as v273 from "./.verify/nc143_level_order_traversal/harness";
+import * as v274 from "./.verify/nc144_right_side_view__right_first/harness";
+import * as v275 from "./.verify/nc144_right_side_view/harness";
+import * as v276 from "./.verify/nc145_count_good_nodes__by_path/harness";
+import * as v277 from "./.verify/nc145_count_good_nodes/harness";
+import * as v278 from "./.verify/nc146_validate_bst__in_order/harness";
+import * as v279 from "./.verify/nc146_validate_bst/harness";
+import * as v280 from "./.verify/nc147_kth_smallest_bst__by_counting/harness";
+import * as v281 from "./.verify/nc147_kth_smallest_bst/harness";
+import * as v282 from "./.verify/nc148_build_tree_preorder_inorder/harness";
+import * as v283 from "./.verify/nc148_build_tree_preorder_inorder__by_bounds/harness";
+import * as v284 from "./.verify/nc149_max_path_sum__all_paths/harness";
+import * as v285 from "./.verify/nc149_max_path_sum/harness";
+import * as v286 from "./.verify/nc14_character_replacement__per_character/harness";
+import * as v287 from "./.verify/nc14_character_replacement/harness";
+import * as v288 from "./.verify/nc150_serialize_deserialize__post_order/harness";
+import * as v289 from "./.verify/nc150_serialize_deserialize/harness";
+import * as v290 from "./.verify/nc15_permutation_in_string__sorted_windows/harness";
+import * as v291 from "./.verify/nc15_permutation_in_string/harness";
+import * as v292 from "./.verify/nc16_valid_parentheses__reduction/harness";
+import * as v293 from "./.verify/nc16_valid_parentheses/harness";
+import * as v294 from "./.verify/nc17_min_stack__pair_stack/harness";
+import * as v295 from "./.verify/nc17_min_stack/harness";
+import * as v296 from "./.verify/nc18_daily_temperatures__brute_force/harness";
+import * as v297 from "./.verify/nc18_daily_temperatures/harness";
+import * as v298 from "./.verify/nc19_binary_search__recursive/harness";
+import * as v299 from "./.verify/nc19_binary_search/harness";
+import * as v300 from "./.verify/nc20_find_min_rotated__linear_scan/harness";
+import * as v301 from "./.verify/nc20_find_min_rotated/harness";
+import * as v302 from "./.verify/nc21_search_rotated__find_pivot/harness";
+import * as v303 from "./.verify/nc21_search_rotated/harness";
+import * as v304 from "./.verify/nc22_encode_decode__escaping/harness";
+import * as v305 from "./.verify/nc22_encode_decode/harness";
+import * as v306 from "./.verify/nc23_valid_sudoku__by_unit/harness";
+import * as v307 from "./.verify/nc23_valid_sudoku/harness";
+import * as v308 from "./.verify/nc24_trapping_rain_water__prefix_maxima/harness";
+import * as v309 from "./.verify/nc24_trapping_rain_water/harness";
+import * as v310 from "./.verify/nc25_min_window_substring__filtered_positions/harness";
+import * as v311 from "./.verify/nc25_min_window_substring/harness";
+import * as v312 from "./.verify/nc26_sliding_window_maximum__brute_force/harness";
+import * as v313 from "./.verify/nc26_sliding_window_maximum__monotonic_deque/harness";
+import * as v314 from "./.verify/nc26_sliding_window_maximum/harness";
+import * as v315 from "./.verify/nc27_eval_rpn__recursive/harness";
+import * as v316 from "./.verify/nc27_eval_rpn/harness";
+import * as v317 from "./.verify/nc28_generate_parentheses__by_composition/harness";
+import * as v318 from "./.verify/nc28_generate_parentheses/harness";
+import * as v319 from "./.verify/nc29_car_fleet__pairwise/harness";
+import * as v320 from "./.verify/nc29_car_fleet/harness";
+import * as v321 from "./.verify/nc30_largest_rectangle__expand_from_each_bar/harness";
+import * as v322 from "./.verify/nc30_largest_rectangle/harness";
+import * as v323 from "./.verify/nc31_search_2d_matrix__staircase/harness";
+import * as v324 from "./.verify/nc31_search_2d_matrix/harness";
+import * as v325 from "./.verify/nc32_koko_bananas__linear_scan/harness";
+import * as v326 from "./.verify/nc32_koko_bananas/harness";
+import * as v327 from "./.verify/nc33_time_map__linear_scan/harness";
+import * as v328 from "./.verify/nc33_time_map/harness";
+import * as v329 from "./.verify/nc34_median_two_sorted__concat_sort/harness";
+import * as v330 from "./.verify/nc34_median_two_sorted/harness";
+import * as v331 from "./.verify/nc34_median_two_sorted__partition_search/harness";
+import * as v332 from "./.verify/nc35_insert_interval__merge_after_append/harness";
+import * as v333 from "./.verify/nc35_insert_interval/harness";
+import * as v334 from "./.verify/nc36_merge_intervals__sweep_counts/harness";
+import * as v335 from "./.verify/nc36_merge_intervals/harness";
+import * as v336 from "./.verify/nc37_non_overlapping__by_start/harness";
+import * as v337 from "./.verify/nc37_non_overlapping/harness";
+import * as v338 from "./.verify/nc38_meeting_rooms__pairwise/harness";
+import * as v339 from "./.verify/nc38_meeting_rooms/harness";
+import * as v340 from "./.verify/nc39_meeting_rooms_ii__count_at_each_start/harness";
+import * as v341 from "./.verify/nc39_meeting_rooms_ii/harness";
+import * as v342 from "./.verify/nc40_min_interval/harness";
+import * as v343 from "./.verify/nc40_min_interval__offline_by_length/harness";
+import * as v344 from "./.verify/nc41_maximum_subarray__prefix_minimum/harness";
+import * as v345 from "./.verify/nc41_maximum_subarray/harness";
+import * as v346 from "./.verify/nc42_jump_game__backwards/harness";
+import * as v347 from "./.verify/nc42_jump_game/harness";
+import * as v348 from "./.verify/nc43_jump_game_ii__reverse_greedy/harness";
+import * as v349 from "./.verify/nc43_jump_game_ii/harness";
+import * as v350 from "./.verify/nc44_gas_station__try_each_start/harness";
+import * as v351 from "./.verify/nc44_gas_station/harness";
+import * as v352 from "./.verify/nc45_hand_of_straights__sorted_consume/harness";
+import * as v353 from "./.verify/nc45_hand_of_straights/harness";
+import * as v354 from "./.verify/nc46_merge_triplets__track_positions/harness";
+import * as v355 from "./.verify/nc46_merge_triplets/harness";
+import * as v356 from "./.verify/nc47_partition_labels__expand_end/harness";
+import * as v357 from "./.verify/nc47_partition_labels/harness";
+import * as v358 from "./.verify/nc48_valid_parenthesis_string__two_passes/harness";
+import * as v359 from "./.verify/nc48_valid_parenthesis_string/harness";
+import * as v360 from "./.verify/nc49_single_number__sum_of_uniques/harness";
+import * as v361 from "./.verify/nc49_single_number/harness";
+import * as v362 from "./.verify/nc50_number_of_one_bits__shift_and_test/harness";
+import * as v363 from "./.verify/nc50_number_of_one_bits/harness";
+import * as v364 from "./.verify/nc51_counting_bits__popcount_each/harness";
+import * as v365 from "./.verify/nc51_counting_bits/harness";
+import * as v366 from "./.verify/nc52_reverse_bits__via_binary_string/harness";
+import * as v367 from "./.verify/nc52_reverse_bits/harness";
+import * as v368 from "./.verify/nc53_missing_number__gauss_sum/harness";
+import * as v369 from "./.verify/nc53_missing_number/harness";
+import * as v370 from "./.verify/nc54_sum_of_two_integers__full_adder/harness";
+import * as v371 from "./.verify/nc54_sum_of_two_integers/harness";
+import * as v372 from "./.verify/nc55_reverse_integer__via_string/harness";
+import * as v373 from "./.verify/nc55_reverse_integer/harness";
+import * as v374 from "./.verify/nc56_rotate_image__by_index/harness";
+import * as v375 from "./.verify/nc56_rotate_image/harness";
+import * as v376 from "./.verify/nc57_spiral_matrix/harness";
+import * as v377 from "./.verify/nc57_spiral_matrix__boundaries/harness";
+import * as v378 from "./.verify/nc58_set_matrix_zeroes__by_scanning/harness";
+import * as v379 from "./.verify/nc58_set_matrix_zeroes/harness";
+import * as v380 from "./.verify/nc59_happy_number__floyd_cycle/harness";
+import * as v381 from "./.verify/nc59_happy_number/harness";
+import * as v382 from "./.verify/nc60_plus_one__via_number/harness";
+import * as v383 from "./.verify/nc60_plus_one/harness";
+import * as v384 from "./.verify/nc61_pow__repeated_multiplication/harness";
+import * as v385 from "./.verify/nc61_pow/harness";
+import * as v386 from "./.verify/nc62_multiply_strings__partial_sums/harness";
+import * as v387 from "./.verify/nc62_multiply_strings/harness";
+import * as v388 from "./.verify/nc63_detect_squares__by_side_length/harness";
+import * as v389 from "./.verify/nc63_detect_squares/harness";
+import * as v390 from "./.verify/nc64_climbing_stairs__memoised/harness";
+import * as v391 from "./.verify/nc64_climbing_stairs/harness";
+import * as v392 from "./.verify/nc65_min_cost_climbing_stairs__from_the_top/harness";
+import * as v393 from "./.verify/nc65_min_cost_climbing_stairs/harness";
+import * as v394 from "./.verify/nc66_house_robber__memoised/harness";
+import * as v395 from "./.verify/nc66_house_robber/harness";
+import * as v396 from "./.verify/nc67_house_robber_ii__both_at_once/harness";
+import * as v397 from "./.verify/nc67_house_robber_ii/harness";
+import * as v398 from "./.verify/nc68_longest_palindrome__brute_force/harness";
+import * as v399 from "./.verify/nc68_longest_palindrome/harness";
+import * as v400 from "./.verify/nc69_palindromic_substrings__dp_table/harness";
+import * as v401 from "./.verify/nc69_palindromic_substrings/harness";
+import * as v402 from "./.verify/nc70_decode_ways__memoised/harness";
+import * as v403 from "./.verify/nc70_decode_ways/harness";
+import * as v404 from "./.verify/nc71_coin_change__breadth_first/harness";
+import * as v405 from "./.verify/nc71_coin_change/harness";
+import * as v406 from "./.verify/nc72_maximum_product_subarray__prefix_and_suffix/harness";
+import * as v407 from "./.verify/nc72_maximum_product_subarray/harness";
+import * as v408 from "./.verify/nc73_word_break__memoised/harness";
+import * as v409 from "./.verify/nc73_word_break/harness";
+import * as v410 from "./.verify/nc74_longest_increasing_subsequence/harness";
+import * as v411 from "./.verify/nc74_longest_increasing_subsequence__patience/harness";
+import * as v412 from "./.verify/nc75_partition_equal_subset__memoised/harness";
+import * as v413 from "./.verify/nc75_partition_equal_subset/harness";
+import * as v414 from "./.verify/nc76_kth_largest_stream__keep_everything/harness";
+import * as v415 from "./.verify/nc76_kth_largest_stream/harness";
+import * as v416 from "./.verify/nc77_last_stone_weight__find_max_each_round/harness";
+import * as v417 from "./.verify/nc77_last_stone_weight/harness";
+import * as v418 from "./.verify/nc78_k_closest_points/harness";
+import * as v419 from "./.verify/nc78_k_closest_points__select_k_times/harness";
+import * as v420 from "./.verify/nc79_kth_largest_array/harness";
+import * as v421 from "./.verify/nc79_kth_largest_array__quickselect/harness";
+import * as v422 from "./.verify/nc80_task_scheduler__simulate/harness";
+import * as v423 from "./.verify/nc80_task_scheduler/harness";
+import * as v424 from "./.verify/nc81_design_twitter/harness";
+import * as v425 from "./.verify/nc81_design_twitter__merge_per_user/harness";
+import * as v426 from "./.verify/nc82_find_median_stream__sorted_list/harness";
+import * as v427 from "./.verify/nc82_find_median_stream/harness";
+import * as v428 from "./.verify/nc83_subsets__bitmask/harness";
+import * as v429 from "./.verify/nc83_subsets/harness";
+import * as v430 from "./.verify/nc84_combination_sum__by_target/harness";
+import * as v431 from "./.verify/nc84_combination_sum/harness";
+import * as v432 from "./.verify/nc85_permutations__insert_everywhere/harness";
+import * as v433 from "./.verify/nc85_permutations/harness";
+import * as v434 from "./.verify/nc86_subsets_ii__by_counts/harness";
+import * as v435 from "./.verify/nc86_subsets_ii/harness";
+import * as v436 from "./.verify/nc87_combination_sum_ii__dedupe_at_the_end/harness";
+import * as v437 from "./.verify/nc87_combination_sum_ii/harness";
+import * as v438 from "./.verify/nc88_word_search/harness";
+import * as v439 from "./.verify/nc88_word_search__prune_by_counts/harness";
+import * as v440 from "./.verify/nc89_palindrome_partitioning/harness";
+import * as v441 from "./.verify/nc89_palindrome_partitioning__with_table/harness";
+import * as v442 from "./.verify/nc90_letter_combinations__iterative_product/harness";
+import * as v443 from "./.verify/nc90_letter_combinations/harness";
+import * as v444 from "./.verify/nc91_n_queens__filter_permutations/harness";
+import * as v445 from "./.verify/nc91_n_queens/harness";
+import * as v446 from "./.verify/nc92_unique_paths/harness";
+import * as v447 from "./.verify/nc92_unique_paths__pascal/harness";
+import * as v448 from "./.verify/nc93_longest_common_subsequence__memoised/harness";
+import * as v449 from "./.verify/nc93_longest_common_subsequence/harness";
+import * as v450 from "./.verify/nc94_coin_change_ii__by_coin_recursion/harness";
+import * as v451 from "./.verify/nc94_coin_change_ii/harness";
+import * as v452 from "./.verify/nc95_target_sum/harness";
+import * as v453 from "./.verify/nc95_target_sum__as_subset_sum/harness";
+import * as v454 from "./.verify/nc96_stock_with_cooldown__memoised/harness";
+import * as v455 from "./.verify/nc96_stock_with_cooldown/harness";
+import * as v456 from "./.verify/nc97_interleaving_string/harness";
+import * as v457 from "./.verify/nc97_interleaving_string__rolling_row/harness";
+import * as v458 from "./.verify/nc98_longest_increasing_path__by_value_order/harness";
+import * as v459 from "./.verify/nc98_longest_increasing_path/harness";
+import * as v460 from "./.verify/nc99_distinct_subsequences__memoised/harness";
+import * as v461 from "./.verify/nc99_distinct_subsequences/harness";
+import * as v462 from "./.verify/tsf01_running_totals/harness";
+import * as v463 from "./.verify/tsf01_running_totals__map_closure/harness";
+import * as v464 from "./.verify/tsf02_score_label__assign_then_return/harness";
+import * as v465 from "./.verify/tsf02_score_label/harness";
+import * as v466 from "./.verify/tsf03_counter__class/harness";
+import * as v467 from "./.verify/tsf03_counter/harness";
+import * as v468 from "./.verify/tsf04_grid_neighbors__loop/harness";
+import * as v469 from "./.verify/tsf04_grid_neighbors/harness";
+import * as v470 from "./.verify/tsf05_describe_user__plain_access/harness";
+import * as v471 from "./.verify/tsf05_describe_user/harness";
+import * as v472 from "./.verify/tsf06_rows_to_records__loop/harness";
+import * as v473 from "./.verify/tsf06_rows_to_records/harness";
+import * as v474 from "./.verify/tsf07_top_scores__pick_max/harness";
+import * as v475 from "./.verify/tsf07_top_scores/harness";
+import * as v476 from "./.verify/tsf08_order_summary__single_loop/harness";
+import * as v477 from "./.verify/tsf08_order_summary/harness";
+import * as v478 from "./.verify/tsf09_group_by__reduce/harness";
+import * as v479 from "./.verify/tsf09_group_by/harness";
+import * as v480 from "./.verify/tsf10_word_counts__plain_object/harness";
+import * as v481 from "./.verify/tsf10_word_counts/harness";
+import * as v482 from "./.verify/tsf11_dedupe__index_of/harness";
+import * as v483 from "./.verify/tsf11_dedupe/harness";
+import * as v484 from "./.verify/tsf12_merge_settings__explicit_fields/harness";
+import * as v485 from "./.verify/tsf12_merge_settings/harness";
+import * as v486 from "./.verify/tsf13_next_light__switch/harness";
+import * as v487 from "./.verify/tsf13_next_light/harness";
+import * as v488 from "./.verify/tsf14_parse_command__handler_table/harness";
+import * as v489 from "./.verify/tsf14_parse_command/harness";
+import * as v490 from "./.verify/tsf15_parse_config__rule_table/harness";
+import * as v491 from "./.verify/tsf15_parse_config/harness";
 import * as s0 from "./.verify/amp10_snake_bite__starter/harness";
 import * as s1 from "./.verify/amp11_snake_scores__starter/harness";
 import * as s2 from "./.verify/amp12_snake_render__starter/harness";
@@ -549,46 +547,45 @@ import * as s50 from "./.verify/amp8_snake_turn__starter/harness";
 import * as s51 from "./.verify/amp9_snake_move__starter/harness";
 import * as s52 from "./.verify/cbs01_fix_never_ends__starter/harness";
 import * as s53 from "./.verify/cbs02_fix_misses_last__starter/harness";
-import * as s54 from "./.verify/cbs03_finish_first_position__starter/harness";
-import * as s55 from "./.verify/cbs04_fix_insert_position__starter/harness";
-import * as s56 from "./.verify/cbs05_finish_min_rotated__starter/harness";
-import * as s57 from "./.verify/cbs06_fix_search_rotated__starter/harness";
-import * as s58 from "./.verify/cbs07_finish_koko__starter/harness";
-import * as s59 from "./.verify/cll01_fix_reverse_list__starter/harness";
-import * as s60 from "./.verify/cll02_finish_merge_lists__starter/harness";
-import * as s61 from "./.verify/cll03_fix_remove_nth__starter/harness";
-import * as s62 from "./.verify/cll04_fix_cycle_check__starter/harness";
-import * as s63 from "./.verify/crv01_finish_type_of__starter/harness";
-import * as s64 from "./.verify/crv02_fix_count_leaves__starter/harness";
-import * as s65 from "./.verify/crv03_finish_stringify_arrays__starter/harness";
-import * as s66 from "./.verify/csn01_fix_move_mutates__starter/harness";
-import * as s67 from "./.verify/csn02_fix_step_reverse__starter/harness";
-import * as s68 from "./.verify/csn03_finish_step_bite__starter/harness";
-import * as s69 from "./.verify/ctr01_fix_invert_tree__starter/harness";
-import * as s70 from "./.verify/ctr02_fix_max_depth__starter/harness";
-import * as s71 from "./.verify/ctr03_finish_depth_by_levels__starter/harness";
-import * as s72 from "./.verify/ctr04_fix_same_tree__starter/harness";
-import * as s73 from "./.verify/ctr05_finish_level_order__starter/harness";
-import * as s74 from "./.verify/ctr06_fix_validate_bst__starter/harness";
-import * as s75 from "./.verify/ctr07_finish_lca_bst__starter/harness";
-import * as s76 from "./.verify/cty01_finish_reports_map__starter/harness";
-import * as s77 from "./.verify/cty02_fix_self_manager__starter/harness";
-import * as s78 from "./.verify/cty03_finish_headcount__starter/harness";
-import * as s79 from "./.verify/tsf01_running_totals__starter/harness";
-import * as s80 from "./.verify/tsf02_score_label__starter/harness";
-import * as s81 from "./.verify/tsf03_counter__starter/harness";
-import * as s82 from "./.verify/tsf04_grid_neighbors__starter/harness";
-import * as s83 from "./.verify/tsf05_describe_user__starter/harness";
-import * as s84 from "./.verify/tsf06_rows_to_records__starter/harness";
-import * as s85 from "./.verify/tsf07_top_scores__starter/harness";
-import * as s86 from "./.verify/tsf08_order_summary__starter/harness";
-import * as s87 from "./.verify/tsf09_group_by__starter/harness";
-import * as s88 from "./.verify/tsf10_word_counts__starter/harness";
-import * as s89 from "./.verify/tsf11_dedupe__starter/harness";
-import * as s90 from "./.verify/tsf12_merge_settings__starter/harness";
-import * as s91 from "./.verify/tsf13_next_light__starter/harness";
-import * as s92 from "./.verify/tsf14_parse_command__starter/harness";
-import * as s93 from "./.verify/tsf15_parse_config__starter/harness";
+import * as s54 from "./.verify/cbs04_fix_insert_position__starter/harness";
+import * as s55 from "./.verify/cbs05_finish_min_rotated__starter/harness";
+import * as s56 from "./.verify/cbs06_fix_search_rotated__starter/harness";
+import * as s57 from "./.verify/cbs07_finish_koko__starter/harness";
+import * as s58 from "./.verify/cll01_fix_reverse_list__starter/harness";
+import * as s59 from "./.verify/cll02_finish_merge_lists__starter/harness";
+import * as s60 from "./.verify/cll03_fix_remove_nth__starter/harness";
+import * as s61 from "./.verify/cll04_fix_cycle_check__starter/harness";
+import * as s62 from "./.verify/crv01_finish_type_of__starter/harness";
+import * as s63 from "./.verify/crv02_fix_count_leaves__starter/harness";
+import * as s64 from "./.verify/crv03_finish_stringify_arrays__starter/harness";
+import * as s65 from "./.verify/csn01_fix_move_mutates__starter/harness";
+import * as s66 from "./.verify/csn02_fix_step_reverse__starter/harness";
+import * as s67 from "./.verify/csn03_finish_step_bite__starter/harness";
+import * as s68 from "./.verify/ctr01_fix_invert_tree__starter/harness";
+import * as s69 from "./.verify/ctr02_fix_max_depth__starter/harness";
+import * as s70 from "./.verify/ctr03_finish_depth_by_levels__starter/harness";
+import * as s71 from "./.verify/ctr04_fix_same_tree__starter/harness";
+import * as s72 from "./.verify/ctr05_finish_level_order__starter/harness";
+import * as s73 from "./.verify/ctr06_fix_validate_bst__starter/harness";
+import * as s74 from "./.verify/ctr07_finish_lca_bst__starter/harness";
+import * as s75 from "./.verify/cty01_finish_reports_map__starter/harness";
+import * as s76 from "./.verify/cty02_fix_self_manager__starter/harness";
+import * as s77 from "./.verify/cty03_finish_headcount__starter/harness";
+import * as s78 from "./.verify/tsf01_running_totals__starter/harness";
+import * as s79 from "./.verify/tsf02_score_label__starter/harness";
+import * as s80 from "./.verify/tsf03_counter__starter/harness";
+import * as s81 from "./.verify/tsf04_grid_neighbors__starter/harness";
+import * as s82 from "./.verify/tsf05_describe_user__starter/harness";
+import * as s83 from "./.verify/tsf06_rows_to_records__starter/harness";
+import * as s84 from "./.verify/tsf07_top_scores__starter/harness";
+import * as s85 from "./.verify/tsf08_order_summary__starter/harness";
+import * as s86 from "./.verify/tsf09_group_by__starter/harness";
+import * as s87 from "./.verify/tsf10_word_counts__starter/harness";
+import * as s88 from "./.verify/tsf11_dedupe__starter/harness";
+import * as s89 from "./.verify/tsf12_merge_settings__starter/harness";
+import * as s90 from "./.verify/tsf13_next_light__starter/harness";
+import * as s91 from "./.verify/tsf14_parse_command__starter/harness";
+import * as s92 from "./.verify/tsf15_parse_config__starter/harness";
 import * as fb0 from "./.verify/amp14_swap_kth_head/harness";
 import * as ft0 from "./.verify/amp14_swap_kth_head__constant-space__followup__amp14_swap_kth_head/harness";
 import * as ff0_0 from "./.verify/amp14_swap_kth_head__constant-space__followup__amp14_swap_kth_head__node_array/harness";
@@ -731,389 +728,387 @@ const VARIANTS: [string, string, () => Case[], boolean][] = [
   ["cbs01_fix_never_ends", "Iterative Binary Search", v108.run, true],
   ["cbs02_fix_misses_last", "Half-Open Range", v109.run, false],
   ["cbs02_fix_misses_last", "Closed Range", v110.run, true],
-  ["cbs03_finish_first_position", "Record and Keep Looking Left", v111.run, false],
-  ["cbs03_finish_first_position", "Lower Bound", v112.run, true],
-  ["cbs04_fix_insert_position", "Closed Range", v113.run, false],
-  ["cbs04_fix_insert_position", "Half-Open Lower Bound", v114.run, true],
-  ["cbs05_finish_min_rotated", "Linear Scan", v115.run, false],
-  ["cbs05_finish_min_rotated", "Compare With the Right End", v116.run, true],
-  ["cbs06_fix_search_rotated", "Find the Pivot, Then Search", v117.run, false],
-  ["cbs06_fix_search_rotated", "One Pass, Sorted Half", v118.run, true],
-  ["cbs07_finish_koko", "Try Every Speed", v119.run, false],
-  ["cbs07_finish_koko", "Binary Search on the Answer", v120.run, true],
-  ["cll01_fix_reverse_list", "Recursion", v121.run, false],
-  ["cll01_fix_reverse_list", "Three Pointers", v122.run, true],
-  ["cll01_fix_reverse_list", "Tail Recursion", v123.run, false],
-  ["cll02_finish_merge_lists", "Recursion", v124.run, false],
-  ["cll02_finish_merge_lists", "Dummy Head and Tail", v125.run, true],
-  ["cll03_fix_remove_nth", "Count, Then Walk", v126.run, false],
-  ["cll03_fix_remove_nth", "Two Pointers With a Gap", v127.run, true],
-  ["cll04_fix_cycle_check", "Set of Seen Nodes", v128.run, false],
-  ["cll04_fix_cycle_check", "Fast and Slow Pointers", v129.run, true],
-  ["crv01_finish_type_of", "Built-in Type Tag", v130.run, false],
-  ["crv01_finish_type_of", "Type Dispatch", v131.run, true],
-  ["crv02_fix_count_leaves", "Explicit Stack", v132.run, false],
-  ["crv02_fix_count_leaves", "Recursion over Values", v133.run, true],
-  ["crv03_finish_stringify_arrays", "Recursion with a Loop", v134.run, false],
-  ["crv03_finish_stringify_arrays", "Recursion over Values", v135.run, true],
-  ["csn01_fix_move_mutates", "Build New Arrays", v136.run, false],
-  ["csn01_fix_move_mutates", "Copy, Then Push and Pop", v137.run, true],
-  ["csn02_fix_step_reverse", "Same Axis Test and Occupancy Set", v138.run, false],
-  ["csn02_fix_step_reverse", "Delta and Opposite Tables", v139.run, true],
-  ["csn03_finish_step_bite", "Occupancy Set", v140.run, false],
-  ["csn03_finish_step_bite", "Check the Body After the Move", v141.run, true],
-  ["ctr01_fix_invert_tree", "Queue, Swap Each Node", v142.run, false],
-  ["ctr01_fix_invert_tree", "Recursion With a Saved Child", v143.run, true],
-  ["ctr02_fix_max_depth", "Explicit Stack", v144.run, false],
-  ["ctr02_fix_max_depth", "Recursion", v145.run, true],
-  ["ctr03_finish_depth_by_levels", "Recursion", v146.run, false],
-  ["ctr03_finish_depth_by_levels", "Level by Level", v147.run, true],
-  ["ctr04_fix_same_tree", "Stack of Pairs", v148.run, false],
-  ["ctr04_fix_same_tree", "Recursion", v149.run, true],
-  ["ctr05_finish_level_order", "Depth-First, Filed by Depth", v150.run, false],
-  ["ctr05_finish_level_order", "Queue With Level Size", v151.run, true],
-  ["ctr06_fix_validate_bst", "In-Order Walk", v152.run, false],
-  ["ctr06_fix_validate_bst", "Range Check", v153.run, true],
-  ["ctr07_finish_lca_bst", "Loop", v154.run, false],
-  ["ctr07_finish_lca_bst", "Recursion on the Ordering", v155.run, true],
-  ["cty01_finish_reports_map", "Filter per Employee", v156.run, false],
-  ["cty01_finish_reports_map", "Hash Map of Lists", v157.run, true],
-  ["cty02_fix_self_manager", "Seen Set with Known-Safe Ids", v158.run, false],
-  ["cty02_fix_self_manager", "Set of Seen Ids", v159.run, true],
-  ["cty03_finish_headcount", "Reverse Level Order", v160.run, false],
-  ["cty03_finish_headcount", "Depth-First Search", v161.run, true],
-  ["nc01_contains_duplicate", "Sorting", v162.run, false],
-  ["nc01_contains_duplicate", "Hash Set", v163.run, true],
-  ["nc02_valid_anagram", "Sorting", v164.run, false],
-  ["nc02_valid_anagram", "Count Map", v165.run, true],
-  ["nc03_two_sum", "Sort + Two Pointers", v166.run, false],
-  ["nc03_two_sum", "Hash Map", v167.run, true],
-  ["nc04_group_anagrams", "Sorted Key", v168.run, false],
-  ["nc04_group_anagrams", "Count Key", v169.run, true],
-  ["nc05_top_k_frequent", "Sorting", v170.run, false],
-  ["nc05_top_k_frequent", "Bucket Sort", v171.run, true],
-  ["nc06_product_except_self", "Brute Force", v172.run, false],
-  ["nc06_product_except_self", "Prefix & Suffix Products", v173.run, true],
-  ["nc07_longest_consecutive", "Sorting", v174.run, false],
-  ["nc07_longest_consecutive", "Hash Set", v175.run, true],
-  ["nc08_valid_palindrome", "Nifty Python · Reverse", v176.run, false],
-  ["nc08_valid_palindrome", "Two Pointers", v177.run, true],
-  ["nc09_two_sum_sorted", "Binary Search", v178.run, false],
-  ["nc09_two_sum_sorted", "Two Pointers", v179.run, true],
-  ["nc100_edit_distance", "Top-Down Memo", v180.run, false],
-  ["nc100_edit_distance", "Space-Saving DP", v181.run, true],
-  ["nc101_burst_balloons", "Bottom-Up DP", v182.run, false],
-  ["nc101_burst_balloons", "Top-Down Memo", v183.run, true],
-  ["nc102_regular_expression_matching", "Recursion", v184.run, false],
-  ["nc102_regular_expression_matching", "Top-Down Memo", v185.run, true],
-  ["nc103_implement_trie", "Hash Set", v186.run, false],
-  ["nc103_implement_trie", "Trie", v187.run, true],
-  ["nc104_word_dictionary", "Brute Force", v188.run, false],
-  ["nc104_word_dictionary", "Trie", v189.run, true],
-  ["nc105_word_search_ii", "Backtracking", v190.run, false],
-  ["nc105_word_search_ii", "Trie", v191.run, true],
-  ["nc106_number_of_islands", "Union-Find", v192.run, false],
-  ["nc106_number_of_islands", "DFS", v193.run, true],
-  ["nc107_clone_graph", "DFS", v194.run, false],
-  ["nc107_clone_graph", "BFS", v195.run, true],
-  ["nc108_max_area_of_island", "BFS", v196.run, false],
-  ["nc108_max_area_of_island", "DFS", v197.run, true],
-  ["nc109_pacific_atlantic", "Brute Force", v198.run, false],
-  ["nc109_pacific_atlantic", "BFS", v199.run, true],
-  ["nc10_three_sum", "Brute Force", v200.run, false],
-  ["nc10_three_sum", "Sort + Two Pointers", v201.run, true],
-  ["nc110_surrounded_regions", "Per-Region DFS", v202.run, false],
-  ["nc110_surrounded_regions", "Boundary DFS", v203.run, true],
-  ["nc111_rotting_oranges", "Simulation", v204.run, false],
-  ["nc111_rotting_oranges", "Multi-Source BFS", v205.run, true],
-  ["nc112_walls_and_gates", "Brute Force", v206.run, false],
-  ["nc112_walls_and_gates", "Multi-Source BFS", v207.run, true],
-  ["nc113_course_schedule", "DFS Colouring", v208.run, false],
-  ["nc113_course_schedule", "Topological Sort", v209.run, true],
-  ["nc114_course_schedule_ii", "DFS Postorder", v210.run, false],
-  ["nc114_course_schedule_ii", "Topological Sort", v211.run, true],
-  ["nc115_redundant_connection", "Brute Force", v212.run, false],
-  ["nc115_redundant_connection", "Union-Find", v213.run, true],
-  ["nc116_connected_components", "DFS", v214.run, false],
-  ["nc116_connected_components", "Union-Find", v215.run, true],
-  ["nc117_graph_valid_tree", "Union-Find", v216.run, false],
-  ["nc117_graph_valid_tree", "DFS", v217.run, true],
-  ["nc118_word_ladder", "Brute Force", v218.run, false],
-  ["nc118_word_ladder", "BFS", v219.run, true],
-  ["nc119_reconstruct_itinerary", "Backtracking", v220.run, false],
-  ["nc119_reconstruct_itinerary", "Hierholzer", v221.run, true],
-  ["nc11_container_water", "Brute Force", v222.run, false],
-  ["nc11_container_water", "Two Pointers", v223.run, true],
-  ["nc120_min_cost_connect_points", "Kruskal", v224.run, false],
-  ["nc120_min_cost_connect_points", "Prim", v225.run, true],
-  ["nc121_network_delay_time", "Bellman-Ford", v226.run, false],
-  ["nc121_network_delay_time", "Dijkstra", v227.run, true],
-  ["nc122_swim_in_water", "Binary Search", v228.run, false],
-  ["nc122_swim_in_water", "Dijkstra", v229.run, true],
-  ["nc123_alien_dictionary", "DFS Topological Sort", v230.run, false],
-  ["nc123_alien_dictionary", "Topological Sort", v231.run, true],
-  ["nc124_cheapest_flights", "BFS", v232.run, false],
-  ["nc124_cheapest_flights", "Bellman-Ford", v233.run, true],
-  ["nc125_reverse_linked_list", "Recursion", v234.run, false],
-  ["nc125_reverse_linked_list", "Iterative", v235.run, true],
-  ["nc126_merge_two_sorted_lists", "Recursion", v236.run, false],
-  ["nc126_merge_two_sorted_lists", "Iterative", v237.run, true],
-  ["nc127_reorder_list", "Two Pointers", v238.run, false],
-  ["nc127_reorder_list", "Fast & Slow Pointers", v239.run, true],
-  ["nc128_remove_nth_from_end", "Two Pass", v240.run, false],
-  ["nc128_remove_nth_from_end", "Two Pointers", v241.run, true],
-  ["nc129_copy_random_list", "Interleaved Copies", v242.run, false],
-  ["nc129_copy_random_list", "Hash Map", v243.run, true],
-  ["nc12_best_time_stock", "Brute Force", v244.run, false],
-  ["nc12_best_time_stock", "Greedy", v245.run, true],
-  ["nc130_add_two_numbers", "Via Arrays", v246.run, false],
-  ["nc130_add_two_numbers", "Simulation", v247.run, true],
-  ["nc131_linked_list_cycle", "Hash Set", v248.run, false],
-  ["nc131_linked_list_cycle", "Fast & Slow Pointers", v249.run, true],
-  ["nc132_find_the_duplicate", "Binary Search", v250.run, false],
-  ["nc132_find_the_duplicate", "Fast & Slow Pointers", v251.run, true],
-  ["nc133_lru_cache", "Nifty Python · Dict Order", v252.run, true],
-  ["nc133_lru_cache", "Linked Nodes", v253.run, false],
-  ["nc134_merge_k_sorted_lists", "Smallest Head Scan", v254.run, false],
-  ["nc134_merge_k_sorted_lists", "Divide & Conquer", v255.run, true],
-  ["nc135_reverse_k_group", "Two Pass", v256.run, false],
-  ["nc135_reverse_k_group", "Linked List", v257.run, true],
-  ["nc136_invert_binary_tree", "Flatten & Rebuild", v258.run, false],
-  ["nc136_invert_binary_tree", "DFS", v259.run, true],
-  ["nc137_maximum_depth", "BFS", v260.run, false],
-  ["nc137_maximum_depth", "DFS", v261.run, true],
-  ["nc138_diameter_of_binary_tree", "Brute Force", v262.run, false],
-  ["nc138_diameter_of_binary_tree", "DFS", v263.run, true],
-  ["nc139_balanced_binary_tree", "Brute Force", v264.run, false],
-  ["nc139_balanced_binary_tree", "DFS", v265.run, true],
-  ["nc13_longest_substring", "Nifty Python · str.find", v266.run, false],
-  ["nc13_longest_substring", "Sliding Window", v267.run, true],
-  ["nc140_same_tree", "Serialisation", v268.run, false],
-  ["nc140_same_tree", "DFS", v269.run, true],
-  ["nc141_subtree_of_another_tree", "DFS", v270.run, true],
-  ["nc141_subtree_of_another_tree", "Serialisation", v271.run, false],
-  ["nc142_lowest_common_ancestor_bst", "Path Comparison", v272.run, false],
-  ["nc142_lowest_common_ancestor_bst", "BST Walk", v273.run, true],
-  ["nc143_level_order_traversal", "DFS", v274.run, false],
-  ["nc143_level_order_traversal", "BFS", v275.run, true],
-  ["nc144_right_side_view", "DFS", v276.run, false],
-  ["nc144_right_side_view", "BFS", v277.run, true],
-  ["nc145_count_good_nodes", "Full-Path DFS", v278.run, false],
-  ["nc145_count_good_nodes", "DFS", v279.run, true],
-  ["nc146_validate_bst", "In-Order Traversal", v280.run, false],
-  ["nc146_validate_bst", "DFS", v281.run, true],
-  ["nc147_kth_smallest_bst", "Subtree Counting", v282.run, false],
-  ["nc147_kth_smallest_bst", "Iterative In-Order", v283.run, true],
-  ["nc148_build_tree_preorder_inorder", "Recursion", v284.run, true],
-  ["nc148_build_tree_preorder_inorder", "Hash Map", v285.run, false],
-  ["nc149_max_path_sum", "Brute Force", v286.run, false],
-  ["nc149_max_path_sum", "DFS", v287.run, true],
-  ["nc14_character_replacement", "Per-Letter Window", v288.run, false],
-  ["nc14_character_replacement", "Sliding Window", v289.run, true],
-  ["nc150_serialize_deserialize", "Post-Order DFS", v290.run, false],
-  ["nc150_serialize_deserialize", "Pre-Order DFS", v291.run, true],
-  ["nc15_permutation_in_string", "Brute Force", v292.run, false],
-  ["nc15_permutation_in_string", "Sliding Window", v293.run, true],
-  ["nc16_valid_parentheses", "Nifty Python · Replace", v294.run, false],
-  ["nc16_valid_parentheses", "Stack", v295.run, true],
-  ["nc17_min_stack", "Pair Stack", v296.run, false],
-  ["nc17_min_stack", "Two Stacks", v297.run, true],
-  ["nc18_daily_temperatures", "Brute Force", v298.run, false],
-  ["nc18_daily_temperatures", "Monotonic Stack", v299.run, true],
-  ["nc19_binary_search", "Recursive Binary Search", v300.run, false],
-  ["nc19_binary_search", "Binary Search", v301.run, true],
-  ["nc20_find_min_rotated", "Linear Scan", v302.run, false],
-  ["nc20_find_min_rotated", "Binary Search", v303.run, true],
-  ["nc21_search_rotated", "Pivot + Binary Search", v304.run, false],
-  ["nc21_search_rotated", "Binary Search", v305.run, true],
-  ["nc22_encode_decode", "Separator + Escaping", v306.run, false],
-  ["nc22_encode_decode", "Length Prefix", v307.run, true],
-  ["nc23_valid_sudoku", "Check Each Unit", v308.run, false],
-  ["nc23_valid_sudoku", "One Pass + Seen Set", v309.run, true],
-  ["nc24_trapping_rain_water", "Prefix Maxima", v310.run, false],
-  ["nc24_trapping_rain_water", "Two Pointers", v311.run, true],
-  ["nc25_min_window_substring", "Filtered Sliding Window", v312.run, false],
-  ["nc25_min_window_substring", "Sliding Window", v313.run, true],
-  ["nc26_sliding_window_maximum", "Brute Force", v314.run, false],
-  ["nc26_sliding_window_maximum", "Monotonic Deque", v315.run, false],
-  ["nc26_sliding_window_maximum", "Prefix & Suffix Maxima", v316.run, true],
-  ["nc27_eval_rpn", "Recursion", v317.run, false],
-  ["nc27_eval_rpn", "Stack", v318.run, true],
-  ["nc28_generate_parentheses", "Divide & Conquer", v319.run, false],
-  ["nc28_generate_parentheses", "Backtracking", v320.run, true],
-  ["nc29_car_fleet", "Brute Force", v321.run, false],
-  ["nc29_car_fleet", "Sort + Greedy", v322.run, true],
-  ["nc30_largest_rectangle", "Brute Force", v323.run, false],
-  ["nc30_largest_rectangle", "Monotonic Stack", v324.run, true],
-  ["nc31_search_2d_matrix", "Staircase Search", v325.run, false],
-  ["nc31_search_2d_matrix", "Binary Search", v326.run, true],
-  ["nc32_koko_bananas", "Brute Force", v327.run, false],
-  ["nc32_koko_bananas", "Binary Search", v328.run, true],
-  ["nc33_time_map", "Linear Scan", v329.run, false],
-  ["nc33_time_map", "Binary Search", v330.run, true],
-  ["nc34_median_two_sorted", "Sorting", v331.run, false],
-  ["nc34_median_two_sorted", "Two Pointers", v332.run, true],
-  ["nc34_median_two_sorted", "Binary Search", v333.run, false],
-  ["nc35_insert_interval", "Sort + Merge", v334.run, false],
-  ["nc35_insert_interval", "Intervals", v335.run, true],
-  ["nc36_merge_intervals", "Sweep Line", v336.run, false],
-  ["nc36_merge_intervals", "Intervals", v337.run, true],
-  ["nc37_non_overlapping", "Greedy by Start", v338.run, false],
-  ["nc37_non_overlapping", "Greedy", v339.run, true],
-  ["nc38_meeting_rooms", "Brute Force", v340.run, false],
-  ["nc38_meeting_rooms", "Sorting", v341.run, true],
-  ["nc39_meeting_rooms_ii", "Brute Force", v342.run, false],
-  ["nc39_meeting_rooms_ii", "Sweep Line", v343.run, true],
-  ["nc40_min_interval", "Brute Force", v344.run, true],
-  ["nc40_min_interval", "Greedy", v345.run, false],
-  ["nc41_maximum_subarray", "Prefix Sums", v346.run, false],
-  ["nc41_maximum_subarray", "Kadane", v347.run, true],
-  ["nc42_jump_game", "Backwards Greedy", v348.run, false],
-  ["nc42_jump_game", "Greedy", v349.run, true],
-  ["nc43_jump_game_ii", "Reverse Greedy", v350.run, false],
-  ["nc43_jump_game_ii", "Greedy", v351.run, true],
-  ["nc44_gas_station", "Brute Force", v352.run, false],
-  ["nc44_gas_station", "Greedy", v353.run, true],
-  ["nc45_hand_of_straights", "Sorting", v354.run, false],
-  ["nc45_hand_of_straights", "Greedy", v355.run, true],
-  ["nc46_merge_triplets", "Coverage Check", v356.run, false],
-  ["nc46_merge_triplets", "Greedy", v357.run, true],
-  ["nc47_partition_labels", "Brute Force", v358.run, false],
-  ["nc47_partition_labels", "Greedy", v359.run, true],
-  ["nc48_valid_parenthesis_string", "Two Passes", v360.run, false],
-  ["nc48_valid_parenthesis_string", "Greedy", v361.run, true],
-  ["nc49_single_number", "Math", v362.run, false],
-  ["nc49_single_number", "Bit Manipulation", v363.run, true],
-  ["nc50_number_of_one_bits", "Shift & Test", v364.run, false],
-  ["nc50_number_of_one_bits", "Bit Manipulation", v365.run, true],
-  ["nc51_counting_bits", "Bit Manipulation", v366.run, false],
-  ["nc51_counting_bits", "Bottom-Up DP", v367.run, true],
-  ["nc52_reverse_bits", "Nifty Python · Strings", v368.run, false],
-  ["nc52_reverse_bits", "Bit Manipulation", v369.run, true],
-  ["nc53_missing_number", "Math", v370.run, false],
-  ["nc53_missing_number", "Bit Manipulation", v371.run, true],
-  ["nc54_sum_of_two_integers", "Full Adder", v372.run, false],
-  ["nc54_sum_of_two_integers", "Bit Manipulation", v373.run, true],
-  ["nc55_reverse_integer", "Nifty Python · Strings", v374.run, false],
-  ["nc55_reverse_integer", "Math", v375.run, true],
-  ["nc56_rotate_image", "Index Mapping", v376.run, false],
-  ["nc56_rotate_image", "Nifty Python · Zip", v377.run, true],
-  ["nc57_spiral_matrix", "Nifty Python · Rotate", v378.run, true],
-  ["nc57_spiral_matrix", "Simulation", v379.run, false],
-  ["nc58_set_matrix_zeroes", "Brute Force", v380.run, false],
-  ["nc58_set_matrix_zeroes", "Hash Set", v381.run, true],
-  ["nc59_happy_number", "Fast & Slow Pointers", v382.run, false],
-  ["nc59_happy_number", "Hash Set", v383.run, true],
-  ["nc60_plus_one", "Nifty Python · Big Int", v384.run, false],
-  ["nc60_plus_one", "Math", v385.run, true],
-  ["nc61_pow", "Brute Force", v386.run, false],
-  ["nc61_pow", "Binary Exponentiation", v387.run, true],
-  ["nc62_multiply_strings", "Simulation", v388.run, false],
-  ["nc62_multiply_strings", "Math", v389.run, true],
-  ["nc63_detect_squares", "Side Length Scan", v390.run, false],
-  ["nc63_detect_squares", "Hash Map", v391.run, true],
-  ["nc64_climbing_stairs", "Top-Down Memo", v392.run, false],
-  ["nc64_climbing_stairs", "Space-Saving DP", v393.run, true],
-  ["nc65_min_cost_climbing_stairs", "Backward DP", v394.run, false],
-  ["nc65_min_cost_climbing_stairs", "Space-Saving DP", v395.run, true],
-  ["nc66_house_robber", "Top-Down Memo", v396.run, false],
-  ["nc66_house_robber", "Space-Saving DP", v397.run, true],
-  ["nc67_house_robber_ii", "One-Pass DP", v398.run, false],
-  ["nc67_house_robber_ii", "Space-Saving DP", v399.run, true],
-  ["nc68_longest_palindrome", "Brute Force", v400.run, false],
-  ["nc68_longest_palindrome", "Centre Expansion", v401.run, true],
-  ["nc69_palindromic_substrings", "Bottom-Up DP", v402.run, false],
-  ["nc69_palindromic_substrings", "Centre Expansion", v403.run, true],
-  ["nc70_decode_ways", "Top-Down Memo", v404.run, false],
-  ["nc70_decode_ways", "Space-Saving DP", v405.run, true],
-  ["nc71_coin_change", "BFS", v406.run, false],
-  ["nc71_coin_change", "Bottom-Up DP", v407.run, true],
-  ["nc72_maximum_product_subarray", "Prefix & Suffix Products", v408.run, false],
-  ["nc72_maximum_product_subarray", "Space-Saving DP", v409.run, true],
-  ["nc73_word_break", "Top-Down Memo", v410.run, false],
-  ["nc73_word_break", "Bottom-Up DP", v411.run, true],
-  ["nc74_longest_increasing_subsequence", "Bottom-Up DP", v412.run, true],
-  ["nc74_longest_increasing_subsequence", "Patience Sorting", v413.run, false],
-  ["nc75_partition_equal_subset", "Top-Down Memo", v414.run, false],
-  ["nc75_partition_equal_subset", "Bottom-Up DP", v415.run, true],
-  ["nc76_kth_largest_stream", "Brute Force", v416.run, false],
-  ["nc76_kth_largest_stream", "Heap", v417.run, true],
-  ["nc77_last_stone_weight", "Brute Force", v418.run, false],
-  ["nc77_last_stone_weight", "Heap", v419.run, true],
-  ["nc78_k_closest_points", "Sorting", v420.run, true],
-  ["nc78_k_closest_points", "Heap", v421.run, false],
-  ["nc79_kth_largest_array", "Sorting", v422.run, true],
-  ["nc79_kth_largest_array", "Quickselect", v423.run, false],
-  ["nc80_task_scheduler", "Simulation", v424.run, false],
-  ["nc80_task_scheduler", "Greedy", v425.run, true],
-  ["nc81_design_twitter", "Design", v426.run, true],
-  ["nc81_design_twitter", "Heap", v427.run, false],
-  ["nc82_find_median_stream", "Sorted List", v428.run, false],
-  ["nc82_find_median_stream", "Two Heaps", v429.run, true],
-  ["nc83_subsets", "Bit Manipulation", v430.run, false],
-  ["nc83_subsets", "Recursion", v431.run, true],
-  ["nc84_combination_sum", "Bottom-Up DP", v432.run, false],
-  ["nc84_combination_sum", "Backtracking", v433.run, true],
-  ["nc85_permutations", "Iterative Insertion", v434.run, false],
-  ["nc85_permutations", "Backtracking", v435.run, true],
-  ["nc86_subsets_ii", "Counting", v436.run, false],
-  ["nc86_subsets_ii", "Backtracking", v437.run, true],
-  ["nc87_combination_sum_ii", "Brute Force", v438.run, false],
-  ["nc87_combination_sum_ii", "Backtracking", v439.run, true],
-  ["nc88_word_search", "Backtracking", v440.run, true],
-  ["nc88_word_search", "Pruned Backtracking", v441.run, false],
-  ["nc89_palindrome_partitioning", "Backtracking", v442.run, true],
-  ["nc89_palindrome_partitioning", "DP + Backtracking", v443.run, false],
-  ["nc90_letter_combinations", "Iterative", v444.run, false],
-  ["nc90_letter_combinations", "Recursion", v445.run, true],
-  ["nc91_n_queens", "Brute Force", v446.run, false],
-  ["nc91_n_queens", "Backtracking", v447.run, true],
-  ["nc92_unique_paths", "Space-Saving DP", v448.run, true],
-  ["nc92_unique_paths", "Math", v449.run, false],
-  ["nc93_longest_common_subsequence", "Top-Down Memo", v450.run, false],
-  ["nc93_longest_common_subsequence", "Space-Saving DP", v451.run, true],
-  ["nc94_coin_change_ii", "Top-Down Memo", v452.run, false],
-  ["nc94_coin_change_ii", "Bottom-Up DP", v453.run, true],
-  ["nc95_target_sum", "Bottom-Up DP", v454.run, true],
-  ["nc95_target_sum", "Subset Sum", v455.run, false],
-  ["nc96_stock_with_cooldown", "Top-Down Memo", v456.run, false],
-  ["nc96_stock_with_cooldown", "State Machine DP", v457.run, true],
-  ["nc97_interleaving_string", "Top-Down Memo", v458.run, true],
-  ["nc97_interleaving_string", "Space-Saving DP", v459.run, false],
-  ["nc98_longest_increasing_path", "Sort + DP", v460.run, false],
-  ["nc98_longest_increasing_path", "DFS + Memo", v461.run, true],
-  ["nc99_distinct_subsequences", "Top-Down Memo", v462.run, false],
-  ["nc99_distinct_subsequences", "Space-Saving DP", v463.run, true],
-  ["tsf01_running_totals", "For...of Loop", v464.run, true],
-  ["tsf01_running_totals", "Map With a Closure", v465.run, false],
-  ["tsf02_score_label", "Declare, Then Assign", v466.run, false],
-  ["tsf02_score_label", "Early Returns", v467.run, true],
-  ["tsf03_counter", "Class With Private Fields", v468.run, false],
-  ["tsf03_counter", "Closure", v469.run, true],
-  ["tsf04_grid_neighbors", "Loop and Push", v470.run, false],
-  ["tsf04_grid_neighbors", "Direction Table", v471.run, true],
-  ["tsf05_describe_user", "Field Access With ?? and ||", v472.run, false],
-  ["tsf05_describe_user", "Destructuring With Defaults", v473.run, true],
-  ["tsf06_rows_to_records", "Loop With continue", v474.run, false],
-  ["tsf06_rows_to_records", "Filter, Then Map", v475.run, true],
-  ["tsf07_top_scores", "Pick the Best, n Times", v476.run, false],
-  ["tsf07_top_scores", "Sort a Copy", v477.run, true],
-  ["tsf08_order_summary", "One Loop", v478.run, false],
-  ["tsf08_order_summary", "Array Methods", v479.run, true],
-  ["tsf09_group_by", "Reduce", v480.run, false],
-  ["tsf09_group_by", "Loop Into Buckets", v481.run, true],
-  ["tsf10_word_counts", "Object.create(null)", v482.run, false],
-  ["tsf10_word_counts", "Map", v483.run, true],
-  ["tsf11_dedupe", "indexOf", v484.run, false],
-  ["tsf11_dedupe", "Set", v485.run, true],
-  ["tsf12_merge_settings", "Field by Field", v486.run, false],
-  ["tsf12_merge_settings", "Nested Spread", v487.run, true],
-  ["tsf13_next_light", "Switch With a never Check", v488.run, false],
-  ["tsf13_next_light", "Lookup Table", v489.run, true],
-  ["tsf14_parse_command", "Handler Table", v490.run, false],
-  ["tsf14_parse_command", "Switch on the First Word", v491.run, true],
-  ["tsf15_parse_config", "Rule Table", v492.run, false],
-  ["tsf15_parse_config", "Guard Clauses", v493.run, true],
+  ["cbs04_fix_insert_position", "Closed Range", v111.run, false],
+  ["cbs04_fix_insert_position", "Half-Open Lower Bound", v112.run, true],
+  ["cbs05_finish_min_rotated", "Linear Scan", v113.run, false],
+  ["cbs05_finish_min_rotated", "Compare With the Right End", v114.run, true],
+  ["cbs06_fix_search_rotated", "Find the Pivot, Then Search", v115.run, false],
+  ["cbs06_fix_search_rotated", "One Pass, Sorted Half", v116.run, true],
+  ["cbs07_finish_koko", "Try Every Speed", v117.run, false],
+  ["cbs07_finish_koko", "Binary Search on the Answer", v118.run, true],
+  ["cll01_fix_reverse_list", "Recursion", v119.run, false],
+  ["cll01_fix_reverse_list", "Three Pointers", v120.run, true],
+  ["cll01_fix_reverse_list", "Tail Recursion", v121.run, false],
+  ["cll02_finish_merge_lists", "Recursion", v122.run, false],
+  ["cll02_finish_merge_lists", "Dummy Head and Tail", v123.run, true],
+  ["cll03_fix_remove_nth", "Count, Then Walk", v124.run, false],
+  ["cll03_fix_remove_nth", "Two Pointers With a Gap", v125.run, true],
+  ["cll04_fix_cycle_check", "Set of Seen Nodes", v126.run, false],
+  ["cll04_fix_cycle_check", "Fast and Slow Pointers", v127.run, true],
+  ["crv01_finish_type_of", "Built-in Type Tag", v128.run, false],
+  ["crv01_finish_type_of", "Type Dispatch", v129.run, true],
+  ["crv02_fix_count_leaves", "Explicit Stack", v130.run, false],
+  ["crv02_fix_count_leaves", "Recursion over Values", v131.run, true],
+  ["crv03_finish_stringify_arrays", "Recursion with a Loop", v132.run, false],
+  ["crv03_finish_stringify_arrays", "Recursion over Values", v133.run, true],
+  ["csn01_fix_move_mutates", "Build New Arrays", v134.run, false],
+  ["csn01_fix_move_mutates", "Copy, Then Push and Pop", v135.run, true],
+  ["csn02_fix_step_reverse", "Same Axis Test and Occupancy Set", v136.run, false],
+  ["csn02_fix_step_reverse", "Delta and Opposite Tables", v137.run, true],
+  ["csn03_finish_step_bite", "Occupancy Set", v138.run, false],
+  ["csn03_finish_step_bite", "Check the Body After the Move", v139.run, true],
+  ["ctr01_fix_invert_tree", "Queue, Swap Each Node", v140.run, false],
+  ["ctr01_fix_invert_tree", "Recursion With a Saved Child", v141.run, true],
+  ["ctr02_fix_max_depth", "Explicit Stack", v142.run, false],
+  ["ctr02_fix_max_depth", "Recursion", v143.run, true],
+  ["ctr03_finish_depth_by_levels", "Recursion", v144.run, false],
+  ["ctr03_finish_depth_by_levels", "Level by Level", v145.run, true],
+  ["ctr04_fix_same_tree", "Stack of Pairs", v146.run, false],
+  ["ctr04_fix_same_tree", "Recursion", v147.run, true],
+  ["ctr05_finish_level_order", "Depth-First, Filed by Depth", v148.run, false],
+  ["ctr05_finish_level_order", "Queue With Level Size", v149.run, true],
+  ["ctr06_fix_validate_bst", "In-Order Walk", v150.run, false],
+  ["ctr06_fix_validate_bst", "Range Check", v151.run, true],
+  ["ctr07_finish_lca_bst", "Loop", v152.run, false],
+  ["ctr07_finish_lca_bst", "Recursion on the Ordering", v153.run, true],
+  ["cty01_finish_reports_map", "Filter per Employee", v154.run, false],
+  ["cty01_finish_reports_map", "Hash Map of Lists", v155.run, true],
+  ["cty02_fix_self_manager", "Seen Set with Known-Safe Ids", v156.run, false],
+  ["cty02_fix_self_manager", "Set of Seen Ids", v157.run, true],
+  ["cty03_finish_headcount", "Reverse Level Order", v158.run, false],
+  ["cty03_finish_headcount", "Depth-First Search", v159.run, true],
+  ["nc01_contains_duplicate", "Sorting", v160.run, false],
+  ["nc01_contains_duplicate", "Hash Set", v161.run, true],
+  ["nc02_valid_anagram", "Sorting", v162.run, false],
+  ["nc02_valid_anagram", "Count Map", v163.run, true],
+  ["nc03_two_sum", "Sort + Two Pointers", v164.run, false],
+  ["nc03_two_sum", "Hash Map", v165.run, true],
+  ["nc04_group_anagrams", "Sorted Key", v166.run, false],
+  ["nc04_group_anagrams", "Count Key", v167.run, true],
+  ["nc05_top_k_frequent", "Sorting", v168.run, false],
+  ["nc05_top_k_frequent", "Bucket Sort", v169.run, true],
+  ["nc06_product_except_self", "Brute Force", v170.run, false],
+  ["nc06_product_except_self", "Prefix & Suffix Products", v171.run, true],
+  ["nc07_longest_consecutive", "Sorting", v172.run, false],
+  ["nc07_longest_consecutive", "Hash Set", v173.run, true],
+  ["nc08_valid_palindrome", "Nifty Python · Reverse", v174.run, false],
+  ["nc08_valid_palindrome", "Two Pointers", v175.run, true],
+  ["nc09_two_sum_sorted", "Binary Search", v176.run, false],
+  ["nc09_two_sum_sorted", "Two Pointers", v177.run, true],
+  ["nc100_edit_distance", "Top-Down Memo", v178.run, false],
+  ["nc100_edit_distance", "Space-Saving DP", v179.run, true],
+  ["nc101_burst_balloons", "Bottom-Up DP", v180.run, false],
+  ["nc101_burst_balloons", "Top-Down Memo", v181.run, true],
+  ["nc102_regular_expression_matching", "Recursion", v182.run, false],
+  ["nc102_regular_expression_matching", "Top-Down Memo", v183.run, true],
+  ["nc103_implement_trie", "Hash Set", v184.run, false],
+  ["nc103_implement_trie", "Trie", v185.run, true],
+  ["nc104_word_dictionary", "Brute Force", v186.run, false],
+  ["nc104_word_dictionary", "Trie", v187.run, true],
+  ["nc105_word_search_ii", "Backtracking", v188.run, false],
+  ["nc105_word_search_ii", "Trie", v189.run, true],
+  ["nc106_number_of_islands", "Union-Find", v190.run, false],
+  ["nc106_number_of_islands", "DFS", v191.run, true],
+  ["nc107_clone_graph", "DFS", v192.run, false],
+  ["nc107_clone_graph", "BFS", v193.run, true],
+  ["nc108_max_area_of_island", "BFS", v194.run, false],
+  ["nc108_max_area_of_island", "DFS", v195.run, true],
+  ["nc109_pacific_atlantic", "Brute Force", v196.run, false],
+  ["nc109_pacific_atlantic", "BFS", v197.run, true],
+  ["nc10_three_sum", "Brute Force", v198.run, false],
+  ["nc10_three_sum", "Sort + Two Pointers", v199.run, true],
+  ["nc110_surrounded_regions", "Per-Region DFS", v200.run, false],
+  ["nc110_surrounded_regions", "Boundary DFS", v201.run, true],
+  ["nc111_rotting_oranges", "Simulation", v202.run, false],
+  ["nc111_rotting_oranges", "Multi-Source BFS", v203.run, true],
+  ["nc112_walls_and_gates", "Brute Force", v204.run, false],
+  ["nc112_walls_and_gates", "Multi-Source BFS", v205.run, true],
+  ["nc113_course_schedule", "DFS Colouring", v206.run, false],
+  ["nc113_course_schedule", "Topological Sort", v207.run, true],
+  ["nc114_course_schedule_ii", "DFS Postorder", v208.run, false],
+  ["nc114_course_schedule_ii", "Topological Sort", v209.run, true],
+  ["nc115_redundant_connection", "Brute Force", v210.run, false],
+  ["nc115_redundant_connection", "Union-Find", v211.run, true],
+  ["nc116_connected_components", "DFS", v212.run, false],
+  ["nc116_connected_components", "Union-Find", v213.run, true],
+  ["nc117_graph_valid_tree", "Union-Find", v214.run, false],
+  ["nc117_graph_valid_tree", "DFS", v215.run, true],
+  ["nc118_word_ladder", "Brute Force", v216.run, false],
+  ["nc118_word_ladder", "BFS", v217.run, true],
+  ["nc119_reconstruct_itinerary", "Backtracking", v218.run, false],
+  ["nc119_reconstruct_itinerary", "Hierholzer", v219.run, true],
+  ["nc11_container_water", "Brute Force", v220.run, false],
+  ["nc11_container_water", "Two Pointers", v221.run, true],
+  ["nc120_min_cost_connect_points", "Kruskal", v222.run, false],
+  ["nc120_min_cost_connect_points", "Prim", v223.run, true],
+  ["nc121_network_delay_time", "Bellman-Ford", v224.run, false],
+  ["nc121_network_delay_time", "Dijkstra", v225.run, true],
+  ["nc122_swim_in_water", "Binary Search", v226.run, false],
+  ["nc122_swim_in_water", "Dijkstra", v227.run, true],
+  ["nc123_alien_dictionary", "DFS Topological Sort", v228.run, false],
+  ["nc123_alien_dictionary", "Topological Sort", v229.run, true],
+  ["nc124_cheapest_flights", "BFS", v230.run, false],
+  ["nc124_cheapest_flights", "Bellman-Ford", v231.run, true],
+  ["nc125_reverse_linked_list", "Recursion", v232.run, false],
+  ["nc125_reverse_linked_list", "Iterative", v233.run, true],
+  ["nc126_merge_two_sorted_lists", "Recursion", v234.run, false],
+  ["nc126_merge_two_sorted_lists", "Iterative", v235.run, true],
+  ["nc127_reorder_list", "Two Pointers", v236.run, false],
+  ["nc127_reorder_list", "Fast & Slow Pointers", v237.run, true],
+  ["nc128_remove_nth_from_end", "Two Pass", v238.run, false],
+  ["nc128_remove_nth_from_end", "Two Pointers", v239.run, true],
+  ["nc129_copy_random_list", "Interleaved Copies", v240.run, false],
+  ["nc129_copy_random_list", "Hash Map", v241.run, true],
+  ["nc12_best_time_stock", "Brute Force", v242.run, false],
+  ["nc12_best_time_stock", "Greedy", v243.run, true],
+  ["nc130_add_two_numbers", "Via Arrays", v244.run, false],
+  ["nc130_add_two_numbers", "Simulation", v245.run, true],
+  ["nc131_linked_list_cycle", "Hash Set", v246.run, false],
+  ["nc131_linked_list_cycle", "Fast & Slow Pointers", v247.run, true],
+  ["nc132_find_the_duplicate", "Binary Search", v248.run, false],
+  ["nc132_find_the_duplicate", "Fast & Slow Pointers", v249.run, true],
+  ["nc133_lru_cache", "Nifty Python · Dict Order", v250.run, true],
+  ["nc133_lru_cache", "Linked Nodes", v251.run, false],
+  ["nc134_merge_k_sorted_lists", "Smallest Head Scan", v252.run, false],
+  ["nc134_merge_k_sorted_lists", "Divide & Conquer", v253.run, true],
+  ["nc135_reverse_k_group", "Two Pass", v254.run, false],
+  ["nc135_reverse_k_group", "Linked List", v255.run, true],
+  ["nc136_invert_binary_tree", "Flatten & Rebuild", v256.run, false],
+  ["nc136_invert_binary_tree", "DFS", v257.run, true],
+  ["nc137_maximum_depth", "BFS", v258.run, false],
+  ["nc137_maximum_depth", "DFS", v259.run, true],
+  ["nc138_diameter_of_binary_tree", "Brute Force", v260.run, false],
+  ["nc138_diameter_of_binary_tree", "DFS", v261.run, true],
+  ["nc139_balanced_binary_tree", "Brute Force", v262.run, false],
+  ["nc139_balanced_binary_tree", "DFS", v263.run, true],
+  ["nc13_longest_substring", "Nifty Python · str.find", v264.run, false],
+  ["nc13_longest_substring", "Sliding Window", v265.run, true],
+  ["nc140_same_tree", "Serialisation", v266.run, false],
+  ["nc140_same_tree", "DFS", v267.run, true],
+  ["nc141_subtree_of_another_tree", "DFS", v268.run, true],
+  ["nc141_subtree_of_another_tree", "Serialisation", v269.run, false],
+  ["nc142_lowest_common_ancestor_bst", "Path Comparison", v270.run, false],
+  ["nc142_lowest_common_ancestor_bst", "BST Walk", v271.run, true],
+  ["nc143_level_order_traversal", "DFS", v272.run, false],
+  ["nc143_level_order_traversal", "BFS", v273.run, true],
+  ["nc144_right_side_view", "DFS", v274.run, false],
+  ["nc144_right_side_view", "BFS", v275.run, true],
+  ["nc145_count_good_nodes", "Full-Path DFS", v276.run, false],
+  ["nc145_count_good_nodes", "DFS", v277.run, true],
+  ["nc146_validate_bst", "In-Order Traversal", v278.run, false],
+  ["nc146_validate_bst", "DFS", v279.run, true],
+  ["nc147_kth_smallest_bst", "Subtree Counting", v280.run, false],
+  ["nc147_kth_smallest_bst", "Iterative In-Order", v281.run, true],
+  ["nc148_build_tree_preorder_inorder", "Recursion", v282.run, true],
+  ["nc148_build_tree_preorder_inorder", "Hash Map", v283.run, false],
+  ["nc149_max_path_sum", "Brute Force", v284.run, false],
+  ["nc149_max_path_sum", "DFS", v285.run, true],
+  ["nc14_character_replacement", "Per-Letter Window", v286.run, false],
+  ["nc14_character_replacement", "Sliding Window", v287.run, true],
+  ["nc150_serialize_deserialize", "Post-Order DFS", v288.run, false],
+  ["nc150_serialize_deserialize", "Pre-Order DFS", v289.run, true],
+  ["nc15_permutation_in_string", "Brute Force", v290.run, false],
+  ["nc15_permutation_in_string", "Sliding Window", v291.run, true],
+  ["nc16_valid_parentheses", "Nifty Python · Replace", v292.run, false],
+  ["nc16_valid_parentheses", "Stack", v293.run, true],
+  ["nc17_min_stack", "Pair Stack", v294.run, false],
+  ["nc17_min_stack", "Two Stacks", v295.run, true],
+  ["nc18_daily_temperatures", "Brute Force", v296.run, false],
+  ["nc18_daily_temperatures", "Monotonic Stack", v297.run, true],
+  ["nc19_binary_search", "Recursive Binary Search", v298.run, false],
+  ["nc19_binary_search", "Binary Search", v299.run, true],
+  ["nc20_find_min_rotated", "Linear Scan", v300.run, false],
+  ["nc20_find_min_rotated", "Binary Search", v301.run, true],
+  ["nc21_search_rotated", "Pivot + Binary Search", v302.run, false],
+  ["nc21_search_rotated", "Binary Search", v303.run, true],
+  ["nc22_encode_decode", "Separator + Escaping", v304.run, false],
+  ["nc22_encode_decode", "Length Prefix", v305.run, true],
+  ["nc23_valid_sudoku", "Check Each Unit", v306.run, false],
+  ["nc23_valid_sudoku", "One Pass + Seen Set", v307.run, true],
+  ["nc24_trapping_rain_water", "Prefix Maxima", v308.run, false],
+  ["nc24_trapping_rain_water", "Two Pointers", v309.run, true],
+  ["nc25_min_window_substring", "Filtered Sliding Window", v310.run, false],
+  ["nc25_min_window_substring", "Sliding Window", v311.run, true],
+  ["nc26_sliding_window_maximum", "Brute Force", v312.run, false],
+  ["nc26_sliding_window_maximum", "Monotonic Deque", v313.run, false],
+  ["nc26_sliding_window_maximum", "Prefix & Suffix Maxima", v314.run, true],
+  ["nc27_eval_rpn", "Recursion", v315.run, false],
+  ["nc27_eval_rpn", "Stack", v316.run, true],
+  ["nc28_generate_parentheses", "Divide & Conquer", v317.run, false],
+  ["nc28_generate_parentheses", "Backtracking", v318.run, true],
+  ["nc29_car_fleet", "Brute Force", v319.run, false],
+  ["nc29_car_fleet", "Sort + Greedy", v320.run, true],
+  ["nc30_largest_rectangle", "Brute Force", v321.run, false],
+  ["nc30_largest_rectangle", "Monotonic Stack", v322.run, true],
+  ["nc31_search_2d_matrix", "Staircase Search", v323.run, false],
+  ["nc31_search_2d_matrix", "Binary Search", v324.run, true],
+  ["nc32_koko_bananas", "Brute Force", v325.run, false],
+  ["nc32_koko_bananas", "Binary Search", v326.run, true],
+  ["nc33_time_map", "Linear Scan", v327.run, false],
+  ["nc33_time_map", "Binary Search", v328.run, true],
+  ["nc34_median_two_sorted", "Sorting", v329.run, false],
+  ["nc34_median_two_sorted", "Two Pointers", v330.run, true],
+  ["nc34_median_two_sorted", "Binary Search", v331.run, false],
+  ["nc35_insert_interval", "Sort + Merge", v332.run, false],
+  ["nc35_insert_interval", "Intervals", v333.run, true],
+  ["nc36_merge_intervals", "Sweep Line", v334.run, false],
+  ["nc36_merge_intervals", "Intervals", v335.run, true],
+  ["nc37_non_overlapping", "Greedy by Start", v336.run, false],
+  ["nc37_non_overlapping", "Greedy", v337.run, true],
+  ["nc38_meeting_rooms", "Brute Force", v338.run, false],
+  ["nc38_meeting_rooms", "Sorting", v339.run, true],
+  ["nc39_meeting_rooms_ii", "Brute Force", v340.run, false],
+  ["nc39_meeting_rooms_ii", "Sweep Line", v341.run, true],
+  ["nc40_min_interval", "Brute Force", v342.run, true],
+  ["nc40_min_interval", "Greedy", v343.run, false],
+  ["nc41_maximum_subarray", "Prefix Sums", v344.run, false],
+  ["nc41_maximum_subarray", "Kadane", v345.run, true],
+  ["nc42_jump_game", "Backwards Greedy", v346.run, false],
+  ["nc42_jump_game", "Greedy", v347.run, true],
+  ["nc43_jump_game_ii", "Reverse Greedy", v348.run, false],
+  ["nc43_jump_game_ii", "Greedy", v349.run, true],
+  ["nc44_gas_station", "Brute Force", v350.run, false],
+  ["nc44_gas_station", "Greedy", v351.run, true],
+  ["nc45_hand_of_straights", "Sorting", v352.run, false],
+  ["nc45_hand_of_straights", "Greedy", v353.run, true],
+  ["nc46_merge_triplets", "Coverage Check", v354.run, false],
+  ["nc46_merge_triplets", "Greedy", v355.run, true],
+  ["nc47_partition_labels", "Brute Force", v356.run, false],
+  ["nc47_partition_labels", "Greedy", v357.run, true],
+  ["nc48_valid_parenthesis_string", "Two Passes", v358.run, false],
+  ["nc48_valid_parenthesis_string", "Greedy", v359.run, true],
+  ["nc49_single_number", "Math", v360.run, false],
+  ["nc49_single_number", "Bit Manipulation", v361.run, true],
+  ["nc50_number_of_one_bits", "Shift & Test", v362.run, false],
+  ["nc50_number_of_one_bits", "Bit Manipulation", v363.run, true],
+  ["nc51_counting_bits", "Bit Manipulation", v364.run, false],
+  ["nc51_counting_bits", "Bottom-Up DP", v365.run, true],
+  ["nc52_reverse_bits", "Nifty Python · Strings", v366.run, false],
+  ["nc52_reverse_bits", "Bit Manipulation", v367.run, true],
+  ["nc53_missing_number", "Math", v368.run, false],
+  ["nc53_missing_number", "Bit Manipulation", v369.run, true],
+  ["nc54_sum_of_two_integers", "Full Adder", v370.run, false],
+  ["nc54_sum_of_two_integers", "Bit Manipulation", v371.run, true],
+  ["nc55_reverse_integer", "Nifty Python · Strings", v372.run, false],
+  ["nc55_reverse_integer", "Math", v373.run, true],
+  ["nc56_rotate_image", "Index Mapping", v374.run, false],
+  ["nc56_rotate_image", "Nifty Python · Zip", v375.run, true],
+  ["nc57_spiral_matrix", "Nifty Python · Rotate", v376.run, true],
+  ["nc57_spiral_matrix", "Simulation", v377.run, false],
+  ["nc58_set_matrix_zeroes", "Brute Force", v378.run, false],
+  ["nc58_set_matrix_zeroes", "Hash Set", v379.run, true],
+  ["nc59_happy_number", "Fast & Slow Pointers", v380.run, false],
+  ["nc59_happy_number", "Hash Set", v381.run, true],
+  ["nc60_plus_one", "Nifty Python · Big Int", v382.run, false],
+  ["nc60_plus_one", "Math", v383.run, true],
+  ["nc61_pow", "Brute Force", v384.run, false],
+  ["nc61_pow", "Binary Exponentiation", v385.run, true],
+  ["nc62_multiply_strings", "Simulation", v386.run, false],
+  ["nc62_multiply_strings", "Math", v387.run, true],
+  ["nc63_detect_squares", "Side Length Scan", v388.run, false],
+  ["nc63_detect_squares", "Hash Map", v389.run, true],
+  ["nc64_climbing_stairs", "Top-Down Memo", v390.run, false],
+  ["nc64_climbing_stairs", "Space-Saving DP", v391.run, true],
+  ["nc65_min_cost_climbing_stairs", "Backward DP", v392.run, false],
+  ["nc65_min_cost_climbing_stairs", "Space-Saving DP", v393.run, true],
+  ["nc66_house_robber", "Top-Down Memo", v394.run, false],
+  ["nc66_house_robber", "Space-Saving DP", v395.run, true],
+  ["nc67_house_robber_ii", "One-Pass DP", v396.run, false],
+  ["nc67_house_robber_ii", "Space-Saving DP", v397.run, true],
+  ["nc68_longest_palindrome", "Brute Force", v398.run, false],
+  ["nc68_longest_palindrome", "Centre Expansion", v399.run, true],
+  ["nc69_palindromic_substrings", "Bottom-Up DP", v400.run, false],
+  ["nc69_palindromic_substrings", "Centre Expansion", v401.run, true],
+  ["nc70_decode_ways", "Top-Down Memo", v402.run, false],
+  ["nc70_decode_ways", "Space-Saving DP", v403.run, true],
+  ["nc71_coin_change", "BFS", v404.run, false],
+  ["nc71_coin_change", "Bottom-Up DP", v405.run, true],
+  ["nc72_maximum_product_subarray", "Prefix & Suffix Products", v406.run, false],
+  ["nc72_maximum_product_subarray", "Space-Saving DP", v407.run, true],
+  ["nc73_word_break", "Top-Down Memo", v408.run, false],
+  ["nc73_word_break", "Bottom-Up DP", v409.run, true],
+  ["nc74_longest_increasing_subsequence", "Bottom-Up DP", v410.run, true],
+  ["nc74_longest_increasing_subsequence", "Patience Sorting", v411.run, false],
+  ["nc75_partition_equal_subset", "Top-Down Memo", v412.run, false],
+  ["nc75_partition_equal_subset", "Bottom-Up DP", v413.run, true],
+  ["nc76_kth_largest_stream", "Brute Force", v414.run, false],
+  ["nc76_kth_largest_stream", "Heap", v415.run, true],
+  ["nc77_last_stone_weight", "Brute Force", v416.run, false],
+  ["nc77_last_stone_weight", "Heap", v417.run, true],
+  ["nc78_k_closest_points", "Sorting", v418.run, true],
+  ["nc78_k_closest_points", "Heap", v419.run, false],
+  ["nc79_kth_largest_array", "Sorting", v420.run, true],
+  ["nc79_kth_largest_array", "Quickselect", v421.run, false],
+  ["nc80_task_scheduler", "Simulation", v422.run, false],
+  ["nc80_task_scheduler", "Greedy", v423.run, true],
+  ["nc81_design_twitter", "Design", v424.run, true],
+  ["nc81_design_twitter", "Heap", v425.run, false],
+  ["nc82_find_median_stream", "Sorted List", v426.run, false],
+  ["nc82_find_median_stream", "Two Heaps", v427.run, true],
+  ["nc83_subsets", "Bit Manipulation", v428.run, false],
+  ["nc83_subsets", "Recursion", v429.run, true],
+  ["nc84_combination_sum", "Bottom-Up DP", v430.run, false],
+  ["nc84_combination_sum", "Backtracking", v431.run, true],
+  ["nc85_permutations", "Iterative Insertion", v432.run, false],
+  ["nc85_permutations", "Backtracking", v433.run, true],
+  ["nc86_subsets_ii", "Counting", v434.run, false],
+  ["nc86_subsets_ii", "Backtracking", v435.run, true],
+  ["nc87_combination_sum_ii", "Brute Force", v436.run, false],
+  ["nc87_combination_sum_ii", "Backtracking", v437.run, true],
+  ["nc88_word_search", "Backtracking", v438.run, true],
+  ["nc88_word_search", "Pruned Backtracking", v439.run, false],
+  ["nc89_palindrome_partitioning", "Backtracking", v440.run, true],
+  ["nc89_palindrome_partitioning", "DP + Backtracking", v441.run, false],
+  ["nc90_letter_combinations", "Iterative", v442.run, false],
+  ["nc90_letter_combinations", "Recursion", v443.run, true],
+  ["nc91_n_queens", "Brute Force", v444.run, false],
+  ["nc91_n_queens", "Backtracking", v445.run, true],
+  ["nc92_unique_paths", "Space-Saving DP", v446.run, true],
+  ["nc92_unique_paths", "Math", v447.run, false],
+  ["nc93_longest_common_subsequence", "Top-Down Memo", v448.run, false],
+  ["nc93_longest_common_subsequence", "Space-Saving DP", v449.run, true],
+  ["nc94_coin_change_ii", "Top-Down Memo", v450.run, false],
+  ["nc94_coin_change_ii", "Bottom-Up DP", v451.run, true],
+  ["nc95_target_sum", "Bottom-Up DP", v452.run, true],
+  ["nc95_target_sum", "Subset Sum", v453.run, false],
+  ["nc96_stock_with_cooldown", "Top-Down Memo", v454.run, false],
+  ["nc96_stock_with_cooldown", "State Machine DP", v455.run, true],
+  ["nc97_interleaving_string", "Top-Down Memo", v456.run, true],
+  ["nc97_interleaving_string", "Space-Saving DP", v457.run, false],
+  ["nc98_longest_increasing_path", "Sort + DP", v458.run, false],
+  ["nc98_longest_increasing_path", "DFS + Memo", v459.run, true],
+  ["nc99_distinct_subsequences", "Top-Down Memo", v460.run, false],
+  ["nc99_distinct_subsequences", "Space-Saving DP", v461.run, true],
+  ["tsf01_running_totals", "For...of Loop", v462.run, true],
+  ["tsf01_running_totals", "Map With a Closure", v463.run, false],
+  ["tsf02_score_label", "Declare, Then Assign", v464.run, false],
+  ["tsf02_score_label", "Early Returns", v465.run, true],
+  ["tsf03_counter", "Class With Private Fields", v466.run, false],
+  ["tsf03_counter", "Closure", v467.run, true],
+  ["tsf04_grid_neighbors", "Loop and Push", v468.run, false],
+  ["tsf04_grid_neighbors", "Direction Table", v469.run, true],
+  ["tsf05_describe_user", "Field Access With ?? and ||", v470.run, false],
+  ["tsf05_describe_user", "Destructuring With Defaults", v471.run, true],
+  ["tsf06_rows_to_records", "Loop With continue", v472.run, false],
+  ["tsf06_rows_to_records", "Filter, Then Map", v473.run, true],
+  ["tsf07_top_scores", "Pick the Best, n Times", v474.run, false],
+  ["tsf07_top_scores", "Sort a Copy", v475.run, true],
+  ["tsf08_order_summary", "One Loop", v476.run, false],
+  ["tsf08_order_summary", "Array Methods", v477.run, true],
+  ["tsf09_group_by", "Reduce", v478.run, false],
+  ["tsf09_group_by", "Loop Into Buckets", v479.run, true],
+  ["tsf10_word_counts", "Object.create(null)", v480.run, false],
+  ["tsf10_word_counts", "Map", v481.run, true],
+  ["tsf11_dedupe", "indexOf", v482.run, false],
+  ["tsf11_dedupe", "Set", v483.run, true],
+  ["tsf12_merge_settings", "Field by Field", v484.run, false],
+  ["tsf12_merge_settings", "Nested Spread", v485.run, true],
+  ["tsf13_next_light", "Switch With a never Check", v486.run, false],
+  ["tsf13_next_light", "Lookup Table", v487.run, true],
+  ["tsf14_parse_command", "Handler Table", v488.run, false],
+  ["tsf14_parse_command", "Switch on the First Word", v489.run, true],
+  ["tsf15_parse_config", "Rule Table", v490.run, false],
+  ["tsf15_parse_config", "Guard Clauses", v491.run, true],
 ];
 
 const failures: string[] = [];
@@ -1189,46 +1184,45 @@ const STARTERS: [string, () => Case[]][] = [
   ["amp9_snake_move", s51.run],
   ["cbs01_fix_never_ends", s52.run],
   ["cbs02_fix_misses_last", s53.run],
-  ["cbs03_finish_first_position", s54.run],
-  ["cbs04_fix_insert_position", s55.run],
-  ["cbs05_finish_min_rotated", s56.run],
-  ["cbs06_fix_search_rotated", s57.run],
-  ["cbs07_finish_koko", s58.run],
-  ["cll01_fix_reverse_list", s59.run],
-  ["cll02_finish_merge_lists", s60.run],
-  ["cll03_fix_remove_nth", s61.run],
-  ["cll04_fix_cycle_check", s62.run],
-  ["crv01_finish_type_of", s63.run],
-  ["crv02_fix_count_leaves", s64.run],
-  ["crv03_finish_stringify_arrays", s65.run],
-  ["csn01_fix_move_mutates", s66.run],
-  ["csn02_fix_step_reverse", s67.run],
-  ["csn03_finish_step_bite", s68.run],
-  ["ctr01_fix_invert_tree", s69.run],
-  ["ctr02_fix_max_depth", s70.run],
-  ["ctr03_finish_depth_by_levels", s71.run],
-  ["ctr04_fix_same_tree", s72.run],
-  ["ctr05_finish_level_order", s73.run],
-  ["ctr06_fix_validate_bst", s74.run],
-  ["ctr07_finish_lca_bst", s75.run],
-  ["cty01_finish_reports_map", s76.run],
-  ["cty02_fix_self_manager", s77.run],
-  ["cty03_finish_headcount", s78.run],
-  ["tsf01_running_totals", s79.run],
-  ["tsf02_score_label", s80.run],
-  ["tsf03_counter", s81.run],
-  ["tsf04_grid_neighbors", s82.run],
-  ["tsf05_describe_user", s83.run],
-  ["tsf06_rows_to_records", s84.run],
-  ["tsf07_top_scores", s85.run],
-  ["tsf08_order_summary", s86.run],
-  ["tsf09_group_by", s87.run],
-  ["tsf10_word_counts", s88.run],
-  ["tsf11_dedupe", s89.run],
-  ["tsf12_merge_settings", s90.run],
-  ["tsf13_next_light", s91.run],
-  ["tsf14_parse_command", s92.run],
-  ["tsf15_parse_config", s93.run],
+  ["cbs04_fix_insert_position", s54.run],
+  ["cbs05_finish_min_rotated", s55.run],
+  ["cbs06_fix_search_rotated", s56.run],
+  ["cbs07_finish_koko", s57.run],
+  ["cll01_fix_reverse_list", s58.run],
+  ["cll02_finish_merge_lists", s59.run],
+  ["cll03_fix_remove_nth", s60.run],
+  ["cll04_fix_cycle_check", s61.run],
+  ["crv01_finish_type_of", s62.run],
+  ["crv02_fix_count_leaves", s63.run],
+  ["crv03_finish_stringify_arrays", s64.run],
+  ["csn01_fix_move_mutates", s65.run],
+  ["csn02_fix_step_reverse", s66.run],
+  ["csn03_finish_step_bite", s67.run],
+  ["ctr01_fix_invert_tree", s68.run],
+  ["ctr02_fix_max_depth", s69.run],
+  ["ctr03_finish_depth_by_levels", s70.run],
+  ["ctr04_fix_same_tree", s71.run],
+  ["ctr05_finish_level_order", s72.run],
+  ["ctr06_fix_validate_bst", s73.run],
+  ["ctr07_finish_lca_bst", s74.run],
+  ["cty01_finish_reports_map", s75.run],
+  ["cty02_fix_self_manager", s76.run],
+  ["cty03_finish_headcount", s77.run],
+  ["tsf01_running_totals", s78.run],
+  ["tsf02_score_label", s79.run],
+  ["tsf03_counter", s80.run],
+  ["tsf04_grid_neighbors", s81.run],
+  ["tsf05_describe_user", s82.run],
+  ["tsf06_rows_to_records", s83.run],
+  ["tsf07_top_scores", s84.run],
+  ["tsf08_order_summary", s85.run],
+  ["tsf09_group_by", s86.run],
+  ["tsf10_word_counts", s87.run],
+  ["tsf11_dedupe", s88.run],
+  ["tsf12_merge_settings", s89.run],
+  ["tsf13_next_light", s90.run],
+  ["tsf14_parse_command", s91.run],
+  ["tsf15_parse_config", s92.run],
 ];
 
 for (const [module, run] of STARTERS) {

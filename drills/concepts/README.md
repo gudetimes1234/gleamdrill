@@ -15,8 +15,8 @@ summary: Find a boundary in a sorted range without off-by-one errors.
 steps:
   cbs01_fix_never_ends
   cbs02_fix_misses_last
-  cbs03_finish_first_position
   cbs04_fix_insert_position
+  cbs05_finish_min_rotated
 ```
 
 - `title`, `track` and `summary` come first, one line each, and none may be

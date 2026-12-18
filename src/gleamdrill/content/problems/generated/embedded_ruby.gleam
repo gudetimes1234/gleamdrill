@@ -6,7 +6,8 @@ import gleamdrill/content/problems/generated/embedded.{type Embedded, Embedded}
 
 /// drills/ruby/run.rb: loads solution.rb, then harness.rb, from the
 /// directory it is given and prints the report as the last line.
-pub const runner = "# The Ruby drill runner, shared by the server (server/priv/ruby/run.rb), the
+pub const runner =
+  "# The Ruby drill runner, shared by the server (server/priv/ruby/run.rb), the
 # terminal app (embedded_ruby.runner) and verify_all.sh: copied there by
 # `gleam run -m generate`, so edit this one.
 #

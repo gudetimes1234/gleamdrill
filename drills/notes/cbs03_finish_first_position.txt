@@ -1,4 +1,0 @@
-@kind Lower Bound
-@big-o O(log n) time · O(1) space
-@order 2
-The two lines were left = mid + 1 when nums[mid] < target, and right = mid otherwise. mid can be the answer in the second case, so it stays in range; right = mid - 1 would lose it. The loop ends with left on the first item that is not smaller than target, which is the first copy when there is one.

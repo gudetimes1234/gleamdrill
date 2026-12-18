@@ -73,12 +73,6 @@ fn own_step(stem: String) -> Result(Step, Nil) {
         Easy,
         "<p><strong>Fix.</strong> <code>search(nums, target)</code> returns the index of <code>target</code> in <code>nums</code>, sorted ascending with no repeats, or <code>-1</code>. <code>left</code> and <code>right</code> are both indexes not yet ruled out. It misses targets that are there, including the only item of a one-item list. Run it and decide what a range with one index left should do.</p>",
       ))
-    "cbs03_finish_first_position" ->
-      Ok(Step(
-        "Finish: first position of a target",
-        Easy,
-        "<p><strong>Finish.</strong> <code>firstPosition(nums, target)</code> returns the index of the first copy of <code>target</code> in <code>nums</code>, sorted ascending with repeats allowed, or <code>-1</code>. The range starts as <code>[0, nums.length)</code>, with <code>right</code> one past the end, and the loop stops when it is empty. Fill in the two TODOs so the range shrinks every time without ever losing the answer.</p>",
-      ))
     "cbs04_fix_insert_position" ->
       Ok(Step(
         "Fix: search insert position, one short",

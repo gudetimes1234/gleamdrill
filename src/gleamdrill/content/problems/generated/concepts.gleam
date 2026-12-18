@@ -32,7 +32,6 @@ pub fn all() -> List(Concept) {
       steps: [
         "cbs01_fix_never_ends",
         "cbs02_fix_misses_last",
-        "cbs03_finish_first_position",
         "cbs04_fix_insert_position",
         "cbs05_finish_min_rotated",
         "cbs06_fix_search_rotated",

@@ -6139,116 +6139,6 @@ export function run(): [string, string, string][] {
   )
 }
 
-pub fn cbs03_finish_first_position() -> Embedded {
-  Embedded(
-    solutions: [
-      #(
-        "Record and Keep Looking Left",
-        "O(log n) time · O(1) space",
-        "An ordinary closed-range search that does not stop at a match: it records mid as the best so far and keeps searching to the left of it. Easy to explain, and the same speed.",
-        "export function firstPosition(nums, target) {
-  let left = 0;
-  let right = nums.length - 1;
-  let found = -1;
-  while (left <= right) {
-    const mid = Math.floor((left + right) / 2);
-    if (nums[mid] === target) {
-      found = mid;
-      right = mid - 1;
-    } else if (nums[mid] < target) {
-      left = mid + 1;
-    } else {
-      right = mid - 1;
-    }
-  }
-  return found;
-}",
-      ),
-      #(
-        "Lower Bound",
-        "O(log n) time · O(1) space",
-        "The two lines were left = mid + 1 when nums[mid] < target, and right = mid otherwise. mid can be the answer in the second case, so it stays in range; right = mid - 1 would lose it. The loop ends with left on the first item that is not smaller than target, which is the first copy when there is one.",
-        "export function firstPosition(nums, target) {
-  let left = 0;
-  let right = nums.length;
-  while (left < right) {
-    const mid = Math.floor((left + right) / 2);
-    if (nums[mid] < target) {
-      left = mid + 1;
-    } else {
-      right = mid;
-    }
-  }
-  return left < nums.length && nums[left] === target ? left : -1;
-}",
-      ),
-    ],
-    check: Check(
-      signature: "export function firstPosition(nums, target)",
-      starter: "// Finish. firstPosition(nums, target) returns the index of the first copy of
-// target in nums, sorted ascending with repeats allowed, or -1 when it is not
-// there. The search keeps left <= answer <= right with right starting one past
-// the end, and stops when the range is empty. Fill in the two TODOs.
-export function firstPosition(nums, target) {
-  let left = 0;
-  let right = nums.length;
-  while (left < right) {
-    const mid = Math.floor((left + right) / 2);
-    if (nums[mid] < target) {
-      // TODO: nums[mid] is too small, so the first copy is after mid.
-    } else {
-      // TODO: mid may be the first copy. Shrink the range without losing it.
-    }
-  }
-  return left < nums.length && nums[left] === target ? left : -1;
-}",
-      harness: "import * as solution from \"./solution\";
-
-const show = (v: unknown) => JSON.stringify(v) ?? \"undefined\";
-
-// A case that throws shows the error as its actual value instead of
-// stopping the whole run: in a fix-and-finish drill the crash is the clue.
-function attempt(f: () => unknown): string {
-  try {
-    return show(f());
-  } catch (error) {
-    return `threw ${error}`;
-  }
-}
-
-// Every array a case hands over counts how often its items are read. A
-// search whose range stops shrinking reads forever, so after 10000 reads the
-// case stops with an error instead of hanging the run.
-const guard = (values: number[]): number[] => {
-  let reads = 0;
-  return new Proxy(values, {
-    get(target, key, receiver) {
-      if (typeof key === \"string\" && /^[0-9]+$/.test(key) && ++reads > 10000) {
-        throw new Error(\"10000 reads and still going: the loop never ends\");
-      }
-      return Reflect.get(target, key, receiver);
-    },
-  });
-};
-
-export function run(): [string, string, string][] {
-  if (typeof solution.firstPosition !== \"function\") throw new Error(\"__signature_mismatch__\");
-  const first = (nums: number[], target: number) => attempt(() => solution.firstPosition(guard(nums), target));
-  return [
-    [\"firstPosition([5, 7, 7, 8, 8, 10], 8)\", show(3), first([5, 7, 7, 8, 8, 10], 8)],
-    [\"firstPosition([5, 7, 7, 8, 8, 10], 7)\", show(1), first([5, 7, 7, 8, 8, 10], 7)],
-    [\"firstPosition([2, 2, 2, 2], 2) -- every item matches\", show(0), first([2, 2, 2, 2], 2)],
-    [\"firstPosition([5, 7, 7, 8, 8, 10], 6) -- not there\", show(-1), first([5, 7, 7, 8, 8, 10], 6)],
-    [\"firstPosition([5, 7, 7, 8, 8, 10], 11) -- bigger than everything\", show(-1), first([5, 7, 7, 8, 8, 10], 11)],
-    [\"firstPosition([1, 3], 3)\", show(1), first([1, 3], 3)],
-    [\"firstPosition([], 0)\", show(-1), first([], 0)],
-  ];
-}",
-      graded: True,
-    ),
-  )
-}
-
 pub fn cbs04_fix_insert_position() -> Embedded {
   Embedded(
     solutions: [
@@ -25074,7 +24964,6 @@ pub fn by_stem(stem: String) -> Result(Embedded, Nil) {
     "amp9_snake_move" -> Ok(amp9_snake_move())
     "cbs01_fix_never_ends" -> Ok(cbs01_fix_never_ends())
     "cbs02_fix_misses_last" -> Ok(cbs02_fix_misses_last())
-    "cbs03_finish_first_position" -> Ok(cbs03_finish_first_position())
     "cbs04_fix_insert_position" -> Ok(cbs04_fix_insert_position())
     "cbs05_finish_min_rotated" -> Ok(cbs05_finish_min_rotated())
     "cbs06_fix_search_rotated" -> Ok(cbs06_fix_search_rotated())
