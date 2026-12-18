@@ -1,0 +1,44 @@
+---
+version: 2.0.3
+title: talk 120x40
+---
+ 0 study  1 browse  2 queue  3 stats  4 tour  5 settings  6 drill                                          neetcode-150
+╭─ prompt · 1/5 ────────────────╮╭─ code ─────────────────────────────────────────────╮╭─ talk to the coach ───────────╮
+│ Contains Duplicate            ││ 1  def containsDuplicate(nums):                    ││ Ask about the problem, an     │
+│ Easy · Python · Arrays &      ││ 2      pass                                        ││ idea or an API: the coach     │
+│ Hashing                       ││                                                    ││ sees your code and answers in │
+│                               ││                                                    ││ a few sentences, never with   │
+│ Given an integer array nums,  ││                                                    ││ the solution.                 │
+│ return true if any value      ││                                                    ││                               │
+│ appears at least twice in the ││                                                    ││ you · is a Set faster than a  │
+│ array, and return false if    ││                                                    ││ list for the lookups here?    │
+│ every element is distinct.    ││                                                    ││ coach · Yes: a Set's has() is │
+│                               ││                                                    ││ O(1) where includes() walks   │
+│                               ││                                                    ││ the list. What do you need to │
+│                               ││                                                    ││ remember about each number as │
+│                               ││                                                    ││ you pass it?                  │
+│                               ││                                                    ││                               │
+│                               ││                                                    ││                               │
+│                               ││                                                    ││                               │
+│                               ││                                                    ││                               │
+│                               ││                                                    ││                               │
+│                               ││                                                    ││                               │
+│                               ││                                                    ││                               │
+│                               ││                                                    ││                               │
+│                               ││                                                    ││                               │
+│                               ││                                                    ││                               │
+│                               ││                                                    ││                               │
+│                               ││                                                    ││                               │
+│                               ││                                                    ││                               │
+│                               ││                                                    ││                               │
+│                               ││                                                    ││                               │
+│                               ││                                                    ││                               │
+│                               ││                                                    ││                               │
+│                               ││                                                    ││                               │
+│                               ││                                                    ││                               │
+│                               ││                                                    ││                               │
+│                               ││                                                    ││                               │
+│                               ││                                                    ││                               │
+│                               ││                                                    ││ › ask the coach anything      │
+╰───────────────────────────────╯╰────────────────────────────────────────────────────╯╰───────────────────────────────╯
+↵ send  esc close  ↑/↓ scroll  C-a d quit

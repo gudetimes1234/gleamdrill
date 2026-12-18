@@ -83,6 +83,7 @@ In a drill:
 | `1` to `4` | Grades the drill: again, hard, good, easy |
 | `n` | Skips the drill |
 | `c` | Asks the coach now (`C-a c` while an editor has the keys) |
+| `t` | Talks to the coach: a box to type in takes the output pane's place; `↵` sends a line, `esc` closes it (`C-a t` while an editor has the keys, and `esc` gives them back) |
 | `m` | Mutes the coach's own hints, or lets them back; `c` still asks (`C-a m`) |
 | `h` | Shows the next page of a reply too long for the strip, which then ends "… h more" (`C-a h`) |
 | `H` | Shows the coach's earlier hints, one at a time, round to the newest (`C-a H`) |
@@ -126,6 +127,15 @@ on `:w`. A turn takes 1–3 seconds and never holds up the app. The strip
 grows to show the whole reply, taking rows from the code pane (the output
 keeps its size), up to 6 rows or a third of the code pane, whichever is
 more; a longer reply ends "… h more", and `h` shows the rest.
+
+`t` opens a box to talk to the coach, in place of the output pane and the
+coach's strip (on a phone, under the code): type a question or an idea and
+`↵`, and it answers in a few sentences, seeing your code and your last run,
+never with the solution. In a concept step it follows the help level (at 0–2
+it asks a question back first). `↑`/`↓` scroll back; `esc` (or `↵` on an
+empty line) closes the box and the focus goes back where it was. Reopened, it
+shows what was said on this drill. An answer that comes after you close it is
+kept, and the strip shows it too (`H` steps back to it). `m` doesn't stop it.
 
 Each drill's record is kept in `$XDG_DATA_HOME/gleamdrill/coach/<drill>.jsonl`
 (the turns, by a hash of the code, the replies and the runs); the coach is

@@ -166,6 +166,11 @@ pub type Sitting {
     concept: Option(Session),
     /// The check for understanding before this drill's code, while it is up.
     chat: Option(Chat),
+    /// Talking to the coach on this drill: the talk box's line and what was
+    /// said, kept while the box is closed (a new drill clears it).
+    talk: Chat,
+    /// The talk box is open, with the pane the focus goes back to.
+    talking: Option(Pane),
   )
 }
 
@@ -314,10 +319,28 @@ pub type StepResult {
   )
 }
 
-/// The check for understanding: the line being typed, and what was said,
-/// oldest first (True: the learner).
+/// A chat with the coach: the line being typed, what was said, oldest
+/// first (True: the learner), which chat it is, and how many rows back from
+/// the newest the transcript is scrolled.
 pub type Chat {
-  Chat(input: input.InputState, said: List(#(Bool, String)))
+  Chat(
+    input: input.InputState,
+    said: List(#(Bool, String)),
+    mode: ChatMode,
+    scroll: Int,
+  )
+}
+
+/// The two chats: the check for understanding, before the code, where the
+/// coach is the interviewer; and the talk box, any time on a drill, where
+/// it is the learner's coach.
+pub type ChatMode {
+  BeforeCode
+  Talking
+}
+
+pub fn new_chat(mode: ChatMode) -> Chat {
+  Chat(input: input.state_new(), said: [], mode:, scroll: 0)
 }
 
 /// The chat's line: how long it may get.
@@ -325,6 +348,21 @@ pub fn chat_widget() -> input.InputWidget {
   input.input_new("restate the problem, or ask what you'd ask an interviewer")
   |> input.with_prompt("› ")
   |> input.with_max_length(600)
+}
+
+/// The talk box's line.
+pub fn talk_widget() -> input.InputWidget {
+  input.input_new("ask the coach anything")
+  |> input.with_prompt("› ")
+  |> input.with_max_length(600)
+}
+
+/// The line a chat types into.
+pub fn widget_of(chat: Chat) -> input.InputWidget {
+  case chat.mode {
+    BeforeCode -> chat_widget()
+    Talking -> talk_widget()
+  }
 }
 
 /// The editor in the code pane: its terminal session, and the file it edits
@@ -880,17 +918,13 @@ pub fn pasted(m: Model, text: String) -> Step {
     None, None, Some(Sitting(chat: Some(chat), ..))
       if m.screen == screen.Drill && m.help == None && m.chooser == None
     -> #(
-      with_sitting(m, fn(s) {
-        Sitting(
-          ..s,
-          chat: Some(
-            Chat(
-              ..chat,
-              input: input.insert_char(chat_widget(), chat.input, line),
-            ),
-          ),
-        )
-      }),
+      with_sitting(m, fn(s) { Sitting(..s, chat: Some(chat_paste(chat, line))) }),
+      [],
+    )
+    None, None, Some(Sitting(talking: Some(_), ..))
+      if m.screen == screen.Drill && m.help == None && m.chooser == None
+    -> #(
+      with_sitting(m, fn(s) { Sitting(..s, talk: chat_paste(s.talk, line)) }),
       [],
     )
     None,
@@ -1160,6 +1194,8 @@ fn drill_context(s: Sitting) -> Context {
       keymap.FollowUpOffer
     // The check for understanding, before the code.
     Sitting(chat: Some(_), ..) -> keymap.DrillChat
+    // Talking to the coach: the box has the keys, whatever pane is behind.
+    Sitting(talking: Some(_), ..) -> keymap.DrillTalk
     // Everything but the prefix is the editor's. Behind a solution, or with
     // another pane up, the drill's keys work as ever.
     Sitting(term: Some(_), pane: CodePane, revealed: False, ..) ->
@@ -1241,15 +1277,9 @@ fn typed(m: Model, ctx: Context, raw: String) -> Model {
       m
     }
     keymap.DrillChat, _, Some(Sitting(chat: Some(chat), ..) as s) ->
-      Model(
-        ..m,
-        sitting: Some(
-          Sitting(
-            ..s,
-            chat: Some(Chat(..chat, input: chat_key(chat.input, raw))),
-          ),
-        ),
-      )
+      Model(..m, sitting: Some(Sitting(..s, chat: Some(chat_key(chat, raw)))))
+    keymap.DrillTalk, _, Some(s) ->
+      Model(..m, sitting: Some(Sitting(..s, talk: chat_key(s.talk, raw))))
     keymap.Prompt, Ok(char), _ ->
       Model(..m, prompt: option.map(m.prompt, fn(text) { text <> char }))
     keymap.LoginForm, Ok(char), _ ->
@@ -1561,6 +1591,18 @@ fn perform(m: Model, ctx: Context, action: Action) -> Step {
       )
     }
     keymap.CoachMore -> #(more_of_reply(m), [])
+    keymap.CoachTalk -> #(open_talk(m), [])
+    keymap.TalkSend -> #(talk_submit(m), [])
+    keymap.TalkClose -> #(close_talk(m), [])
+    keymap.TalkScroll(by) -> #(
+      with_sitting(m, fn(s) {
+        Sitting(
+          ..s,
+          talk: Chat(..s.talk, scroll: int.clamp(s.talk.scroll + by, 0, 1000)),
+        )
+      }),
+      [],
+    )
     keymap.CoachBack ->
       case m.coach.said {
         [] -> #(say(m, "the coach hasn't said anything on this drill yet"), [])
@@ -2016,6 +2058,8 @@ fn begin(
                 waiting: False,
                 concept: session,
                 chat: None,
+                talk: new_chat(Talking),
+                talking: None,
               ),
             )),
             last_screen: Some(m.screen),
@@ -2509,14 +2553,15 @@ pub const drill_width = 240
 pub const output_rows = 9
 
 /// Where the drill's parts go in `area`: the folded prompt's strip, the
-/// tabs of a narrow screen, each pane shown, and the coach's strip under
-/// the code.
+/// tabs of a narrow screen, each pane shown, the coach's strip under the
+/// code, and the talk box while it is open.
 pub type DrillLayout {
   DrillLayout(
     strip: Option(Rect),
     tabs: Option(Rect),
     panes: List(#(Pane, Rect)),
     coach: Option(Rect),
+    talk: Option(Rect),
   )
 }
 
@@ -2528,12 +2573,119 @@ pub const coach_rows = 3
 /// its help level.
 pub fn layout(m: Model, s: Sitting, area: Rect) -> DrillLayout {
   let step = option.is_some(s.concept) && option.is_some(s.problem.check)
-  drill_layout_with(s, area, fn(width, height) {
-    case coached(m, s) || step {
-      True -> strip_height(m, s, width, height)
-      False -> 0
+  case talk_open(s) {
+    True -> talk_layout(s, area)
+    False ->
+      drill_layout_with(s, area, fn(width, height) {
+        case coached(m, s) || step {
+          True -> strip_height(m, s, width, height)
+          False -> 0
+        }
+      })
+  }
+}
+
+/// The talk box is open and drawn: nothing that takes its keys first (the
+/// check before the code, a follow-up on offer, a rating) is up.
+pub fn talk_open(s: Sitting) -> Bool {
+  case s {
+    Sitting(talking: None, ..)
+    | Sitting(chat: Some(_), ..)
+    | Sitting(done: True, ..)
+    | Sitting(waiting: True, ..)
+    | Sitting(concept: Some(Session(asking: True, ..)), ..)
+    | Sitting(concept: Some(Session(leaving: True, ..)), ..)
+    | Sitting(concept: Some(Session(offer: Offered(..), ..)), ..) -> False
+    _ -> True
+  }
+}
+
+/// With the talk box open, it takes the place of the output pane and the
+/// coach's strip, and the code pane stays. Beside the code (80 columns and
+/// up to 120 and wider) the box is the output pane; under it, the box is
+/// the band from the strip's rows down, across the code's width. Where one
+/// pane is shown (a phone, or zoomed), the code keeps the top and the box
+/// has the rest, the tabs' row with it.
+fn talk_layout(s: Sitting, area: Rect) -> DrillLayout {
+  let base = base_layout(s, area)
+  let code = list.key_find(base.panes, CodePane)
+  let output = list.key_find(base.panes, OutputPane)
+  case base.panes, code, output {
+    [#(shown, rect)], _, _ -> {
+      let rect = case base.tabs {
+        Some(tabs) ->
+          geometry.rect_new(
+            rect.position.x,
+            tabs.position.y,
+            rect.size.width,
+            rect.size.height + tabs.size.height,
+          )
+        None -> rect
+      }
+      let pane = case list.contains(panes(s), CodePane) {
+        True -> CodePane
+        False -> shown
+      }
+      let h = rect.size.height
+      let top = int.clamp(h * 2 / 5, min: int.min(5, h), max: int.max(0, h - 5))
+      let #(upper, box) = split_rows(rect, top)
+      DrillLayout(..base, tabs: None, panes: [#(pane, upper)], talk: Some(box))
     }
-  })
+    _, Ok(c), Ok(o) ->
+      case o.position.y >= c.position.y + c.size.height {
+        // The output under the code: the box from the strip's rows down.
+        True -> {
+          let keep = int.max(6, c.size.height - coach_rows)
+          let keep = int.min(keep, c.size.height)
+          let #(upper, _) = split_rows(c, keep)
+          let bottom = o.position.y + o.size.height
+          let box =
+            geometry.rect_new(
+              c.position.x,
+              c.position.y + keep,
+              c.size.width,
+              bottom - c.position.y - keep,
+            )
+          let others =
+            list.filter(base.panes, fn(pair) {
+              pair.0 != CodePane
+              && pair.1.position.y + pair.1.size.height <= box.position.y
+            })
+          DrillLayout(
+            ..base,
+            panes: list.append(others, [#(CodePane, upper)]),
+            talk: Some(box),
+          )
+        }
+        // Beside the code: the box is the output pane.
+        False ->
+          DrillLayout(
+            ..base,
+            panes: list.filter(base.panes, fn(pair) { pair.0 != OutputPane }),
+            talk: Some(o),
+          )
+      }
+    // No output pane (no check to run): the box is the bottom of the area.
+    _, _, _ -> {
+      let h = area.size.height
+      let #(_, box) = split_rows(area, int.max(0, h - int.min(h, 10)))
+      DrillLayout(..base, talk: Some(box))
+    }
+  }
+}
+
+/// `rect` cut after its first `rows` rows: the top and the rest.
+fn split_rows(rect: Rect, rows: Int) -> #(Rect, Rect) {
+  let rows = int.clamp(rows, min: 0, max: rect.size.height)
+  #(
+    geometry.rect_new(rect.position.x, rect.position.y, rect.size.width, rows),
+    geometry.rect_new(
+      rect.position.x,
+      rect.position.y + rows,
+      rect.size.width,
+      rect.size.height - rows,
+    ),
+  )
 }
 
 /// The strip's long text, when it shows one: the follow-up on offer, or
@@ -2647,7 +2799,8 @@ pub fn drill_layout_with(
   area: Rect,
   want: fn(Int, Int) -> Int,
 ) -> DrillLayout {
-  let DrillLayout(strip: top, tabs:, panes:, coach: _) = base_layout(s, area)
+  let DrillLayout(strip: top, tabs:, panes:, coach: _, talk: _) =
+    base_layout(s, area)
   let #(coach, panes) =
     list.map_fold(panes, None, fn(found, pair) {
       let strip = case pair {
@@ -2676,7 +2829,7 @@ pub fn drill_layout_with(
         _ -> #(found, pair)
       }
     })
-  DrillLayout(strip: top, tabs:, panes:, coach:)
+  DrillLayout(strip: top, tabs:, panes:, coach:, talk: None)
 }
 
 fn base_layout(s: Sitting, area: Rect) -> DrillLayout {
@@ -2703,7 +2856,7 @@ fn base_layout(s: Sitting, area: Rect) -> DrillLayout {
       }
     }
   }
-  DrillLayout(strip:, tabs:, panes: shown, coach: None)
+  DrillLayout(strip:, tabs:, panes: shown, coach: None, talk: None)
 }
 
 /// `area` at most `width` wide, centred in it.
@@ -3258,6 +3411,8 @@ fn coach_replied(m: Model, id: Int, text: String, is_error: Bool) -> Model {
       let m = case c.in_flight, is_error, coach.parse_reply(text) {
         Some(coach.InFlight(reason: coach.Clarify(_), ..)), _, _ ->
           chat_answered(m, text, is_error, took)
+        Some(coach.InFlight(reason: coach.Talk(_) as reason, ..)), _, _ ->
+          talk_answered(m, reason, text, is_error, took)
         Some(coach.InFlight(reason:, ..)), False, Ok(reply) -> {
           let c = coach.answered(c, reply, now)
           let stale = case coach.shown(c) {
@@ -3376,8 +3531,10 @@ fn opened(m: Model, s: Sitting) -> Sitting {
     Some(_) -> Sitting(..s, draft: starter(s.problem))
     None -> s
   }
+  // Talking starts over on each drill, as the coach does.
+  let s = Sitting(..s, talk: new_chat(Talking), talking: None)
   case chat_wanted(m, s) {
-    True -> Sitting(..s, chat: Some(Chat(input.state_new(), [])))
+    True -> Sitting(..s, chat: Some(new_chat(BeforeCode)))
     False -> Sitting(..s, chat: None)
   }
 }
@@ -3397,9 +3554,10 @@ fn starter(p: Problem) -> String {
   option.map(p.check, fn(c) { c.starter }) |> option.unwrap("")
 }
 
-/// A key typed into the chat's line.
-fn chat_key(state: input.InputState, raw: String) -> input.InputState {
-  case raw, keys.printable(raw) {
+/// A key typed into a chat's line: either chat's.
+fn chat_key(chat: Chat, raw: String) -> Chat {
+  let state = chat.input
+  let state = case raw, keys.printable(raw) {
     "backspace", _ -> input.backspace(state)
     "left", _ -> input.move_cursor_left(state)
     "right", _ -> input.move_cursor_right(state)
@@ -3407,9 +3565,15 @@ fn chat_key(state: input.InputState, raw: String) -> input.InputState {
     "end", _ | "ctrl+e", _ -> input.move_to_end(state)
     "ctrl+k", _ -> input.delete_to_end(state)
     "ctrl+u", _ -> input.clear_state(state)
-    _, Ok(char) -> input.insert_char(chat_widget(), state, char)
+    _, Ok(char) -> input.insert_char(widget_of(chat), state, char)
     _, Error(Nil) -> state
   }
+  Chat(..chat, input: state)
+}
+
+/// Pasted text, as one line, into a chat's line.
+fn chat_paste(chat: Chat, line: String) -> Chat {
+  Chat(..chat, input: input.insert_char(widget_of(chat), chat.input, line))
 }
 
 /// A session of `c`: the steps the record says are weakest, in the
@@ -4090,6 +4254,8 @@ fn hinted(m: Model, reason: coach.Reason, reply: coach.Reply) -> Model {
       let asked = case reason, reply.kind {
         coach.Asked, coach.Silent -> None
         coach.Asked, _ -> Some(True)
+        // Talking to the coach mid-question is asking it for help.
+        coach.Talk(_), _ -> Some(True)
         coach.Idle, coach.Hint
         | coach.Idle, coach.Mistake
         | coach.AfterRun, coach.Hint
@@ -4177,6 +4343,7 @@ fn end_question(m: Model) -> Model {
                 Session(..session, asking: True, pick: pick_start)
               }),
               chat: None,
+              talking: None,
               editing: None,
             )
           })
@@ -4289,6 +4456,7 @@ fn end_session(m: Model) -> Model {
               ..s,
               done: True,
               chat: None,
+              talking: None,
               editing: None,
               concept: Some(Session(..session, ending: Some(at))),
             )
@@ -4351,7 +4519,9 @@ fn finish_question(m: Model, rating: Option(Int)) -> Model {
         #("rating", json.nullable(rating, json.int)),
       ])
       drop_draft(m, s.ref)
-      |> with_sitting(fn(s) { Sitting(..s, chat: None, editing: None) })
+      |> with_sitting(fn(s) {
+        Sitting(..s, chat: None, talking: None, editing: None)
+      })
       |> with_session(fn(session) {
         Session(
           ..session,
@@ -4854,10 +5024,13 @@ fn chat_submit(m: Model) -> Model {
             |> with_sitting(fn(s) {
               Sitting(
                 ..s,
-                chat: Some(Chat(
-                  input: input.state_new(),
-                  said: list.append(chat.said, [#(True, text)]),
-                )),
+                chat: Some(
+                  Chat(
+                    ..chat,
+                    input: input.state_new(),
+                    said: list.append(chat.said, [#(True, text)]),
+                  ),
+                ),
                 concept: option.map(s.concept, fn(session) {
                   Session(..session, asked: session.asked + 1)
                 }),
@@ -4927,6 +5100,174 @@ fn chat_answered(m: Model, text: String, is_error: Bool, took: Int) -> Model {
           ),
         )
       None -> s
+    }
+  })
+}
+
+// --- talking to the coach -----------------------------------------------------------
+//
+// The talk box: a line to type to the coach any time on a drill it watches,
+// `t` (or the prefix and `t` while an editor has the keys). Each line is a
+// `Talk` turn; the answer goes to the box's transcript, even when it comes
+// after the box is closed, and to the strip's history (`H`). The transcript
+// is the drill's: reopening shows it, a new drill clears it.
+
+/// A talk turn is out, or waiting to go.
+pub fn talk_waiting(m: Model) -> Bool {
+  case m.coach.in_flight, m.coach.pending {
+    Some(coach.InFlight(reason: coach.Talk(_), ..)), _ -> True
+    _, Some(coach.Talk(_)) -> True
+    _, _ -> False
+  }
+}
+
+/// `t`: the box opens over the output pane and the coach's strip, with what
+/// was said on this drill. `esc` gives the focus back to the pane it was on.
+fn open_talk(m: Model) -> Model {
+  case coach.is_off(m.coach), watched(m) {
+    True, _ ->
+      say(m, "the coach is off (GLEAMDRILL_COACH=0, or no claude on the PATH)")
+    False, None -> say(m, "the coach watches drills with code to run")
+    False, Some(_) if m.screen != screen.Drill ->
+      say(m, "the coach talks on the drill window")
+    False, Some(Sitting(chat: Some(_), ..)) ->
+      say(m, "the check before the code is up: ask the coach there")
+    False, Some(Sitting(talking: Some(_), ..)) -> m
+    False, Some(_) ->
+      with_sitting(m, fn(s) {
+        Sitting(
+          ..s,
+          talking: Some(s.pane),
+          talk: Chat(..s.talk, scroll: 0),
+          numbered: False,
+        )
+      })
+  }
+}
+
+/// `esc` in the box: it closes, what was said is kept, and the focus goes
+/// back where it was (to the editor, if it had the keys).
+fn close_talk(m: Model) -> Model {
+  with_sitting(m, fn(s) {
+    case s.talking {
+      Some(pane) ->
+        Sitting(
+          ..s,
+          talking: None,
+          talk: Chat(..s.talk, scroll: 0),
+          pane: case list.contains(panes(s), pane) {
+            True -> pane
+            False -> s.pane
+          },
+        )
+      None -> s
+    }
+  })
+}
+
+/// ↵ in the box: what was typed goes to the coach as a `Talk` turn, with
+/// the code as it is this moment; an empty line closes the box.
+fn talk_submit(m: Model) -> Model {
+  case m.sitting {
+    Some(Sitting(talking: Some(_), ..) as s) ->
+      case string.trim(s.talk.input.value), talk_waiting(m), m.coach.pending {
+        "", _, _ -> close_talk(m)
+        _, True, _ -> say(m, "the coach is still answering")
+        // A turn the coach must have first: the line waits in the box.
+        _, False, Some(coach.FollowUp(..)) | _, False, Some(coach.Clarify(_)) ->
+          say(m, "the coach is busy: send it again in a moment")
+        text, False, _ -> {
+          let now = sys.now_ms()
+          let c = on_drill_coach(m.coach, s, now)
+          // The code as it is this moment, not as last looked at.
+          let c =
+            coach.saw(coach.Coach(..c, looked_at: 0), current_code(s), now)
+          // Talking is a reason to try a coach that gave up again.
+          let c = case c.process {
+            coach.Failed(_, reason) ->
+              coach.Coach(..c, failures: 0, process: coach.Failed(0, reason))
+            _ -> c
+          }
+          coach.log_here(c, "talk", [#("text", json.string(text))])
+          let m =
+            Model(..m, coach: coach.want(c, coach.Talk(text)))
+            |> with_sitting(fn(s) {
+              Sitting(
+                ..s,
+                talk: Chat(
+                  ..s.talk,
+                  input: input.state_new(),
+                  said: list.append(s.talk.said, [#(True, text)]),
+                  scroll: 0,
+                ),
+              )
+            })
+          coach_step(m, s, now)
+        }
+      }
+    _ -> m
+  }
+}
+
+/// The coach's answer to a talk turn, read leniently: into the drill's
+/// transcript, open or not, and the strip's history; logged, and on a
+/// concept's step counted as help asked for and told to the daemon.
+fn talk_answered(
+  m: Model,
+  reason: coach.Reason,
+  text: String,
+  is_error: Bool,
+  took: Int,
+) -> Model {
+  let c = m.coach
+  let answer = case is_error {
+    True -> Error(Nil)
+    False -> coach.parse_answer(text)
+  }
+  case answer {
+    Ok(answer) -> {
+      coach.log_here(c, "talk_answer", [
+        #("text", json.string(answer)),
+        #("ms", json.int(took)),
+      ])
+      let reply = coach.Reply(coach.Answer, None, answer)
+      Model(..m, coach: coach.answered(c, reply, sys.now_ms()))
+      |> talked(answer)
+      |> hinted(reason, reply)
+      |> told(reply)
+    }
+    Error(Nil) -> {
+      coach.log_here(
+        c,
+        case is_error {
+          True -> "failed"
+          False -> "unreadable"
+        },
+        [#("text", json.string(string.slice(text, 0, 300)))],
+      )
+      Model(..m, coach: coach.lost(c))
+      |> talked("(no answer came: send it again)")
+    }
+  }
+}
+
+/// The coach's side of the talk, added to the transcript of the drill the
+/// coach is on.
+fn talked(m: Model, text: String) -> Model {
+  with_sitting(m, fn(s) {
+    case
+      m.coach.drill == Some(coach.drill_id(s.problem.title, s.problem.language))
+    {
+      True ->
+        Sitting(
+          ..s,
+          talk: Chat(
+            ..s.talk,
+            said: list.append(s.talk.said, [#(False, text)]),
+            scroll: 0,
+          ),
+        )
+      False -> s
     }
   })
 }

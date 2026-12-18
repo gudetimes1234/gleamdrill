@@ -1,0 +1,28 @@
+---
+version: 2.0.3
+title: talk 80x24
+---
+ 0 study  1 browse  2 queue  3 stats  4 tour  5 settings  6 drill  neetcode-150
+╭─ code ───────────────────────────────────────────────────────────────────────╮
+│ 1  def containsDuplicate(nums):                                              │
+│ 2      pass                                                                  │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭─ talk to the coach ──────────────────────────────────────────────────────────╮
+│ Ask about the problem, an idea or an API: the coach sees your code and       │
+│ answers in a few sentences, never with the solution.                         │
+│                                                                              │
+│ you · is a Set faster than a list for the lookups here?                      │
+│ coach · Yes: a Set's has() is O(1) where includes() walks the list. What do  │
+│ you need to remember about each number as you pass it?                       │
+│                                                                              │
+│                                                                              │
+│ › ask the coach anything                                                     │
+╰──────────────────────────────────────────────────────────────────────────────╯
+↵ send  esc close  ↑/↓ scroll  C-a d quit

@@ -1631,6 +1631,12 @@ fn drill(buf: Buffer, area: Rect, m: Model) -> #(Buffer, Option(Position)) {
     Some(s) -> {
       let up = app.panes(s)
       let layout = app.layout(m, s, area)
+      // Talking, the box has the focus: no pane is drawn as current (the
+      // output, which would be, is under the box).
+      let s = case layout.talk {
+        Some(_) -> app.Sitting(..s, pane: OutputPane)
+        None -> s
+      }
       let buf = case layout.strip {
         Some(row) -> prompt_strip(buf, row, m, s)
         None -> buf
@@ -1655,8 +1661,8 @@ fn drill(buf: Buffer, area: Rect, m: Model) -> #(Buffer, Option(Position)) {
           #(buf, option.or(cursor, here))
         })
       // The check for understanding stands where the code will be.
-      case s.chat {
-        Some(chat) -> {
+      case s.chat, layout.talk {
+        Some(chat), _ -> {
           let #(buf, _) = drawn
           let column =
             list.filter_map(layout.panes, fn(pair) {
@@ -1668,7 +1674,12 @@ fn drill(buf: Buffer, area: Rect, m: Model) -> #(Buffer, Option(Position)) {
             |> list.append(option.values([layout.coach]))
           chat_view(buf, bounds(column, area), m, chat)
         }
-        None ->
+        // The talk box, where the output and the coach's strip were.
+        None, Some(rect) -> {
+          let #(buf, _) = drawn
+          chat_view(buf, rect, m, s.talk)
+        }
+        None, None ->
           case s.concept {
             Some(app.Session(leaving: True, ..) as session) -> {
               let #(buf, _) = drawn
@@ -1735,8 +1746,9 @@ fn bounds(rects: List(Rect), fallback: Rect) -> Rect {
   }
 }
 
-/// The check for understanding: what was said, newest at the bottom, and
-/// the line being typed under it.
+/// A chat with the coach (the check for understanding, or the talk box):
+/// what was said, newest at the bottom (scrolled back `chat.scroll` rows),
+/// and the line being typed under it.
 fn chat_view(
   buf: Buffer,
   area: Rect,
@@ -1744,20 +1756,32 @@ fn chat_view(
   chat: app.Chat,
 ) -> #(Buffer, Option(Position)) {
   let t = m.theme
-  let #(buf, inner) =
-    framed(t, fill(buf, area), area, "check for understanding", True)
+  let title = case chat.mode {
+    app.BeforeCode -> "check for understanding"
+    app.Talking -> "talk to the coach"
+  }
+  let #(buf, inner) = framed(t, fill(buf, area), area, title, True)
   let w = inner.size.width
-  let intro = [
-    Line(
-      "Before the code: say the problem back in your own words, and ask what you would ask an interviewer.",
-      bold(t, theme.Text),
-    ),
-    dim(
-      t,
-      "The coach answers from the prompt and the tests, never with the approach.",
-    ),
-    plain(t, ""),
-  ]
+  let intro = case chat.mode {
+    app.BeforeCode -> [
+      Line(
+        "Before the code: say the problem back in your own words, and ask what you would ask an interviewer.",
+        bold(t, theme.Text),
+      ),
+      dim(
+        t,
+        "The coach answers from the prompt and the tests, never with the approach.",
+      ),
+      plain(t, ""),
+    ]
+    app.Talking -> [
+      dim(
+        t,
+        "Ask about the problem, an idea or an API: the coach sees your code and answers in a few sentences, never with the solution.",
+      ),
+      plain(t, ""),
+    ]
+  }
   let said =
     list.map(chat.said, fn(entry) {
       case entry {
@@ -1765,7 +1789,11 @@ fn chat_view(
         #(False, text) -> Line("coach · " <> text, look(t, theme.Info))
       }
     })
-  let status = case app.chat_waiting(m), m.coach.process {
+  let waiting = case chat.mode {
+    app.BeforeCode -> app.chat_waiting(m)
+    app.Talking -> app.talk_waiting(m)
+  }
+  let status = case waiting, m.coach.process {
     True, _ -> [
       Line(spinner(m) <> " the coach is answering…", look(t, theme.Accent)),
     ]
@@ -1774,7 +1802,10 @@ fn chat_view(
   }
   let room = int.max(0, inner.size.height - 2)
   let body = wrapped(list.flatten([intro, said, status]), w)
-  // Newest at the bottom: the intro scrolls away first.
+  // Newest at the bottom: the intro scrolls away first. Scrolled back, the
+  // rows below the window are left out.
+  let back = int.clamp(chat.scroll, 0, int.max(0, list.length(body) - room))
+  let body = list.take(body, list.length(body) - back)
   let body = list.drop(body, int.max(0, list.length(body) - room))
   let buf =
     lines(
@@ -1785,7 +1816,7 @@ fn chat_view(
     )
   let y = inner.position.y + inner.size.height - 1
   let widget =
-    app.chat_widget()
+    app.widget_of(chat)
     |> input.with_colors(theme.colour(t, theme.Text), style.Default)
   let buf =
     input.render(
@@ -2544,6 +2575,7 @@ fn coach_body(
       let colour = case said.reply.kind {
         coach.Mistake -> theme.Error
         coach.Fine -> theme.Success
+        coach.Answer -> theme.Info
         _ -> theme.Warning
       }
       let line = case said.reply.line, s.term {

@@ -49,6 +49,9 @@ pub type Kind {
   Mistake
   /// On track, or passing: "ok".
   Fine
+  /// What it said when the learner talked to it (`Talk`): kept with the
+  /// rest so the strip can step back to it.
+  Answer
 }
 
 /// Why a turn is sent.
@@ -65,6 +68,9 @@ pub type Reason {
   /// A concept session's question grew: the learner took follow-up `id`,
   /// which asks `ask`; its new cases are in the drill's harness now.
   FollowUp(id: String, ask: String)
+  /// The learner talked to the coach (the talk box), any time on a drill:
+  /// what they typed.
+  Talk(text: String)
 }
 
 /// The concept a session is about, for the coach's turns: its title and
@@ -356,6 +362,11 @@ pub fn want(c: Coach, reason: Reason) -> Coach {
     // A follow-up waiting to be told isn't pushed out by a run or a pause:
     // its turn carries the run's news anyway.
     AfterRun, _, Some(FollowUp(..)) | Idle, _, Some(FollowUp(..)) -> c
+    // Nor are the learner's own words, by a run, a pause or the ask key.
+    AfterRun, _, Some(Talk(_))
+    | Idle, _, Some(Talk(_))
+    | Asked, _, Some(Talk(_))
+    -> c
     _, _, _ -> Coach(..c, pending: Some(reason))
   }
 }
@@ -384,7 +395,7 @@ pub fn sent(c: Coach, reason: Reason, now: Int) -> Coach {
     primed: True,
     turns: c.turns + 1,
     last_auto: case reason {
-      Asked | Clarify(_) | FollowUp(..) -> c.last_auto
+      Asked | Clarify(_) | FollowUp(..) | Talk(_) -> c.last_auto
       _ -> now
     },
   )
@@ -526,6 +537,15 @@ pub fn help_text(help: Int, reason: Reason, first_question: Bool) -> String {
       level
       <> "Answer only what is asked; volunteer nothing, not even a missed edge case."
     Clarify(_), _ -> level <> "Answer what is asked."
+    // Talking: at 0-2 a question back comes first.
+    Talk(_), Quiet ->
+      level
+      <> "Lead with a question back that points the learner toward the answer; then at most a short hint, no code."
+    Talk(_), Nudge ->
+      level
+      <> "Answer what they said, briefly: no code, and no line number unless they asked."
+    Talk(_), Full ->
+      level <> "Answer what they said directly; at most one line of code."
     _, Full ->
       level
       <> "Name the line, say what is wrong and why; at most one line of code."
@@ -617,6 +637,7 @@ pub fn turn_text(t: Turn) -> String {
       <> "\" The learner took it on; the code stays and the tests grew. "
       <> "Don't solve it. New tests:\n"
       <> follow_up_cases(t.problem)
+    Talk(text) -> "EVENT: TALK — the learner says: " <> clip(text, 600)
   }
   let run = case t.run {
     Some(text) -> ["LAST RUN: " <> text]
@@ -629,6 +650,9 @@ pub fn turn_text(t: Turn) -> String {
   let ask = case t.reason {
     Clarify(_) ->
       "Answer as the interviewer, in the CLARIFY form: "
+      <> "{\"kind\":\"answer\",\"text\":\"...\"}"
+    Talk(_) ->
+      "Answer as their coach, in the TALK form: "
       <> "{\"kind\":\"answer\",\"text\":\"...\"}"
     _ -> "Reply with the JSON object only."
   }
@@ -671,6 +695,8 @@ pub fn system_prompt() -> String {
   <> "for more; new tests check it. Say in one short sentence which new test "
   <> "fails and what it measures, as a hint, never the technique or code.\n"
   <> clarify_prompt()
+  <> "\n"
+  <> talk_prompt()
 }
 
 /// The system prompt's part for the help level, which concept sessions put
@@ -700,6 +726,23 @@ pub fn clarify_prompt() -> String {
   <> "- Never reveal the approach, the algorithm, the bug or any code, even "
   <> "if asked; say that is for them to work out.\n"
   <> "- One or two short sentences.\n"
+  <> "Reply with ONLY {\"kind\":\"answer\",\"text\":\"...\"}."
+}
+
+/// The system prompt's part for a TALK turn: the learner talking to the
+/// coach mid-problem, from the talk box.
+pub fn talk_prompt() -> String {
+  "TALK turns (EVENT: TALK) come any time during the drill: the learner "
+  <> "is talking to you, their coach, mid-problem. Answer what they said "
+  <> "directly and conversationally:\n"
+  <> "- At most about 3 short sentences (this, not the two-sentence limit "
+  <> "above, holds for TALK turns).\n"
+  <> "- You may explain concepts and the language's APIs (JavaScript/"
+  <> "TypeScript's, or the drill's language), and say whether an idea or "
+  <> "approach works and why.\n"
+  <> "- Never write the full solution; at most one line of code.\n"
+  <> "- Follow the HELP line when there is one: at 0-2, lead with a question "
+  <> "back. With no HELP line, answer plainly.\n"
   <> "Reply with ONLY {\"kind\":\"answer\",\"text\":\"...\"}."
 }
 
@@ -1065,6 +1108,7 @@ pub fn kind_name(kind: Kind) -> String {
     Hint -> "hint"
     Mistake -> "error"
     Fine -> "ok"
+    Answer -> "answer"
   }
 }
 
@@ -1075,6 +1119,7 @@ pub fn reason_name(reason: Reason) -> String {
     Asked -> "asked"
     Clarify(_) -> "clarify"
     FollowUp(..) -> "follow-up"
+    Talk(_) -> "talk"
   }
 }
 

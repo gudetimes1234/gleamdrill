@@ -492,6 +492,57 @@ quitting); the same turns and reply with coachd and without; an older daemon
 leaves the coach here; a coach that crashes in coachd runs here when asked
 again; coachd dying takes its coach.
 
+## Talking to the coach (T382)
+
+The user wanted "a way to talk to the coach, a command prompt that pipes
+text to it". `c` only sends a fixed "asked for a hint" turn, and the chat
+before the code (the check for understanding) ends when the code opens.
+
+**Keys.** `t` in a drill with code (`DrillCode`, `DrillStep`), and `C-a t`
+in the prefix's coach group, so it works while nvim has the keys. The box is
+its own context, `DrillTalk`: every key types but `↵` (send; on an empty
+line, close), `esc` or `^d` (close) and `↑`/`↓`/page keys (scroll back).
+Closing gives the focus back to the pane it was on, so after `C-a t` from
+nvim, `esc` hands the keys back to nvim.
+
+**Model.** The chat parts are shared: `app.Chat` has a `mode`
+(`BeforeCode`, the clarify chat; `Talking`, the talk box) and a `scroll`,
+and the line keys, the paste and `view.chat_view` serve both. The sitting
+keeps the talk's `Chat` (`talk`, cleared by `opened` on each new drill, as
+`coach.for_drill` clears the coach) apart from whether the box is open
+(`talking: Option(Pane)`, the pane to go back to).
+
+**Layout.** `app.layout` gives a `talk` rect while the box is open
+(`talk_layout`): beside the code (90 columns and up) the box is the output
+pane; with the output under the code (60–89) it is the band from the strip's
+rows down, across the code's width (the prompt pane under it is covered);
+with one pane shown (a phone, or zoomed) the code keeps the top two fifths
+and the box the rest, the tab row with it. No strip shows while it is open,
+and the editor's terminal is fitted to the smaller code pane.
+
+**The turn.** `coach.Talk(text)`: the event line is `EVENT: TALK — the
+learner says: <text>` (clipped to 600), with the code, the changes and the
+last run as every turn has, and the ask is the `{"kind":"answer",...}`
+form, read with the lenient `parse_answer`. It is not automatic: `sent`
+leaves `last_auto` alone, mute doesn't stop it, and while it waits a run, a
+pause or `c` doesn't push it out (`want`). At help 0–2 the HELP line says to
+lead with a question back. `talk_prompt()` joins the system prompt after
+`clarify_prompt()`: answer directly and conversationally in about 3 short
+sentences, concepts and APIs welcome, whether an approach works and why,
+never the solution, at most one line of code. It goes through
+`coach_route`, so in a concept step it runs in coachd, whose `coach_turn`
+takes the reason (`talk`) as a free string: coachd needed no change.
+
+**The answer** goes to the drill's talk transcript whether the box is open
+or not, and into the strip's history as a reply of kind `Answer` (drawn in
+the info colour), so `H` steps back to it. The record gets `talk` and
+`talk_answer` events. In a concept step it counts as a hint asked for
+(`hinted`) and the daemon hears it (`coach_said`).
+
+**Tests:** `tui/test/coach_talk_test.gleam` (the keys, the turn's text, the
+prompt, a round trip with a fake coach on an ordinary drill, `C-a t` from
+the editor's pane); `talk` snapshots at 40x20, 80x24 and 120x40.
+
 ## Not in scope
 
 - Server sync of concept cards and the coach record.

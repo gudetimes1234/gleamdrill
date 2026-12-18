@@ -1,0 +1,34 @@
+---
+version: 2.0.3
+title: talk 40x20 looks
+---
+.a..a..a..a..a..a.bbbbbbbbb
+cc.aaaa.cccccccccccccccccccccccccccccccc
+c.a..ddd.eeeeeeeeeeeeeeeeefffffff......c
+c.a......dddd..........................c
+c......................................c
+c......................................c
+c......................................c
+cccccccccccccccccccccccccccccccccccccccc
+ddbbbbbbbbbbbbbbbbbbbddddddddddddddddddd
+d......................................d
+d.fff.f.ff.f.fff.ffffff.ffff.f.ffff....d
+d.fff.fff.fffffff.fffff................d
+d.eeeee.e.eeee.e.eeeee.eeeee.ee.eeee...d
+d.eeeee.eeeeeeeeee.eeeee.eee.eeeee.....d
+d.eeee.ee.eee.eeee.ee.eeeeeeee.eeeee...d
+d.eeee.eeeeee.ee.eee.eeee.eee..........d
+d......................................d
+d.f.fff.fff.fffff.ffffffff.............d
+dddddddddddddddddddddddddddddddddddddddd
+g.aaaa..ggg.aaaaa..ggg.aaaaaa
+
+a  fg #7f849c bg default
+b  fg #cba6f7 bg default bold reverse
+c  fg #45475a bg default
+d  fg #cba6f7 bg default
+e  fg #89b4fa bg default
+f  fg #cdd6f4 bg default
+g  fg #cba6f7 bg default bold
+
+cursor: 4,17

@@ -106,6 +106,13 @@ pub type Action {
   CoachBack
   /// The next page of a reply too long for the strip.
   CoachMore
+  /// Opens the talk box: a line to type to the coach, any time.
+  CoachTalk
+  /// The talk box: send what was typed (empty: close it), close it, or
+  /// scroll what was said.
+  TalkSend
+  TalkClose
+  TalkScroll(Int)
 
   /// The concepts list: open, start the one under the cursor, close.
   OpenConcepts
@@ -214,6 +221,8 @@ pub type Context {
   DrillStep(revealed: Bool)
   /// The check for understanding before a drill's code: a line to type.
   DrillChat
+  /// The talk box, open over the drill: a line to type to the coach.
+  DrillTalk
   /// A concept session's question is over: how well is it understood now?
   ConceptRate
   /// Leaving a concept session: end it and save, or keep going?
@@ -270,6 +279,7 @@ pub fn all() -> List(Context) {
     DrillStep(False),
     DrillStep(True),
     DrillChat,
+    DrillTalk,
     ConceptRate,
     ConceptLeave,
     FollowUpOffer,
@@ -315,7 +325,8 @@ pub fn fallback(ctx: Context) -> Fallback {
     | BrowseFilter
     | DrillEditor
     | DrillTerminal
-    | DrillChat -> TypeText
+    | DrillChat
+    | DrillTalk -> TypeText
     HelpOverlay -> Dismiss
     Prefixed -> ToPage
     DrillSolutionOverEditor(_) | DrillEditorAside -> CloseEditorFirst
@@ -404,6 +415,7 @@ pub fn name(ctx: Context) -> String {
     ConceptList -> "concepts"
     DrillStep(_) -> "concept step"
     DrillChat -> "check for understanding"
+    DrillTalk -> "talk to the coach"
     ConceptRate -> "rate the question"
     ConceptLeave -> "leave the session"
     FollowUpOffer -> "follow-up"
@@ -709,6 +721,13 @@ fn layer(ctx: Context, prefix_key: String) -> List(Row) {
           Footer,
           [],
         ),
+        Row(
+          name <> " t",
+          "talk",
+          "talk to the coach: a line to type, ↵ sends it, esc gives the keys back to the editor",
+          Footer,
+          [],
+        ),
         Row(name <> " ?", "keys", "", Footer, []),
         Row(
           name <> " +/-",
@@ -884,6 +903,27 @@ fn layer(ctx: Context, prefix_key: String) -> List(Row) {
       Row("", "", "← → home end backspace edit the line", Unlisted, []),
     ]
 
+    DrillTalk -> [
+      Row(
+        "↵",
+        "send",
+        "send it to the coach; on an empty line, close the box",
+        Border,
+        [#("enter", TalkSend)],
+      ),
+      Row("esc", "close", "close the box; what was said is kept", Border, [
+        #("esc", TalkClose),
+        #("ctrl+d", TalkClose),
+      ]),
+      Row("↑/↓", "scroll", "scroll back through what was said", Border, [
+        #("up", TalkScroll(1)),
+        #("down", TalkScroll(-1)),
+        #("pageup", TalkScroll(5)),
+        #("pagedown", TalkScroll(-5)),
+      ]),
+      Row("", "", "← → home end backspace edit the line", Unlisted, []),
+    ]
+
     ConceptRate -> [
       Row("←/→", "pick", "move the picker along the 0-10 bar", Footer, [
         #("left", MovePick(-1)),
@@ -962,6 +1002,13 @@ fn layer(ctx: Context, prefix_key: String) -> List(Row) {
 fn coach_rows(place: Place) -> List(Row) {
   [
     Row("c", "coach", "ask the coach now", place, [#("c", CoachAsk)]),
+    Row(
+      "t",
+      "talk",
+      "talk to the coach: type a question or an idea, ↵ sends it",
+      place,
+      [#("t", CoachTalk)],
+    ),
     Row("m", "", "mute / unmute the coach's own hints", Unlisted, [
       #("m", CoachMute),
     ]),
@@ -1150,6 +1197,7 @@ fn prefix_groups(prefix_key: String) -> List(Group) {
     // The app's own: the web has no coach.
     Group("coach", [
       Row("c", "", "Ask the coach", Unlisted, [#("c", CoachAsk)]),
+      Row("t", "", "Talk to the coach", Unlisted, [#("t", CoachTalk)]),
       Row("m", "", "Mute / unmute the coach's own hints", Unlisted, [
         #("m", CoachMute),
       ]),
