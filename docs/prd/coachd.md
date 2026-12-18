@@ -118,6 +118,7 @@ Common fields: `id` (string, unique; TUI makes it: `<session>-<n>`), `concept`,
 | `judge_failed` | `stem`, `req`, `pick` (the default), `why` (written by the daemon itself, Phase 2; `apply` ignores it) |
 | `session_ended` | `fsrs_rating` (1..4), `due_at` (unix ms) |
 | `coach_said` | **v1.2:** `stem`, `line` (int or null), `text` (≤300 chars): what the coach's strip showed on a concept's step (the TUI sends one per reply it shows, `silent` replies none) |
+| `coach_repeated` | **v1.4:** `stem`, `line` (int or null), `text` (≤300 chars), `times` (int, 2 or more): the coach named the same issue `times` times in a row on the question (same line, a key word in common), so its next turn says REPEAT. Sent on concept steps and on track drills that count towards a concept. Moves neither score nor help; feeds the memory page's recurring mistakes. An older daemon ignores it. |
 
 Unknown types and unknown fields are ignored (never crash). Repeated `id`s are skipped.
 
@@ -410,6 +411,9 @@ At most 8 bullets, deterministic (ties broken by text), no tables:
   others get bullets of their own (at most 3), `The coach said this N times
   in M questions (stems): "newest reply"`. Replies are put on one line and
   cut at 100 characters.
+- **v1.4: issues the coach had to repeat** (`coach_repeated`), first, at
+  most 3, newest first: one per question and line, with the most times in a
+  row, as `**Told N times in a row** on stem, line L: "newest words"`.
 - `None yet.` when nothing recurs.
 
 ## Env

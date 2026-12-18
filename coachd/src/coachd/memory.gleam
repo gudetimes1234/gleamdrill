@@ -4,7 +4,9 @@
 //// which belongs to the person and is kept byte for byte.
 
 import coachd/event
-import coachd/state.{type CoachHint, type Failing, type Recent, type State}
+import coachd/state.{
+  type CoachHint, type Failing, type Recent, type Repeat, type State,
+}
 import gleam/bit_array
 import gleam/dict
 import gleam/float
@@ -20,6 +22,9 @@ pub const max_mistakes = 8
 
 /// Of those, at most this many about the coach's words.
 const max_hint_bullets = 3
+
+/// And at most this many about issues the coach had to repeat.
+const max_repeat_bullets = 3
 
 /// The page's file for a concept. Characters that can't be in a file name
 /// are replaced, so an id can never point outside the folder.
@@ -107,9 +112,10 @@ pub fn render(state: State) -> String {
 // ------------------------------------------------------ recurring mistakes
 
 /// The "Recurring mistakes" bullets, each a line (or two) ending in "\n":
-/// failing case labels that failed in 2 or more questions or 3 or more
-/// runs, then what the coach kept saying, at most `max_mistakes` in all.
-/// Deterministic: ties are broken by the text.
+/// issues the coach named again and again on one question (v1.4,
+/// `coach_repeated`, newest first), failing case labels that failed in 2
+/// or more questions or 3 or more runs, then what the coach kept saying, at
+/// most `max_mistakes` in all. Deterministic: ties are broken by the text.
 ///
 /// The coach's words are grouped by their gist: a reply that names a
 /// failing case label goes with that label (the longest one it names), any
@@ -150,9 +156,11 @@ pub fn recurring(state: State) -> List(String) {
       |> order.break_tie(string.compare(a.key, b.key))
     })
     |> list.take(max_hint_bullets)
+  let repeats =
+    list.take(state.repeats, max_repeat_bullets) |> list.map(repeat_bullet)
   let label_bullets =
     labels
-    |> list.take(max_mistakes - list.length(hints))
+    |> list.take(max_mistakes - list.length(hints) - list.length(repeats))
     |> list.map(fn(pair) {
       let #(label, f) = pair
       let said =
@@ -165,7 +173,21 @@ pub fn recurring(state: State) -> List(String) {
         }
       label_bullet(label, f) <> said
     })
-  list.append(label_bullets, list.map(hints, hint_bullet))
+  list.flatten([repeats, label_bullets, list.map(hints, hint_bullet)])
+}
+
+fn repeat_bullet(r: Repeat) -> String {
+  "- **Told "
+  <> times(r.times)
+  <> " in a row** on "
+  <> r.stem
+  <> case r.line {
+    Some(line) -> ", line " <> int.to_string(line)
+    None -> ""
+  }
+  <> ": \""
+  <> short(r.text)
+  <> "\"\n"
 }
 
 fn label_bullet(label: String, f: Failing) -> String {

@@ -48,6 +48,10 @@ pub type Body {
   JudgeSaid(stem: String, approach: String, note: String)
   /// v1.2: what the coach's strip showed on a step.
   CoachSaid(stem: String, line: Option(Int), text: String)
+  /// v1.4: the coach named the same issue `times` times in a row on a
+  /// question (2 or more), its newest words `text`: the learner kept not
+  /// fixing it, so it is a recurring mistake.
+  CoachRepeated(stem: String, line: Option(Int), text: String, times: Int)
   SessionEnded(fsrs_rating: Int, due_at: Int)
   Unknown
 }
@@ -184,6 +188,17 @@ fn body_decoder(kind: String) -> Decoder(Body) {
       )
       use text <- decode.optional_field("text", "", decode.string)
       decode.success(CoachSaid(stem:, line:, text:))
+    }
+    "coach_repeated" -> {
+      use stem <- decode.field("stem", decode.string)
+      use line <- decode.optional_field(
+        "line",
+        None,
+        decode.one_of(decode.optional(whole()), [decode.success(None)]),
+      )
+      use text <- decode.optional_field("text", "", decode.string)
+      use times <- decode.field("times", whole())
+      decode.success(CoachRepeated(stem:, line:, text:, times:))
     }
     "session_ended" -> {
       use fsrs_rating <- decode.optional_field("fsrs_rating", 0, whole())

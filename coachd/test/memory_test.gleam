@@ -214,3 +214,23 @@ pub fn long_coach_words_are_shortened_test() {
   assert string.contains(bullet, "word word…\"\n")
   assert string.length(bullet) < 160
 }
+
+/// v1.4: an issue the coach had to name again and again comes first.
+pub fn repeated_issues_are_recurring_mistakes_test() {
+  let s =
+    state.State(..state.init("dictionary-encoding"), repeats: [
+      state.Repeat(
+        "amp37_first_seen_map",
+        Some(4),
+        "Line 4: for...in walks the indexes; use for (const word of words).",
+        3,
+      ),
+      state.Repeat("amp13_dictionary_encoding", None, "join with commas", 2),
+    ])
+  assert memory.recurring(s)
+    == [
+      "- **Told 3 times in a row** on amp37_first_seen_map, line 4: \"Line 4: for...in walks the indexes; use for (const word of words).\"\n",
+      "- **Told twice in a row** on amp13_dictionary_encoding: \"join with commas\"\n",
+    ]
+  assert string.contains(memory.render(s), "**Told 3 times in a row**")
+}

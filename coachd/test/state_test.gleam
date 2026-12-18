@@ -511,3 +511,46 @@ pub fn due_at_and_last_practised_are_kept_test() {
   assert s.last_practised == Some(1_700_000_000_052)
   assert dict.get(s.failing_cases, "a") == Ok(state.Failing(2, ["x", "y"]))
 }
+
+/// v1.4: the coach naming the same issue again and again on a question
+/// (`coach_repeated`) is kept, one entry per question and line, for the
+/// memory page's recurring mistakes; it moves neither score nor help.
+pub fn coach_repeats_are_kept_test() {
+  let repeated = fn(id, stem, line, times) {
+    ev(id, "coach_repeated", [
+      #("stem", json.string(stem)),
+      #("line", line),
+      #("text", json.string("for...in gives indexes " <> int.to_string(id))),
+      #("times", json.int(times)),
+    ])
+  }
+  let base = worked_example()
+  let s =
+    fold(
+      list.append(base, [
+        repeated(400, "amp37_first_seen_map", json.int(4), 2),
+        repeated(401, "amp37_first_seen_map", json.int(4), 3),
+        repeated(402, "amp13_dictionary_encoding", json.null(), 2),
+      ]),
+    )
+  let plain = fold(base)
+  assert s.score == plain.score && s.help == plain.help
+  assert s.repeats
+    == [
+      state.Repeat(
+        "amp13_dictionary_encoding",
+        None,
+        "for...in gives indexes 402",
+        2,
+      ),
+      state.Repeat(
+        "amp37_first_seen_map",
+        Some(4),
+        "for...in gives indexes 401",
+        3,
+      ),
+    ]
+  assert event.counts(repeated(403, "x", json.null(), 2))
+  // Without `times` it doesn't read, and is ignored.
+  assert !event.counts(ev(404, "coach_repeated", [#("stem", json.string("x"))]))
+}

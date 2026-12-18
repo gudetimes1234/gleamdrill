@@ -6,6 +6,7 @@
 import coachd/event.{type Body, type Event, Event}
 import coachd/understanding.{type Outcome, type Params}
 import gleam/dict.{type Dict}
+import gleam/int
 import gleam/json.{type Json}
 import gleam/list
 import gleam/option.{type Option, None, Some}
@@ -42,6 +43,10 @@ pub type State {
     /// v1.2: what the coach's strip showed, newest first, the last
     /// `keep_hints`.
     coach_hints: List(CoachHint),
+    /// v1.4: issues the coach had to name again and again on a question,
+    /// newest first, the last `keep`: one entry per question and line, with
+    /// the most times in a row it was named.
+    repeats: List(Repeat),
     /// When the last question finished (its `at`, unix ms), for
     /// `memory/index.md`. `None` before any.
     last_practised: Option(Int),
@@ -79,6 +84,10 @@ pub type CoachHint {
   CoachHint(stem: String, line: Option(Int), text: String)
 }
 
+pub type Repeat {
+  Repeat(stem: String, line: Option(Int), text: String, times: Int)
+}
+
 /// A concept with no history: score 0, full help.
 pub fn init(concept: String) -> State {
   State(
@@ -94,6 +103,7 @@ pub fn init(concept: String) -> State {
     judge_notes: [],
     failing_cases: dict.new(),
     coach_hints: [],
+    repeats: [],
     last_practised: None,
     due_at: None,
     pending: [],
@@ -270,10 +280,32 @@ fn step(params: Params, state: State, at: Int, body: Body) -> State {
         ),
       )
 
+    event.CoachRepeated(stem:, line:, text:, times:) ->
+      State(..state, repeats: repeated(state.repeats, stem, line, text, times))
+
     event.Hint(..)
     | event.HelpNudged(..)
     | event.FollowupOffered(..)
     | event.Unknown -> state
+  }
+}
+
+/// A repeat taken in: the same question and line as the newest entry
+/// updates it (the most times, the newest words); anything else is a new
+/// entry, and only the last `keep` stay.
+fn repeated(
+  repeats: List(Repeat),
+  stem: String,
+  line: Option(Int),
+  text: String,
+  times: Int,
+) -> List(Repeat) {
+  case repeats {
+    [last, ..rest] if last.stem == stem && last.line == line -> [
+      Repeat(stem:, line:, text:, times: int.max(last.times, times)),
+      ..rest
+    ]
+    _ -> list.take([Repeat(stem:, line:, text:, times:), ..repeats], keep)
   }
 }
 
