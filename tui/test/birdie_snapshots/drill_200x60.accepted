@@ -4,13 +4,13 @@ title: drill 200x60
 ---
  0 study  1 browse  2 queue  3 stats  4 tour  5 settings  6 drill                                                                                                                          neetcode-150
 ╭─ prompt · 1/5 ───────────────────────────────────────╮╭─ code ───────────────────────────────────────────────────────────────────────────────╮╭─ output ─────────────────────────────────────────────╮
-│ Contains Duplicate                                   ││ 1  def containsDuplicate(nums):                                                      ││ 1/2 passed                                           │
-│ Easy · Python · Arrays & Hashing                     ││ 2      pass                                                                          ││ ✗ two                                                │
-│                                                      ││                                                                                      ││     expected 2                                       │
-│ Given an integer array nums, return true if any      ││                                                                                      ││     got      3                                       │
-│ value appears at least twice in the array, and       ││                                                                                      ││ ✓ one                                                │
-│ return false if every element is distinct.           ││                                                                                      ││                                                      │
-│                                                      ││                                                                                      ││                                                      │
+│ Contains Duplicate                                   ││ 1  def containsDuplicate(nums):                                                      ││ ◆ coach line 3 · The second case expects 2: check    │
+│ Easy · Python · Arrays & Hashing                     ││ 2      pass                                                                          ││ what the loop returns when the target is not found.  │
+│                                                      ││                                                                                      ││ 1/2 passed                                           │
+│ Given an integer array nums, return true if any      ││                                                                                      ││ ✗ two                                                │
+│ value appears at least twice in the array, and       ││                                                                                      ││     expected 2                                       │
+│ return false if every element is distinct.           ││                                                                                      ││     got      3                                       │
+│                                                      ││                                                                                      ││ ✓ one                                                │
 │                                                      ││                                                                                      ││                                                      │
 │                                                      ││                                                                                      ││                                                      │
 │                                                      ││                                                                                      ││                                                      │

@@ -1,0 +1,64 @@
+---
+version: 2.0.3
+title: coach on top 200x60
+---
+ 0 study  1 browse  2 queue  3 stats  4 tour  5 settings  6 drill                                                                                                                 amplitude-tech-screen
+╭─ prompt · 1/1 ───────────────────────────────────────╮╭─ code ───────────────────────────────────────────────────────────────────────────────╮╭─ output ─────────────────────────────────────────────╮
+│ Map · word to index, first seen first                ││ 1  // A Map from each distinct word to its index, in first-appearance order.         ││ ◆ coach line 4 · for...in walks the array's indexes, │
+│ Easy · TypeScript · Dictionary encoding              ││ 2  export function indexWords(words) {                                               ││ not its words: use for...of.                         │
+│                                                      ││ 3    const index = new Map();                                                        ││ 1/2 passed                                           │
+│ The dictionary gives each different word a number: 0 ││ 4 ▶  for (const word in words) if (!index.has(word)) index.set(word, index.size);    ││ ✗ three words                                        │
+│ for the first word, 1 for the next new word, and so  ││ 5    return index;                                                                   ││     expected Map(3) {"USA" => 0, "Mexico" => 1,      │
+│ on. Write indexWords(words): it takes an array of    ││ 6  }                                                                                 ││ "Canada" => 2}                                       │
+│ words and returns a Map from each different word to  ││ 7                                                                                    ││     got      Map(3) {"0" => 0, "1" => 1, "2" => 2}   │
+│ its number. indexWords(["USA", "USA", "Mexico",      ││                                                                                      ││ ✓ empty                                              │
+│ "Canada"]) returns Map { "USA" =&gt; 0, "Mexico"     ││                                                                                      ││                                                      │
+│ =&gt; 1, "Canada" =&gt; 2 }.                         ││                                                                                      ││                                                      │
+│ Use a Map. When a word is new, index.size is how     ││                                                                                      ││                                                      │
+│ many words came before it, which is its number.      ││                                                                                      ││                                                      │
+│                                                      ││                                                                                      ││                                                      │
+│                                                      ││                                                                                      ││                                                      │
+│                                                      ││                                                                                      ││                                                      │
+│                                                      ││                                                                                      ││                                                      │
+│                                                      ││                                                                                      ││                                                      │
+│                                                      ││                                                                                      ││                                                      │
+│                                                      ││                                                                                      ││                                                      │
+│                                                      ││                                                                                      ││                                                      │
+│                                                      ││                                                                                      ││                                                      │
+│                                                      ││                                                                                      ││                                                      │
+│                                                      ││                                                                                      ││                                                      │
+│                                                      ││                                                                                      ││                                                      │
+│                                                      ││                                                                                      ││                                                      │
+│                                                      ││                                                                                      ││                                                      │
+│                                                      ││                                                                                      ││                                                      │
+│                                                      ││                                                                                      ││                                                      │
+│                                                      ││                                                                                      ││                                                      │
+│                                                      ││                                                                                      ││                                                      │
+│                                                      ││                                                                                      ││                                                      │
+│                                                      ││                                                                                      ││                                                      │
+│                                                      ││                                                                                      ││                                                      │
+│                                                      ││                                                                                      ││                                                      │
+│                                                      ││                                                                                      ││                                                      │
+│                                                      ││                                                                                      ││                                                      │
+│                                                      ││                                                                                      ││                                                      │
+│                                                      ││                                                                                      ││                                                      │
+│                                                      ││                                                                                      ││                                                      │
+│                                                      ││                                                                                      ││                                                      │
+│                                                      ││                                                                                      ││                                                      │
+│                                                      ││                                                                                      ││                                                      │
+│                                                      ││                                                                                      ││                                                      │
+│                                                      ││                                                                                      ││                                                      │
+│                                                      ││                                                                                      ││                                                      │
+│                                                      ││                                                                                      ││                                                      │
+│                                                      ││                                                                                      ││                                                      │
+│                                                      ││                                                                                      ││                                                      │
+│                                                      ││                                                                                      ││                                                      │
+│                                                      ││                                                                                      ││                                                      │
+│                                                      ││                                                                                      ││                                                      │
+│                                                      ││                                                                                      ││                                                      │
+│                                                      ││                                                                                      ││                                                      │
+│                                                      │╰──────────────────────────────────────────────────────────────────────────────────────╯│                                                      │
+│                                                      │ ◆ coach · help 10                                                                      │                                                      │
+│                                                      │ line 4 · for...in walks the array's indexes, not its words: use for...of.              │                                                      │
+╰──────────────────────────────────────────────────────╯                                                                                        ╰──────────────────────────────────────────────────────╯
+e edit  r run  s solution  c coach  t talk  n skip  tab pane  p prompt  ↵ rate 0-10  ? help  C-a d quit

@@ -1,0 +1,45 @@
+---
+version: 2.0.3
+title: coach lit 80x24 looks
+---
+.a..a..a..a..a..a.bbbbbbbbb...............................aaaaaaaaaaaaaaaaaaaaa
+cc.aaaa.cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
+c.a..ddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd.c
+c.a..eeeeee.eeeeeeee.ffffffffffgfffffg.g.......................................c
+c.a....eeeee.fffff.f.eee.gggggg................................................c
+c.hhh..eee.geeeee.ffff.ee.gggggg.ee.gfgggggggggggggggg.ggggggggggggggg.........c
+c....gggggggggggg..............................................................c
+c.a....eeeeee.gggggg...........................................................c
+c.a..g.........................................................................c
+c.a............................................................................c
+c..............................................................................c
+cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
+bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+.iiii.i.i.iiiiiiii.iiiii.iii.iiiiiii.iiiiiiii.iii.iii.iiiiii.iii.iiiiiiiii
+
+cc.aaaaaa.a.aaa.cccccccccccccccccccccccceebbbbbbbbeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+c.jjjjjjjjjjjjjjjjjjjjjjjjjjjjjjj......ke.lllllllliiii.i.i.iiiiiiii.iiiii.iii..e
+c.jjjjj................................ke.iiiiiii.iiiiiiii.iii.iii.iiiiii.iii..e
+c.mmmm.m.mmmmmmmmmm.m.mmmmmmmmmm.......ce.iiiiiiiii............................e
+c.mmmmmmmm.............................ce.nnnnnnnnnn...........................e
+c......................................ce.i.iiiii.iiiii........................e
+c.ggg.gggggggggg.ggggg.gggg.ggggggggg..ce.....aaaaaaaa.aaaaaa.aaaaaa.aa.aa.....e
+cccccccccccccccccccccccccccccccccccccccceeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+l.aaaa..l.aaa..l.aaaaaaaa..l.aaaaa..l.aaaa..l.aaaa..l.aaaa.aaaa..l.aaaa
+
+a  fg #7f849c bg default
+b  fg #cba6f7 bg default bold reverse
+c  fg #45475a bg default
+d  fg #9399b2 bg default italic
+e  fg #cba6f7 bg default
+f  fg #89b4fa bg default
+g  fg #cdd6f4 bg default
+h  fg #f9e2af bg default bold
+i  fg #f38ba8 bg default
+j  fg #cdd6f4 bg default bold
+k  fg #a6adc8 bg default
+l  fg #cba6f7 bg default bold
+m  fg #a6e3a1 bg default
+n  fg #f38ba8 bg default bold
+
+cursor: none

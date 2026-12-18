@@ -4,15 +4,15 @@ title: drill 120x40
 ---
  0 study  1 browse  2 queue  3 stats  4 tour  5 settings  6 drill                                          neetcode-150
 ╭─ prompt · 1/5 ────────────────╮╭─ code ─────────────────────────────────────────────╮╭─ output ──────────────────────╮
-│ Contains Duplicate            ││ 1  def containsDuplicate(nums):                    ││ 1/2 passed                    │
-│ Easy · Python · Arrays &      ││ 2      pass                                        ││ ✗ two                         │
-│ Hashing                       ││                                                    ││     expected 2                │
-│                               ││                                                    ││     got      3                │
-│ Given an integer array nums,  ││                                                    ││ ✓ one                         │
-│ return true if any value      ││                                                    ││                               │
-│ appears at least twice in the ││                                                    ││                               │
-│ array, and return false if    ││                                                    ││                               │
-│ every element is distinct.    ││                                                    ││                               │
+│ Contains Duplicate            ││ 1  def containsDuplicate(nums):                    ││ ◆ coach line 3 · The second   │
+│ Easy · Python · Arrays &      ││ 2      pass                                        ││ case expects 2: check what    │
+│ Hashing                       ││                                                    ││ the loop returns when the     │
+│                               ││                                                    ││ target is not found.          │
+│ Given an integer array nums,  ││                                                    ││ 1/2 passed                    │
+│ return true if any value      ││                                                    ││ ✗ two                         │
+│ appears at least twice in the ││                                                    ││     expected 2                │
+│ array, and return false if    ││                                                    ││     got      3                │
+│ every element is distinct.    ││                                                    ││ ✓ one                         │
 │                               ││                                                    ││                               │
 │                               ││                                                    ││                               │
 │                               ││                                                    ││                               │

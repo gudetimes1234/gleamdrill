@@ -2622,28 +2622,57 @@ fn coach_strip(buf: Buffer, area: Rect, m: Model, s: Sitting) -> Buffer {
         False, _ -> status
       },
     )
-    None -> #("◆ coach", status)
+    None ->
+      case s.learning {
+        // A track's drill that counts towards a concept: the concept's
+        // help level.
+        Some(learning) -> #(
+          "◆ coach · help " <> int.to_string(option.unwrap(learning.help, 10)),
+          status,
+        )
+        None -> #("◆ coach", status)
+      }
   }
-  let buf = print(buf, x, y, w, head, bold(t, theme.Accent))
-  let used = width_of(head)
   let right =
     [place, status]
     |> list.filter(fn(part) { part != "" })
     |> string.join(" · ")
-  let buf = case right {
-    "" -> buf
-    _ ->
+  let buf = case coach.flashing(c) {
+    // A hint nobody asked for just came: the strip's top edge lights up
+    // across its width for a moment, and says so in words too.
+    True -> {
+      let row =
+        [" " <> head, "new hint", right]
+        |> list.filter(fn(part) { part != "" })
+        |> string.join(" · ")
       print(
         buf,
-        x + used + 2,
+        area.position.x,
         y,
-        w - used - 2,
-        right,
-        look(t, case coach.thinking(c) {
-          True -> theme.Accent
-          False -> theme.Dim
-        }),
+        area.size.width,
+        row <> string.repeat(" ", int.max(0, area.size.width - width_of(row))),
+        theme.chip(t, theme.Accent),
       )
+    }
+    False -> {
+      let buf = print(buf, x, y, w, head, bold(t, theme.Accent))
+      let used = width_of(head)
+      case right {
+        "" -> buf
+        _ ->
+          print(
+            buf,
+            x + used + 2,
+            y,
+            w - used - 2,
+            right,
+            look(t, case coach.thinking(c) {
+              True -> theme.Accent
+              False -> theme.Dim
+            }),
+          )
+      }
+    }
   }
   let offer = case s.concept {
     Some(app.Session(offer: app.Choosing(..), ..)) -> [
@@ -2778,11 +2807,56 @@ fn output_lines(m: Model, s: Sitting) -> List(Line) {
             _ -> Error(Nil)
           }
         })
-      case run_lines(m, s.run) {
+      let run = case run_lines(m, s.run) {
         [summary, ..rest] -> [summary, ..list.append(met, rest)]
         [] -> met
       }
+      list.append(coach_on_top(m, s), run)
     }
+  }
+}
+
+/// After a failing run, the coach's word goes at the top of the output, above
+/// the failing cases, where the eye is (it stays in the strip too): its
+/// reply, or that it is thinking about the run. Nothing after a pass, before
+/// a run, or with the coach off.
+fn coach_on_top(m: Model, s: Sitting) -> List(Line) {
+  let t = m.theme
+  let failed = case s.run {
+    web.Ran(_, _) -> !web.run_passed(s.run)
+    _ -> False
+  }
+  let label = #("◆ coach ", bold(t, theme.Accent))
+  case
+    failed && app.coached(m, s),
+    coach.thinking(m.coach),
+    coach.shown(m.coach)
+  {
+    False, _, _ -> []
+    True, True, _ -> [
+      Spans("◆ coach " <> spinner(m) <> " thinking…", [
+        label,
+        #(spinner(m) <> " thinking…", look(t, theme.Accent)),
+      ]),
+    ]
+    True, False, Some(said) if !said.stale -> {
+      let colour = case said.reply.kind {
+        coach.Mistake -> theme.Error
+        coach.Fine -> theme.Success
+        coach.Answer -> theme.Info
+        _ -> theme.Warning
+      }
+      let text =
+        case said.reply.line {
+          Some(n) -> "line " <> int.to_string(n) <> " · "
+          None -> ""
+        }
+        <> said.reply.text
+      [
+        Spans("◆ coach " <> text, [label, #(text, look(t, colour))]),
+      ]
+    }
+    True, False, _ -> []
   }
 }
 

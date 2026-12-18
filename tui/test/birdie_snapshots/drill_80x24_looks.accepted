@@ -18,12 +18,12 @@ dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
 .iiii.i.i.iii.iiiiii.iiii.iiiiiii.ii.iiiii.iiii.iii.iiii.iiiiiii.iiii.iii
 .iiiiii.ii.iii.iiiiii
 dd.aaaaaa.a.aaa.ddddddddddddddddddddddddeecccccccceeeeeeeeeeeeeeeeeeeeeeeeeeeeee
-d.jjjjjjjjjjjjjjjjjj...................be.kkkkkkkkkk...........................e
-d.llll.l.llllll.l.llllll.l.lllllll.....be.m.mmm................................e
-d......................................be.....aaaaaaaa.a.......................e
-d.ggggg.gg.ggggggg.ggggg.ggggg.gggggg..be.....aaa......a.......................e
-d.gggg.gg.ggg.ggggg.ggggggg.gg.ggggg...be.l.lll................................e
-d.ggggg.gg.ggg.gggggg.ggg.gggggg.ggggg.de......................................e
+d.jjjjjjjjjjjjjjjjjj...................be.hhhhhhhhiiii.i.i.iii.iiiiii.iiii.....e
+d.kkkk.k.kkkkkk.k.kkkkkk.k.kkkkkkk.....be.iiiiiii.ii.iiiii.iiii.iii.iiii.......e
+d......................................be.iiiiiii.iiii.iii.iiiiii.ii.iii.......e
+d.ggggg.gg.ggggggg.ggggg.ggggg.gggggg..be.iiiiii...............................e
+d.gggg.gg.ggg.ggggg.ggggggg.gg.ggggg...be.llllllllll...........................e
+d.ggggg.gg.ggg.gggggg.ggg.gggggg.ggggg.de.m.mmm................................e
 ddddddddddddddddddddddddddddddddddddddddeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
 h.aaaa..h.aaa..h.aaaaaaaa..h.aaaaa..h.aaaa..h.aaaa..h.aaaa.aaaa..h.aaaa
 
@@ -37,8 +37,8 @@ g  fg #cdd6f4 bg default
 h  fg #cba6f7 bg default bold
 i  fg #f9e2af bg default
 j  fg #cdd6f4 bg default bold
-k  fg #f38ba8 bg default bold
-l  fg #a6e3a1 bg default
+k  fg #a6e3a1 bg default
+l  fg #f38ba8 bg default bold
 m  fg #f38ba8 bg default
 
 cursor: none

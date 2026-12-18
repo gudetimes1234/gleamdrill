@@ -1,0 +1,35 @@
+---
+version: 2.0.3
+title: coach on top 40x20 looks
+---
+.a..a..a..a..a..a.bbbbbbbbb
+.cccccc...cccc..bbbbbbbb
+ddbbbbbbbbdddddddddddddddddddddddddddddd
+d.eeeeeeeeffff.f.f.ffffffff.fffff.fff..d
+d.fffffff.ffffffff.fff.fff.ffffff.fff..d
+d.fffffffff............................d
+d.gggggggggg...........................d
+d.f.fffff.fffff........................d
+d.....aaaaaaaa.aaaaaa.aaaaaa.aa.aa.....d
+d.aaaaaaaa.aa.aa.aaaaaaaa.aa.aa........d
+d.....aaa......aaaaaa.aaaa.aa.aa.aaa...d
+d.aa.aa.aaa.aa.aa......................d
+d.h.hhhhh..............................d
+d......................................d
+d......................................d
+d......................................d
+d......................................d
+d......................................d
+dddddddddddddddddddddddddddddddddddddddd
+e.aaaa..e.aaa..e.aaaa.aaaa..e.aaaa
+
+a  fg #7f849c bg default
+b  fg #cba6f7 bg default bold reverse
+c  fg #a6adc8 bg default
+d  fg #cba6f7 bg default
+e  fg #cba6f7 bg default bold
+f  fg #f38ba8 bg default
+g  fg #f38ba8 bg default bold
+h  fg #a6e3a1 bg default
+
+cursor: none

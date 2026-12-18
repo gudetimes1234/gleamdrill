@@ -5,15 +5,15 @@ title: drill 40x20
  0  1  2  3  4  5  6 drill
  prompt   code   output
 ╭─ output ─────────────────────────────╮
+│ ◆ coach line 3 · The second case     │
+│ expects 2: check what the loop       │
+│ returns when the target is not       │
+│ found.                               │
 │ 1/2 passed                           │
 │ ✗ two                                │
 │     expected 2                       │
 │     got      3                       │
 │ ✓ one                                │
-│                                      │
-│                                      │
-│                                      │
-│                                      │
 │                                      │
 │                                      │
 │                                      │

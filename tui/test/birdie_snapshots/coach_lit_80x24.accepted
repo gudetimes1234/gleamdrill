@@ -1,0 +1,28 @@
+---
+version: 2.0.3
+title: coach lit 80x24
+---
+ 0  1  2  3  4  5  6 drill                                amplitude-tech-screen
+╭─ code ───────────────────────────────────────────────────────────────────────╮
+│ 1  // A Map from each distinct word to its index, in first-appearance order. │
+│ 2  export function indexWords(words) {                                       │
+│ 3    const index = new Map();                                                │
+│ 4 ▶  for (const word in words) if (!index.has(word)) index.set(word,         │
+│    index.size);                                                              │
+│ 5    return index;                                                           │
+│ 6  }                                                                         │
+│ 7                                                                            │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+ ◆ coach · help 10 · new hint
+ line 4 · for...in walks the array's indexes, not its words: use for...of.
+
+╭─ prompt · 1/1 ───────────────────────╮╭─ output ─────────────────────────────╮
+│ Map · word to index, first seen      ┃│ ◆ coach line 4 · for...in walks the  ┃
+│ first                                ┃│ array's indexes, not its words: use  ┃
+│ Easy · TypeScript · Dictionary       ││ for...of.                            ┃
+│ encoding                             ││ 1/2 passed                           │
+│                                      ││ ✗ three words                        │
+│ The dictionary gives each different  ││     expected Map(3) {"USA" => 0,     │
+╰──────────────────────────────────────╯╰──────────────────────────────────────╯
+e edit  r run  s solution  c coach  t talk  n skip  ↵ rate 0-10  ? help

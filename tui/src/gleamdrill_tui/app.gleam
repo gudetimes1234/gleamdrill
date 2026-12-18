@@ -91,6 +91,10 @@ pub type Model {
     concepts: Option(Int),
     /// The concepts list's group: the last one chosen, while the app runs.
     concept_group: String,
+    /// Concepts whose forgetting since their card's last review the daemon
+    /// has been told (`session_started`'s `r`) while the app runs, so a run
+    /// of track drills of one concept doesn't count it twice.
+    forgotten: List(String),
     /// The colours, at the terminal's depth (`theme.detect`).
     theme: Theme,
     quit: Bool,
@@ -174,6 +178,41 @@ pub type Sitting {
     talk: Chat,
     /// The talk box is open, with the pane the focus goes back to.
     talking: Option(Pane),
+    /// A track's drill that counts towards a concept: the coach daemon
+    /// hears it as that concept's question, and the coach works at the
+    /// concept's help level. None in a concept session and on a drill of no
+    /// concept.
+    learning: Option(Learning),
+  )
+}
+
+/// A track's drill that counts towards a concept (`concept.of_drill`),
+/// told to the coach daemon as a session of that concept with one question
+/// (tsk T382): what the coach is briefed with, the question's runs and
+/// hints as a concept step keeps them, and where its events stand.
+pub type Learning {
+  Learning(
+    id: String,
+    title: String,
+    summary: String,
+    /// The concept record's summary, and the daemon's memory page (capped),
+    /// as read when the drill opened: the coach's first turn carries both.
+    record: String,
+    memory: String,
+    /// The drill's stem in the daemon's events (`concept.stem_of_drill`).
+    stem: String,
+    /// When the drill opened, in ms: its session's id.
+    started: Int,
+    seq: Int,
+    /// The help level the daemon gave, once heard; 10 until then.
+    help: Option(Int),
+    announced: Bool,
+    awaiting: Option(Int),
+    runs: Int,
+    passed: Bool,
+    runs_to_pass: Option(Int),
+    asked_hints: Int,
+    auto_hints: Int,
   )
 }
 
@@ -473,6 +512,7 @@ pub fn new(guest: store.Guest, writable: Bool, prefix_key: String) -> Model {
     coachd: coachd.new(),
     concepts: None,
     concept_group: concept.groups() |> list.first |> result.unwrap(""),
+    forgotten: [],
     theme: theme.detect(),
     quit: False,
   )
@@ -761,7 +801,7 @@ pub fn received(m: Model, message: Msg) -> Step {
   // A run of this drill's came back: the coach hears how it went.
   let after = case message, m.sitting {
     RunFinished(id, state), Some(s) if s.run_id == id ->
-      coach_ran(after, id, state) |> step_ran(state)
+      coach_ran(after, id, state) |> step_ran(state) |> learning_ran(state)
     _, _ -> after
   }
   reap(m, #(after, effects))
@@ -2093,11 +2133,13 @@ fn begin(
                 rating: None,
                 talk: new_chat(Talking),
                 talking: None,
+                learning: None,
               ),
             )),
             last_screen: Some(m.screen),
             screen: screen.Drill,
           )
+          |> start_learning
         Error(Nil) -> say(m, "can't find " <> first.title)
       }
   }
@@ -2131,6 +2173,7 @@ fn advance_at(
   graded: Option(#(fsrs.Rating, wire.CardState)),
   now_ms: Int,
 ) -> Model {
+  let m = leave_learning(m)
   case m.sitting {
     None -> m
     Some(s) -> {
@@ -2191,6 +2234,7 @@ fn advance_at(
                   ),
                 )),
               )
+              |> start_learning
             Error(Nil) -> m
           }
         [], [] ->
@@ -3141,6 +3185,7 @@ pub fn grade_hint(m: Model, s: Sitting, rating: fsrs.Rating) -> Int {
 fn rate_drill(m: Model, score: Int) -> Step {
   use m <- settled(m)
   let m = with_sitting(m, fn(s) { Sitting(..s, rating: None) })
+  let m = finish_learning(m, Some(score))
   in_sitting(m, grade(m, _, grade_of_score(score)))
 }
 
@@ -3241,8 +3286,12 @@ fn watched(m: Model) -> Option(Sitting) {
 /// took too long, the process, and an automatic turn if one is due. True
 /// when what the strip shows changed.
 fn coach_tick(m: Model, now: Int) -> #(Model, Bool) {
+  // The strip's light goes out after its time, wherever the learner is.
+  let faded = Model(..m, coach: coach.fade(m.coach, now))
+  let lit = coach.flashing(faded.coach) != coach.flashing(m.coach)
+  let m = faded
   case coach.is_off(m.coach) || m.quit, watched(m) {
-    True, _ | False, None -> #(m, False)
+    True, _ | False, None -> #(m, lit)
     False, Some(s) -> {
       let before = m.coach
       let m = Model(..m, coach: on_drill_coach(m.coach, s, now))
@@ -3255,7 +3304,7 @@ fn coach_tick(m: Model, now: Int) -> #(Model, Bool) {
         False -> m
       }
       let m = coach_step(m, s, now)
-      #(m, shows(before) != shows(m.coach))
+      #(m, lit || shows(before) != shows(m.coach))
     }
   }
 }
@@ -3287,17 +3336,29 @@ fn on_drill_coach(c: coach.Coach, s: Sitting, now: Int) -> coach.Coach {
 
 /// The concept session the drill is a step of, as the coach is told it.
 fn brief(s: Sitting) -> Option(coach.Brief) {
-  option.map(s.concept, fn(session) {
-    coach.Brief(
-      id: session.id,
-      title: session.title,
-      summary: session.summary,
-      step: s.index + 1,
-      of: list.length(s.refs),
-      record: session.record,
-      memory: session.memory,
-    )
-  })
+  case s.concept, s.learning {
+    Some(session), _ ->
+      Some(coach.Brief(
+        id: session.id,
+        title: session.title,
+        summary: session.summary,
+        step: s.index + 1,
+        of: list.length(s.refs),
+        record: session.record,
+        memory: session.memory,
+      ))
+    None, Some(learning) ->
+      Some(coach.Brief(
+        id: learning.id,
+        title: learning.title,
+        summary: learning.summary,
+        step: 0,
+        of: 0,
+        record: learning.record,
+        memory: learning.memory,
+      ))
+    None, None -> None
+  }
 }
 
 /// The code as the learner has it now: nvim's live buffer, another editor's
@@ -3393,6 +3454,7 @@ fn coach_step(m: Model, s: Sitting, now: Int) -> Model {
             Some(chat) -> !list.any(chat.said, fn(said) { !said.0 })
             None -> True
           },
+          repeat: coach.repeated(c),
         )
       case coach.send_turn(id, reason, coach.turn_text(turn)) {
         True -> {
@@ -3409,9 +3471,21 @@ fn coach_step(m: Model, s: Sitting, now: Int) -> Model {
 /// Where a concept step's coach runs (v1.3): in coachd when it is ready and
 /// runs coaches, else here; Error(Nil) while coachd is starting (it waits).
 fn coach_route(m: Model, s: Sitting) -> Result(Option(coach.Remote), Nil) {
-  case s.concept {
-    None -> Ok(None)
-    Some(session) ->
+  case s.concept, s.learning {
+    None, Some(learning) ->
+      coachd.coach_route(m.coachd)
+      |> result.map(
+        option.map(_, fn(daemon) {
+          coach.Remote(
+            daemon:,
+            concept: learning.id,
+            stem: learning.stem,
+            session: learning_key(learning),
+          )
+        }),
+      )
+    None, None -> Ok(None)
+    Some(session), _ ->
       coachd.coach_route(m.coachd)
       |> result.map(
         option.map(_, fn(daemon) {
@@ -3468,6 +3542,12 @@ fn coach_replied(m: Model, id: Int, text: String, is_error: Bool) -> Model {
           talk_answered(m, reason, text, is_error, took)
         Some(coach.InFlight(reason:, ..)), False, Ok(reply) -> {
           let c = coach.answered(c, reply, now)
+          // A hint nobody asked for lights the strip up, so it is seen.
+          let c = case reason, reply.kind {
+            coach.Idle, coach.Hint | coach.Idle, coach.Mistake ->
+              coach.flash(c, now)
+            _, _ -> c
+          }
           let stale = case coach.shown(c) {
             Some(said) if said.at == now -> said.stale
             _ -> False
@@ -3765,7 +3845,11 @@ pub fn help_level(session: Session) -> Option(Int) {
 /// The coach at the help level of the question on screen, nudges and all;
 /// None (as it always was) outside a concept session.
 fn with_help(c: coach.Coach, s: Sitting) -> coach.Coach {
-  coach.Coach(..c, help: option.map(s.concept, effective_help))
+  coach.Coach(..c, help: case s.concept, s.learning {
+    Some(session), _ -> Some(effective_help(session))
+    None, Some(learning) -> Some(option.unwrap(learning.help, 10))
+    None, None -> None
+  })
 }
 
 /// The help level the coach works at on this question: the daemon's (10
@@ -4297,57 +4381,90 @@ fn close_follow_up(m: Model) -> Model {
   }
 }
 
-/// The coach answered a turn on a concept's step: a hint it was asked for
-/// (`c`), whatever it said, or a hint or error it gave of its own.
+/// The coach answered a turn on a concept's step, or on a track's drill
+/// that counts towards a concept: a hint it was asked for (`c`), whatever
+/// it said, or a hint or error it gave of its own.
 fn hinted(m: Model, reason: coach.Reason, reply: coach.Reply) -> Model {
-  case m.sitting {
-    Some(Sitting(concept: Some(session), done: False, ..) as s)
+  let asked = case reason, reply.kind {
+    coach.Asked, coach.Silent -> None
+    coach.Asked, _ -> Some(True)
+    // Talking to the coach mid-question is asking it for help.
+    coach.Talk(_), _ -> Some(True)
+    coach.Idle, coach.Hint
+    | coach.Idle, coach.Mistake
+    | coach.AfterRun, coach.Hint
+    | coach.AfterRun, coach.Mistake
+    -> Some(False)
+    _, _ -> None
+  }
+  case m.sitting, asked {
+    _, None -> m
+    Some(Sitting(concept: Some(session), done: False, ..) as s), Some(asked)
       if !session.asking
-    -> {
-      let asked = case reason, reply.kind {
-        coach.Asked, coach.Silent -> None
-        coach.Asked, _ -> Some(True)
-        // Talking to the coach mid-question is asking it for help.
-        coach.Talk(_), _ -> Some(True)
-        coach.Idle, coach.Hint
-        | coach.Idle, coach.Mistake
-        | coach.AfterRun, coach.Hint
-        | coach.AfterRun, coach.Mistake
-        -> Some(False)
-        _, _ -> None
-      }
-      case asked {
-        None -> m
-        Some(asked) ->
-          with_session(m, fn(session) {
-            case asked {
-              True -> Session(..session, asked_hints: session.asked_hints + 1)
-              False -> Session(..session, auto_hints: session.auto_hints + 1)
-            }
-          })
-          |> emit("hint", [
-            #("stem", json.string(stem_of(s, session))),
-            #("asked", json.bool(asked)),
-          ])
-      }
-    }
-    _ -> m
+    ->
+      with_session(m, fn(session) {
+        case asked {
+          True -> Session(..session, asked_hints: session.asked_hints + 1)
+          False -> Session(..session, auto_hints: session.auto_hints + 1)
+        }
+      })
+      |> emit("hint", [
+        #("stem", json.string(stem_of(s, session))),
+        #("asked", json.bool(asked)),
+      ])
+    Some(Sitting(learning: Some(learning), done: False, ..)), Some(asked) ->
+      with_learning(m, fn(learning) {
+        case asked {
+          True -> Learning(..learning, asked_hints: learning.asked_hints + 1)
+          False -> Learning(..learning, auto_hints: learning.auto_hints + 1)
+        }
+      })
+      |> learning_emit("hint", [
+        #("stem", json.string(learning.stem)),
+        #("asked", json.bool(asked)),
+      ])
+    _, _ -> m
   }
 }
 
-/// The strip shows the coach's reply on a concept's step: the daemon hears
-/// what it said (`coach_said`, the text cut to 300 characters).
+/// The strip shows the coach's reply on a concept's step (or a track's
+/// drill that counts towards one): the daemon hears what it said
+/// (`coach_said`, the text cut to 300 characters), and, when the coach has
+/// now named the same issue twice or more in a row, that it had to repeat
+/// itself (`coach_repeated`, v1.4), for the memory page's recurring
+/// mistakes.
 fn told(m: Model, reply: coach.Reply) -> Model {
+  let said = [
+    #("line", json.nullable(reply.line, json.int)),
+    #("text", json.string(string.slice(reply.text, 0, 300))),
+  ]
+  let repeat = case coach.repeated(m.coach), reply.kind {
+    times, coach.Hint | times, coach.Mistake if times >= 2 -> Some(times)
+    _, _ -> None
+  }
+  let both = fn(
+    m,
+    send: fn(Model, String, List(#(String, json.Json))) -> Model,
+    stem,
+  ) {
+    let m = send(m, "coach_said", [#("stem", json.string(stem)), ..said])
+    case repeat {
+      Some(times) ->
+        send(m, "coach_repeated", [
+          #("stem", json.string(stem)),
+          #("times", json.int(times)),
+          ..said
+        ])
+      None -> m
+    }
+  }
   case m.sitting, reply.kind {
     _, coach.Silent -> m
     Some(Sitting(concept: Some(session), done: False, ..) as s), _
       if !session.asking
-    ->
-      emit(m, "coach_said", [
-        #("stem", json.string(stem_of(s, session))),
-        #("line", json.nullable(reply.line, json.int)),
-        #("text", json.string(string.slice(reply.text, 0, 300))),
-      ])
+    -> both(m, emit, stem_of(s, session))
+    Some(Sitting(learning: Some(learning), done: False, ..)), _ ->
+      both(m, learning_emit, learning.stem)
     _, _ -> m
   }
 }
@@ -4657,6 +4774,10 @@ const evidence_wait_ms = 2000
 /// (`question_started`, with the help level), and the card reviewed at the
 /// end.
 fn settle(m: Model, at: Int) -> Model {
+  settle_session(m, at) |> settle_learning(at)
+}
+
+fn settle_session(m: Model, at: Int) -> Model {
   let live = case m.coachd.process {
     coachd.Starting(_, _) | coachd.Ready(_) -> True
     _ -> False
@@ -4789,8 +4910,301 @@ pub fn grade_of_mean(mean: Float) -> fsrs.Rating {
 fn close_session(m: Model) -> Model {
   case session_of(m) {
     Some(Session(ended: None, ..)) -> review_concept(m)
+    _ -> leave_learning(m)
+  }
+}
+
+// --- track drills that count towards a concept -----------------------------------
+//
+// A track's drill whose concept `concept.of_drill` finds (the concept that
+// lists its stem, or covers its group) is told to the coach daemon as a
+// session of that concept with one question: `session_started` and
+// `question_started` as it opens, its runs, hints and the coach's words as
+// it goes, and the drill's 0-10 rating as the question's rating. The coach
+// on it works at the concept's help level, with its memory page, as on a
+// concept's step; the concept's card is reviewed by the rating, so the
+// concepts list moves. Left unrated (a skip, a new sitting, quitting), the
+// question finishes with no rating and the card stays as it was. A drill of
+// no concept is as it always was.
+
+/// The drill just opened in the sitting counts towards a concept: the
+/// daemon is started if it isn't running, and told the session started.
+fn start_learning(m: Model) -> Model {
+  case m.sitting {
+    Some(
+      Sitting(concept: None, learning: None, done: False, waiting: False, ..) as s,
+    ) ->
+      case s.problem.check, concept.of_drill(s.ref) {
+        Some(_), Some(c) -> {
+          let at = sys.now_ms()
+          let m = wake_coachd(m, at)
+          let learning =
+            Learning(
+              id: c.id,
+              title: c.title,
+              summary: c.summary,
+              record: concept.summarize(concept.read_record(c.id)),
+              memory: coach.read_memory(c.id),
+              stem: concept.stem_of_drill(s.ref),
+              started: at,
+              seq: 0,
+              help: None,
+              announced: False,
+              awaiting: case m.coachd.process {
+                coachd.Starting(_, _) | coachd.Ready(_) -> Some(at)
+                _ -> None
+              },
+              runs: 0,
+              passed: False,
+              runs_to_pass: None,
+              asked_hints: 0,
+              auto_hints: 0,
+            )
+          // Forgetting since the card's last review is the daemon's once
+          // per concept while the app runs: a second drill of the concept
+          // with no review between would count the same time again.
+          let r = case list.contains(m.forgotten, c.id) {
+            True -> 1.0
+            False -> recall_now(m, c.id)
+          }
+          Model(..m, forgotten: [
+            c.id,
+            ..list.filter(m.forgotten, fn(id) { id != c.id })
+          ])
+          |> with_sitting(fn(s) { Sitting(..s, learning: Some(learning)) })
+          |> learning_emit_with("session_started", [], [#("r", r)])
+          |> settle(at)
+        }
+        _, _ -> m
+      }
     _ -> m
   }
+}
+
+fn with_learning(m: Model, change: fn(Learning) -> Learning) -> Model {
+  with_sitting(m, fn(s) {
+    Sitting(..s, learning: option.map(s.learning, change))
+  })
+}
+
+/// The drill's session in the daemon's events: `t<ms>`, apart from a
+/// concept session's `<ms>`.
+fn learning_key(learning: Learning) -> String {
+  "t" <> int.to_string(learning.started)
+}
+
+/// The track drill being played that counts towards a concept, if one is.
+pub fn learning_of(m: Model) -> Option(Learning) {
+  case m.sitting {
+    Some(Sitting(learning: Some(learning), ..)) -> Some(learning)
+    _ -> None
+  }
+}
+
+fn learning_emit(
+  m: Model,
+  kind: String,
+  fields: List(#(String, json.Json)),
+) -> Model {
+  learning_emit_with(m, kind, fields, [])
+}
+
+/// An event of the drill's session for the daemon (or `pending.jsonl`), as
+/// `emit_with` makes a concept session's.
+fn learning_emit_with(
+  m: Model,
+  kind: String,
+  fields: List(#(String, json.Json)),
+  floats: List(#(String, Float)),
+) -> Model {
+  case learning_of(m) {
+    Some(learning) -> {
+      let at = sys.now_ms()
+      let n = learning.seq + 1
+      let key = learning_key(learning)
+      let event =
+        coachd.event(
+          id: key <> "-" <> int.to_string(n),
+          concept: learning.id,
+          session: key,
+          at:,
+          kind:,
+          fields:,
+          floats:,
+        )
+      Model(..m, coachd: coachd.emit(m.coachd, event, at))
+      |> with_learning(fn(learning) { Learning(..learning, seq: n) })
+    }
+    None -> m
+  }
+}
+
+/// The question announced (`question_started`, with the help level) once
+/// the daemon's state after `session_started` is in, or it can't come.
+fn settle_learning(m: Model, at: Int) -> Model {
+  case m.sitting {
+    Some(Sitting(learning: Some(learning), done: False, ..))
+      if !learning.announced
+    -> {
+      let waiting = case learning.awaiting, m.coachd.process {
+        Some(_), coachd.Starting(_, _) -> True
+        Some(since), coachd.Ready(_) -> at - since < announce_wait_ms
+        _, _ -> False
+      }
+      case waiting {
+        True -> m
+        False -> announce_learning(m)
+      }
+    }
+    _ -> m
+  }
+}
+
+fn announce_learning(m: Model) -> Model {
+  case learning_of(m) {
+    Some(learning) if !learning.announced -> {
+      let help =
+        coachd.state_of(m.coachd, learning.id)
+        |> option.map(fn(state) { state.help })
+      learning_emit(m, "question_started", [
+        #("stem", json.string(learning.stem)),
+        #("help", json.int(option.unwrap(help, 10))),
+      ])
+      |> with_learning(fn(learning) {
+        Learning(..learning, help:, announced: True, awaiting: None)
+      })
+    }
+    _ -> m
+  }
+}
+
+/// A run of the drill came back: it counts, as a concept step's does.
+fn learning_ran(m: Model, state: web.RunState) -> Model {
+  case m.sitting {
+    Some(Sitting(learning: Some(learning), done: False, ..)) -> {
+      let passed = web.run_passed(state)
+      let runs = learning.runs + 1
+      with_learning(m, fn(learning) {
+        Learning(
+          ..learning,
+          runs:,
+          passed: learning.passed || passed,
+          runs_to_pass: case learning.runs_to_pass, passed {
+            None, True -> Some(runs)
+            other, _ -> other
+          },
+        )
+      })
+      |> learning_emit("ran", [
+        #("stem", json.string(learning.stem)),
+        #("passed", json.bool(passed)),
+        #("failing", json.int(failing(state))),
+        #("failing_cases", json.array(failing_cases(state), json.string)),
+        #("followup", json.null()),
+      ])
+    }
+    _ -> m
+  }
+}
+
+/// The drill is over: the daemon hears its question finished, with the
+/// drill's 0-10 rating when it was rated, and the concept's record keeps
+/// it. Rated, the concept's card is reviewed by it and the session ends.
+fn finish_learning(m: Model, rating: Option(Int)) -> Model {
+  case m.sitting {
+    Some(Sitting(learning: Some(learning), ..) as s) -> {
+      let m = announce_learning(m)
+      let peeked = s.peeked || s.revealed
+      let seconds = int.max(0, sys.now_ms() - learning.started) / 1000
+      let m =
+        learning_emit(m, "question_finished", [
+          #("stem", json.string(learning.stem)),
+          #("rating", json.nullable(rating, json.int)),
+          #("runs_to_pass", json.nullable(learning.runs_to_pass, json.int)),
+          #("runs_total", json.int(learning.runs)),
+          #("asked_hints", json.int(learning.asked_hints)),
+          #("auto_hints", json.int(learning.auto_hints)),
+          #("seconds", json.int(seconds)),
+          #("skipped", json.bool(learning.runs == 0)),
+          #("peeked", json.bool(peeked)),
+        ])
+      concept.log(learning.id, "step", [
+        #("session", json.int(learning.started)),
+        #("step", json.string(learning.stem)),
+        #("title", json.string(s.problem.title)),
+        #("track", json.string(s.ref.category)),
+        #("passed", json.bool(learning.passed)),
+        #("runs", json.int(learning.runs)),
+        #("hints", json.int(learning.asked_hints + learning.auto_hints)),
+        #("peeked", json.bool(peeked)),
+        #("questions", json.int(0)),
+        #("rating", json.nullable(rating, json.int)),
+      ])
+      let m = case rating {
+        None -> m
+        Some(score) -> review_learnt(m, learning, score)
+      }
+      with_sitting(m, fn(s) { Sitting(..s, learning: None) })
+    }
+    _ -> m
+  }
+}
+
+/// A rated track drill reviews its concept's card, as a concept session
+/// does by its mean (here, the one rating / 10), and ends its session.
+fn review_learnt(m: Model, learning: Learning, score: Int) -> Model {
+  let rating = grade_of_mean(int.to_float(int.clamp(score, 0, 10)) /. 10.0)
+  let moment = now()
+  let #(concepts, card) =
+    concept.review(m.guest.concepts, learning.id, rating, moment)
+  let seconds = fsrs.interval_seconds(card.card, moment)
+  let due_at = float.round(fsrs.to_epoch(card.card.due) *. 1000.0)
+  let m =
+    learning_emit(m, "session_ended", [
+      #("fsrs_rating", json.int(fsrs.rating_to_int(rating))),
+      #("due_at", json.int(due_at)),
+    ])
+  concept.log(learning.id, "session", [
+    #("session", json.int(learning.started)),
+    #("steps", json.array([learning.stem], json.string)),
+    #(
+      "passes",
+      json.int(case learning.passed {
+        True -> 1
+        False -> 0
+      }),
+    ),
+    #("hints", json.int(learning.asked_hints + learning.auto_hints)),
+    #("questions", json.int(0)),
+    #("rating", json.string(concept.rating_name(rating))),
+    #("mean", json.float(int.to_float(score) /. 10.0)),
+    #("evidence", json.bool(False)),
+    #("due_s", json.int(seconds)),
+  ])
+  Model(
+    ..m,
+    guest: store.Guest(..m.guest, concepts:),
+    coachd: coachd.ask_history(m.coachd, learning.id),
+    // Reviewed now: the next drill of the concept forgets nothing more.
+    forgotten: [
+      learning.id,
+      ..list.filter(m.forgotten, fn(id) { id != learning.id })
+    ],
+  )
+  |> save_guest
+  |> say(
+    learning.title
+    <> " · rated "
+    <> int.to_string(score)
+    <> "/10 · due "
+    <> concept.due_text(seconds),
+  )
+}
+
+/// The drill is left unrated (a skip, a new sitting, quitting): its
+/// question finishes with no rating.
+fn leave_learning(m: Model) -> Model {
+  finish_learning(m, None)
 }
 
 // --- the coach daemon -------------------------------------------------------------
@@ -4874,6 +5288,12 @@ fn coachd_said(m: Model, id: Int, said: coachd.Incoming) -> Model {
           None -> session
         }
       })
+      |> with_learning(fn(learning) {
+        case learning.awaiting {
+          Some(_) -> Learning(..learning, awaiting: Some(at))
+          None -> learning
+        }
+      })
       |> settle(at)
     }
     True, coachd.HistoryOf(concept, _, points) ->
@@ -4904,7 +5324,18 @@ fn coachd_said(m: Model, id: Int, said: coachd.Incoming) -> Model {
           })
           |> settle(at)
         }
-        _ -> m
+        _ ->
+          case m.sitting {
+            // The state after the drill's `session_started`: its help level.
+            Some(Sitting(learning: Some(learning), ..))
+              if learning.id == concept && state.in_session
+            ->
+              with_learning(m, fn(learning) {
+                Learning(..learning, awaiting: None)
+              })
+              |> settle(at)
+            _ -> m
+          }
       }
     }
     True, coachd.Followup(req, pick, ask) -> picked(m, req, pick, ask)

@@ -1,0 +1,24 @@
+---
+version: 2.0.3
+title: coach on top 40x20
+---
+ 0  1  2  3  4  5  6 drill
+ prompt   code   output
+╭─ output ─────────────────────────────╮
+│ ◆ coach line 4 · for...in walks the  │
+│ array's indexes, not its words: use  │
+│ for...of.                            │
+│ 1/2 passed                           │
+│ ✗ three words                        │
+│     expected Map(3) {"USA" => 0,     │
+│ "Mexico" => 1, "Canada" => 2}        │
+│     got      Map(3) {"0" => 0, "1"   │
+│ => 1, "2" => 2}                      │
+│ ✓ empty                              │
+│                                      │
+│                                      │
+│                                      │
+│                                      │
+│                                      │
+╰──────────────────────────────────────╯
+e edit  r run  ↵ rate 0-10  ? help

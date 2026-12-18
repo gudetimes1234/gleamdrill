@@ -1,0 +1,45 @@
+---
+version: 2.0.3
+title: coach on top 80x24 looks
+---
+.a..a..a..a..a..a.bbbbbbbbb...............................aaaaaaaaaaaaaaaaaaaaa
+cc.aaaa.cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
+c.a..ddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd.c
+c.a..eeeeee.eeeeeeee.ffffffffffgfffffg.g.......................................c
+c.a....eeeee.fffff.f.eee.gggggg................................................c
+c.hhh..eee.geeeee.ffff.ee.gggggg.ee.gfgggggggggggggggg.ggggggggggggggg.........c
+c....gggggggggggg..............................................................c
+c.a....eeeeee.gggggg...........................................................c
+c.a..g.........................................................................c
+c.a............................................................................c
+c..............................................................................c
+cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
+.iiiiiiiiiiiiiiiii
+.jjjj.j.j.jjjjjjjj.jjjjj.jjj.jjjjjjj.jjjjjjjj.jjj.jjj.jjjjjj.jjj.jjjjjjjjj
+
+cc.aaaaaa.a.aaa.cccccccccccccccccccccccceebbbbbbbbeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+c.kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk......le.iiiiiiiijjjj.j.j.jjjjjjjj.jjjjj.jjj..e
+c.kkkkk................................le.jjjjjjj.jjjjjjjj.jjj.jjj.jjjjjj.jjj..e
+c.mmmm.m.mmmmmmmmmm.m.mmmmmmmmmm.......ce.jjjjjjjjj............................e
+c.mmmmmmmm.............................ce.nnnnnnnnnn...........................e
+c......................................ce.j.jjjjj.jjjjj........................e
+c.ggg.gggggggggg.ggggg.gggg.ggggggggg..ce.....aaaaaaaa.aaaaaa.aaaaaa.aa.aa.....e
+cccccccccccccccccccccccccccccccccccccccceeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+i.aaaa..i.aaa..i.aaaaaaaa..i.aaaaa..i.aaaa..i.aaaa..i.aaaa.aaaa..i.aaaa
+
+a  fg #7f849c bg default
+b  fg #cba6f7 bg default bold reverse
+c  fg #45475a bg default
+d  fg #9399b2 bg default italic
+e  fg #cba6f7 bg default
+f  fg #89b4fa bg default
+g  fg #cdd6f4 bg default
+h  fg #f9e2af bg default bold
+i  fg #cba6f7 bg default bold
+j  fg #f38ba8 bg default
+k  fg #cdd6f4 bg default bold
+l  fg #a6adc8 bg default
+m  fg #a6e3a1 bg default
+n  fg #f38ba8 bg default bold
+
+cursor: none

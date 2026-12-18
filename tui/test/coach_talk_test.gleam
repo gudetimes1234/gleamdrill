@@ -124,6 +124,7 @@ fn turn(reason: coach.Reason, help: option.Option(Int)) -> coach.Turn {
     concept: None,
     help:,
     first_question: True,
+    repeat: 0,
   )
 }
 

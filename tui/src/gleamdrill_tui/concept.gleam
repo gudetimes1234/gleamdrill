@@ -19,9 +19,11 @@ import gleam/order
 import gleam/result
 import gleam/string
 import gleam/time/timestamp.{type Timestamp}
+import gleamdrill/content/problems/amplitude
+import gleamdrill/content/problems/concepts as concept_track
 import gleamdrill/content/problems/generated/concepts as catalogue
 import gleamdrill_tui/coach
-import wire
+import wire.{type ProblemRef}
 
 // --- the cards and their settings --------------------------------------------------
 
@@ -179,6 +181,39 @@ pub fn all() -> List(catalogue.Concept) {
 
 pub fn find(id: String) -> Result(catalogue.Concept, Nil) {
   list.find(catalogue.all(), fn(c) { c.id == id })
+}
+
+/// The concept a drill counts towards when it is played on its own track
+/// (tsk T382): the concept whose steps list the drill's stem, or else the
+/// one that `covers` the drill's track and group. None for a drill of no
+/// concept (NeetCode and the rest), which the coach treats as it always
+/// has.
+pub fn of_drill(ref: ProblemRef) -> Option(catalogue.Concept) {
+  let by_step = case drill_stem(ref) {
+    Ok(stem) ->
+      list.find(catalogue.all(), fn(c) { list.contains(c.steps, stem) })
+    Error(Nil) -> Error(Nil)
+  }
+  result.lazy_or(by_step, fn() {
+    catalogue.covering(ref.category, ref.subcategory)
+  })
+  |> option.from_result
+}
+
+/// The stem of a drill played on its own track, for the coach daemon's
+/// events: its drill stem where it has one (the Amplitude and Concepts
+/// tracks), else its title.
+pub fn stem_of_drill(ref: ProblemRef) -> String {
+  drill_stem(ref) |> result.unwrap(ref.title)
+}
+
+fn drill_stem(ref: ProblemRef) -> Result(String, Nil) {
+  case ref.category {
+    track if track == amplitude.name -> amplitude.stem_of(ref.title)
+    track if track == concept_track.name ->
+      concept_track.stem_of(ref.subcategory, ref.title)
+    _ -> Error(Nil)
+  }
 }
 
 // --- the groups ---------------------------------------------------------------------

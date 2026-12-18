@@ -18,12 +18,12 @@ aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 .gggg.g.g.ggg.gggggg.gggg.ggggggg.gg.ggggg.gggg.ggg.gggg.ggggggg.gggg.ggg
 .gggggg.gg.ggg.gggggg
 aa.aaaaaa.a.aaa.aaaaaaaaaaaaaaaaaaaaaaaaddccccccccdddddddddddddddddddddddddddddd
-a.hhhhhhhhhhhhhhhhhh...................bd.iiiiiiiiii...........................d
-a.jjjj.j.jjjjjj.j.jjjjjj.j.jjjjjjj.....bd.k.kkk................................d
-a......................................bd.....aaaaaaaa.a.......................d
-a.bbbbb.bb.bbbbbbb.bbbbb.bbbbb.bbbbbb..bd.....aaa......a.......................d
-a.bbbb.bb.bbb.bbbbb.bbbbbbb.bb.bbbbb...bd.j.jjj................................d
-a.bbbbb.bb.bbb.bbbbbb.bbb.bbbbbb.bbbbb.ad......................................d
+a.hhhhhhhhhhhhhhhhhh...................bd.ffffffffgggg.g.g.ggg.gggggg.gggg.....d
+a.iiii.i.iiiiii.i.iiiiii.i.iiiiiii.....bd.ggggggg.gg.ggggg.gggg.ggg.gggg.......d
+a......................................bd.ggggggg.gggg.ggg.gggggg.gg.ggg.......d
+a.bbbbb.bb.bbbbbbb.bbbbb.bbbbb.bbbbbb..bd.gggggg...............................d
+a.bbbb.bb.bbb.bbbbb.bbbbbbb.bb.bbbbb...bd.jjjjjjjjjj...........................d
+a.bbbbb.bb.bbb.bbbbbb.bbb.bbbbbb.bbbbb.ad.k.kkk................................d
 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaadddddddddddddddddddddddddddddddddddddddd
 f.aaaa..f.aaa..f.aaaaaaaa..f.aaaaa..f.aaaa..f.aaaa..f.aaaa.aaaa..f.aaaa
 
@@ -35,8 +35,8 @@ e  fg colour4 bg default
 f  fg colour5 bg default bold
 g  fg colour3 bg default
 h  fg default bg default bold
-i  fg colour1 bg default bold
-j  fg colour2 bg default
+i  fg colour2 bg default
+j  fg colour1 bg default bold
 k  fg colour1 bg default
 
 cursor: none

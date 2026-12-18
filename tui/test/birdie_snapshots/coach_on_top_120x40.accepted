@@ -1,0 +1,44 @@
+---
+version: 2.0.3
+title: coach on top 120x40
+---
+ 0 study  1 browse  2 queue  3 stats  4 tour  5 settings  6 drill                                 amplitude-tech-screen
+╭─ prompt · 1/1 ────────────────╮╭─ code ─────────────────────────────────────────────╮╭─ output ──────────────────────╮
+│ Map · word to index, first    ││ 1  // A Map from each distinct word to its index,  ││ ◆ coach line 4 · for...in     │
+│ seen first                    ││    in first-appearance order.                      ││ walks the array's indexes,    │
+│ Easy · TypeScript ·           ││ 2  export function indexWords(words) {             ││ not its words: use for...of.  │
+│ Dictionary encoding           ││ 3    const index = new Map();                      ││ 1/2 passed                    │
+│                               ││ 4 ▶  for (const word in words) if                  ││ ✗ three words                 │
+│ The dictionary gives each     ││    (!index.has(word)) index.set(word, index.size); ││     expected Map(3) {"USA" => │
+│ different word a number: 0    ││ 5    return index;                                 ││ 0, "Mexico" => 1, "Canada" => │
+│ for the first word, 1 for the ││ 6  }                                               ││ 2}                            │
+│ next new word, and so on.     ││ 7                                                  ││     got      Map(3) {"0" =>   │
+│ Write indexWords(words): it   ││                                                    ││ 0, "1" => 1, "2" => 2}        │
+│ takes an array of words and   ││                                                    ││ ✓ empty                       │
+│ returns a Map from each       ││                                                    ││                               │
+│ different word to its number. ││                                                    ││                               │
+│ indexWords(["USA", "USA",     ││                                                    ││                               │
+│ "Mexico", "Canada"]) returns  ││                                                    ││                               │
+│ Map { "USA" =&gt; 0, "Mexico" ││                                                    ││                               │
+│ =&gt; 1, "Canada" =&gt; 2 }.  ││                                                    ││                               │
+│ Use a Map. When a word is     ││                                                    ││                               │
+│ new, index.size is how many   ││                                                    ││                               │
+│ words came before it, which   ││                                                    ││                               │
+│ is its number.                ││                                                    ││                               │
+│                               ││                                                    ││                               │
+│                               ││                                                    ││                               │
+│                               ││                                                    ││                               │
+│                               ││                                                    ││                               │
+│                               ││                                                    ││                               │
+│                               ││                                                    ││                               │
+│                               ││                                                    ││                               │
+│                               ││                                                    ││                               │
+│                               ││                                                    ││                               │
+│                               ││                                                    ││                               │
+│                               ││                                                    ││                               │
+│                               ││                                                    ││                               │
+│                               │╰────────────────────────────────────────────────────╯│                               │
+│                               │ ◆ coach · help 10                                    │                               │
+│                               │ line 4 · for...in walks the array's indexes, not its │                               │
+╰───────────────────────────────╯ words: use for...of.                                 ╰───────────────────────────────╯
+e edit  r run  s solution  c coach  t talk  n skip  tab pane  p prompt  ↵ rate 0-10  ? help  C-a d quit

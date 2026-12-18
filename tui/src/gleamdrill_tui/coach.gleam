@@ -77,6 +77,8 @@ pub type Reason {
 /// summary, where the drill is in the session, the record's summary of
 /// the concept (how the earlier sessions went), and the daemon's memory page
 /// for it as read when the question started (capped; "" when there is none).
+/// A track's drill that counts towards a concept (`concept.of_drill`) is
+/// briefed as step 0 of 0: it is no session's step.
 pub type Brief {
   Brief(
     id: String,
@@ -145,11 +147,29 @@ pub type Coach {
     command: #(String, List(String)),
     /// The concept session the drill is a step of, if it is one.
     concept: Option(Brief),
-    /// The help level in force, `+`/`-` included: in a concept session
-    /// only. None (any other drill): the coach speaks as it always has.
+    /// The help level in force, `+`/`-` included: in a concept session,
+    /// or on a track's drill that counts towards a concept. None (any other
+    /// drill): the coach speaks as it always has.
     help: Option(Int),
+    /// The issue the coach last named on this drill (a hint or an error),
+    /// and how many replies in a row have named it: from 2, the next turn
+    /// says REPEAT. A new drill starts over.
+    issue: Option(Issue),
+    repeats: Int,
+    /// When an idle-time hint arrived (`sys.now_ms`): the strip lights up
+    /// for `flash_ms`, so a hint nobody asked for is seen.
+    flash_at: Option(Int),
   )
 }
+
+/// What a hint or an error is about, to tell when the coach names the same
+/// thing again: the line it names and its first few key words.
+pub type Issue {
+  Issue(line: Option(Int), words: List(String))
+}
+
+/// How long the strip lights up when an idle-time hint arrives.
+pub const flash_ms = 2000
 
 /// Seconds of stillness after a change before an automatic turn.
 pub const idle_ms = 3000
@@ -205,6 +225,9 @@ pub fn blank(process: Process) -> Coach {
     command: #("", []),
     concept: None,
     help: None,
+    issue: None,
+    repeats: 0,
+    flash_at: None,
   )
 }
 
@@ -408,11 +431,108 @@ pub fn answered(c: Coach, reply: Reply, now: Int) -> Coach {
     Some(flight) -> changed_lines(flight.code, c.code) > stale_lines
     None -> False
   }
-  let c = Coach(..c, in_flight: None, failures: 0)
+  let c = Coach(..c, in_flight: None, failures: 0) |> named(reply)
   case reply.kind {
     Silent -> c
     _ -> Coach(..c, said: [Said(reply, stale, now), ..c.said], back: 0, page: 0)
   }
+}
+
+/// The reply's issue taken in: a hint or an error naming the issue named
+/// last counts one more time in a row, another starts the count at 1; an
+/// "ok" clears it. A silence or a talk answer leaves it as it was.
+pub fn named(c: Coach, reply: Reply) -> Coach {
+  case reply.kind {
+    Hint | Mistake -> {
+      let issue = issue_of(reply)
+      case c.issue {
+        Some(last) ->
+          case same_issue(last, issue) {
+            True -> Coach(..c, issue: Some(issue), repeats: c.repeats + 1)
+            False -> Coach(..c, issue: Some(issue), repeats: 1)
+          }
+        None -> Coach(..c, issue: Some(issue), repeats: 1)
+      }
+    }
+    Fine -> Coach(..c, issue: None, repeats: 0)
+    Silent | Answer -> c
+  }
+}
+
+/// How many times in a row the coach has named the issue it named last,
+/// when that is twice or more (the next turn says REPEAT); 0 otherwise.
+pub fn repeated(c: Coach) -> Int {
+  case c.repeats >= 2 {
+    True -> c.repeats
+    False -> 0
+  }
+}
+
+/// Words too common to tell two issues apart.
+const common_words = [
+  "the", "and", "but", "not", "you", "your", "this", "that", "with", "for",
+  "are", "its", "it's", "was", "has", "have", "had", "line", "here", "then",
+  "when", "what", "from", "into", "each", "use", "which", "there", "they",
+  "will", "would", "should", "can", "only", "still", "now", "one", "all",
+]
+
+/// A reply's issue: the line it names and its first five key words
+/// (lowercased, punctuation around them dropped, common words and numbers
+/// left out).
+pub fn issue_of(reply: Reply) -> Issue {
+  let words =
+    reply.text
+    |> string.lowercase
+    |> string.replace("\n", " ")
+    |> string.split(" ")
+    |> list.map(trim_word)
+    |> list.filter(fn(word) {
+      string.length(word) >= 3
+      && !list.contains(common_words, word)
+      && result.is_error(int.parse(word))
+    })
+    |> list.take(5)
+  Issue(line: reply.line, words:)
+}
+
+fn trim_word(word: String) -> String {
+  let edge = fn(g) { string.contains("`'\"()[]{},;:!?.", g) }
+  word
+  |> string.to_graphemes
+  |> list.drop_while(edge)
+  |> list.reverse
+  |> list.drop_while(edge)
+  |> list.reverse
+  |> string.concat
+}
+
+/// Whether two replies name the same issue: the same line (or both none)
+/// and a key word in common (two, when neither names a line).
+pub fn same_issue(a: Issue, b: Issue) -> Bool {
+  let shared = list.count(a.words, list.contains(b.words, _))
+  a.line == b.line
+  && case a.line {
+    Some(_) -> shared >= 1
+    None -> shared >= 2
+  }
+}
+
+/// An idle-time hint arrived at `now`: the strip lights up.
+pub fn flash(c: Coach, now: Int) -> Coach {
+  Coach(..c, flash_at: Some(now))
+}
+
+/// The strip's light, out once `flash_ms` have passed.
+pub fn fade(c: Coach, now: Int) -> Coach {
+  case c.flash_at {
+    Some(at) if now - at >= flash_ms -> Coach(..c, flash_at: None)
+    _ -> c
+  }
+}
+
+/// Whether the strip is lit now.
+pub fn flashing(c: Coach) -> Bool {
+  option.is_some(c.flash_at)
 }
 
 /// The turn out was lost (the process died, or it took too long).
@@ -520,6 +640,9 @@ pub type Turn {
     help: Option(Int),
     /// No question of the check for understanding has been answered yet.
     first_question: Bool,
+    /// The coach has named the same issue this many times in a row (2 or
+    /// more), so this turn says REPEAT; 0 for none.
+    repeat: Int,
   )
 }
 
@@ -607,6 +730,13 @@ pub fn turn_text(t: Turn) -> String {
   // Every turn of a session says which concept, so the coach keeps the
   // idea in view rather than only the drill.
   let session = case t.concept {
+    Some(Brief(of: 0, ..) as brief) -> [
+      "CONCEPT: "
+      <> brief.title
+      <> " ("
+      <> brief.summary
+      <> "); this track drill practises it",
+    ]
     Some(brief) -> [
       "CONCEPT SESSION: "
       <> brief.title
@@ -622,6 +752,10 @@ pub fn turn_text(t: Turn) -> String {
   let level = case t.help {
     Some(help) -> [help_text(help, t.reason, t.first_question)]
     None -> []
+  }
+  let repeat = case t.reason, t.repeat >= 2 {
+    Clarify(_), _ | Talk(_), _ | _, False -> []
+    _, True -> [repeat_text(t.repeat)]
   }
   let event = case t.reason {
     Idle -> "EVENT: the learner paused typing"
@@ -660,6 +794,7 @@ pub fn turn_text(t: Turn) -> String {
     intro,
     session,
     level,
+    repeat,
     [event],
     run,
     change,
@@ -669,15 +804,24 @@ pub fn turn_text(t: Turn) -> String {
   |> string.join("\n\n")
 }
 
+/// The REPEAT line of a turn: the coach has named the same issue `times`
+/// times in a row and the learner hasn't fixed it.
+pub fn repeat_text(times: Int) -> String {
+  "REPEAT: you have told them this "
+  <> int.to_string(times)
+  <> " times; say it bluntly with the fix in one line of code."
+}
+
 /// The system prompt: what the coach is and how it answers.
 pub fn system_prompt() -> String {
   "You are a coach for coding-interview practice. The learner types a drill "
   <> "in their editor; you see their code as it changes, and each test run. "
   <> "Rules:\n"
   <> "- Never write the solution, and never more than one line of code.\n"
-  <> "- Point at the ONE most important problem (a forgotten step, an "
+  <> "- Name ONLY the single most important problem (a forgotten step, an "
   <> "off-by-one, a lost pointer, a wrong base case, a wrong return value), "
-  <> "naming its line.\n"
+  <> "naming its line. One issue per reply: never a second one, never "
+  <> "\"Also, ...\". The next turn can take the next issue.\n"
   <> "- At most two short sentences, 25 words and about 200 characters in "
   <> "all: a hard limit. No preamble, no praise.\n"
   <> "- Say what is wrong and why; let the learner find the fix.\n"
@@ -691,6 +835,7 @@ pub fn system_prompt() -> String {
   <> "error: a bug that will fail a test. hint: a nudge toward the next step. "
   <> "ok: on track or passing. silent: nothing worth saying (text \"\").\n"
   <> help_prompt()
+  <> repeat_prompt()
   <> "FOLLOW-UP turns: the learner's code passed and the interviewer asked "
   <> "for more; new tests check it. Say in one short sentence which new test "
   <> "fails and what it measures, as a hint, never the technique or code.\n"
@@ -711,6 +856,15 @@ pub fn help_prompt() -> String {
   <> "0 answer with a question that leads them, never the answer. In "
   <> "CLARIFY turns the HELP line says whether to offer edge cases. With no "
   <> "HELP line, the rules above stand as written.\n"
+}
+
+/// The system prompt's part for REPEAT: the learner hasn't acted on the
+/// same issue, named twice or more in a row.
+pub fn repeat_prompt() -> String {
+  "REPEAT: a turn may say REPEAT: you have told them this N times. They "
+  <> "have not fixed the issue you keep naming. Say it bluntly, naming the "
+  <> "line, and give the fix as one line of code. REPEAT overrides the HELP "
+  <> "level and the rule against giving the fix.\n"
 }
 
 /// The system prompt's part for a CLARIFY turn: the check for understanding
@@ -1028,12 +1182,59 @@ pub fn parse_reply(raw: String) -> Result(Reply, Nil) {
     json.parse(candidate, reply_decoder()) |> result.replace_error(Nil)
   })
   |> result.try(fn(reply) {
-    case reply.kind, string.trim(reply.text) {
+    case reply.kind, string.trim(trim_also(reply.text)) {
       Silent, _ -> Ok(Reply(..reply, text: ""))
       _, "" -> Error(Nil)
       _, text -> Ok(Reply(..reply, text:))
     }
   })
+}
+
+/// The reply up to a sentence that starts "Also": one issue per reply, as
+/// the system prompt asks, even when the coach adds a second. A reply that
+/// is only that sentence is kept whole.
+pub fn trim_also(text: String) -> String {
+  case also_at(text, string.lowercase(text), 0) {
+    Ok(cut) if cut > 0 -> string.trim_end(string.slice(text, 0, cut))
+    _ -> text
+  }
+}
+
+/// Where the first sentence starting "also" begins, in graphemes from the
+/// start of `lower` (the text lowercased), searched from `from`: after `.`,
+/// `!`, `?` or a line break, and followed by something other than a letter
+/// or a hyphen.
+fn also_at(text: String, lower: String, from: Int) -> Result(Int, Nil) {
+  case string.split_once(string.drop_start(lower, from), "also") {
+    Error(Nil) -> Error(Nil)
+    Ok(#(before, after)) -> {
+      let at = from + string.length(before)
+      let head = string.trim_end(string.slice(text, 0, at))
+      let starts =
+        at == 0
+        || string.ends_with(head, ".")
+        || string.ends_with(head, "!")
+        || string.ends_with(head, "?")
+        || is_break(string.slice(text, 0, at))
+      let word_ends = case string.first(after) {
+        Ok(next) -> !is_letter(next) && next != "-"
+        Error(Nil) -> True
+      }
+      case starts && word_ends {
+        True -> Ok(at)
+        False -> also_at(text, lower, at + 4)
+      }
+    }
+  }
+}
+
+/// Whether `text` ends in a line break, spaces after it aside.
+fn is_break(text: String) -> Bool {
+  string.trim_end(string.replace(text, "\n", "¶")) |> string.ends_with("¶")
+}
+
+fn is_letter(g: String) -> Bool {
+  string.lowercase(g) != string.uppercase(g)
 }
 
 fn reply_decoder() -> decode.Decoder(Reply) {

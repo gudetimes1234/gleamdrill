@@ -1,0 +1,61 @@
+---
+version: 2.0.3
+title: coach on top 120x40 looks
+---
+.a.bbbbb..a.bbbbbb..a.bbbbb..a.bbbbb..a.bbbb..a.bbbbbbbb.ccccccccc................................aaaaaaaaaaaaaaaaaaaaa
+dd.aaaaaa.a.aaa.ddddddddddddddddddd.aaaa.ddddddddddddddddddddddddddddddddddddddddddddddeecccccccceeeeeeeeeeeeeeeeeeeeeee
+d.ffffffffffffffffffffffffff....dd.a..gggggggggggggggggggggggggggggggggggggggggggggg..de.hhhhhhhhiiii.i.i.iiiiiiii.....e
+d.ffffffffff....................dd....gggggggggggggggggggggggggg......................de.iiiii.iii.iiiiiii.iiiiiiii....e
+d.jjjj.j.jjjjjjjjjj.j...........dd.a..eeeeee.eeeeeeee.kkkkkkkkkklkkkkkl.l.............de.iii.iii.iiiiii.iii.iiiiiiiii..e
+d.jjjjjjjjjj.jjjjjjjj...........dd.a....eeeee.kkkkk.k.eee.llllll......................de.mmmmmmmmmm....................e
+d...............................dd.nnn..eee.leeeee.kkkk.ee.llllll.ee..................de.i.iiiii.iiiii.................e
+d.lll.llllllllll.lllll.llll.....dd....lkllllllllllllllll.lllllllllllllll.llllllllllll.de.....aaaaaaaa.aaaaaa.aaaaaa.aa.e
+d.lllllllll.llll.l.lllllll.l....dd.a....eeeeee.llllll.................................de.aa.aaaaaaaa.aa.aa.aaaaaaaa.aa.e
+d.lll.lll.lllll.lllll.l.lll.lll.dd.a..l...............................................de.aa............................e
+d.llll.lll.lllll.lll.ll.lll.....dd.a..................................................de.....aaa......aaaaaa.aaaa.aa...e
+d.lllll.llllllllllllllllll.ll...dd....................................................de.aa.aaa.aa.aa.aaa.aa.aa........e
+d.lllll.ll.lllll.ll.lllll.lll...dd....................................................de.j.jjjjj.......................e
+d.lllllll.l.lll.llll.llll.......dd....................................................de...............................e
+d.lllllllll.llll.ll.lll.lllllll.dd....................................................de...............................e
+d.llllllllllllllllll.llllll.....dd....................................................de...............................e
+d.lllllllll.llllllllll.lllllll..dd....................................................de...............................e
+d.lll.l.lllll.lllll.ll.llllllll.dd....................................................de...............................e
+d.lllll.ll.llllllll.lllll.l.ll..dd....................................................de...............................e
+d.lll.l.llll.llll.l.llll.ll.....dd....................................................de...............................e
+d.llll.llllllllll.ll.lll.llll...dd....................................................de...............................e
+d.lllll.llll.llllll.lll.lllll...dd....................................................de...............................e
+d.ll.lll.lllllll................dd....................................................de...............................e
+d...............................dd....................................................de...............................e
+d...............................dd....................................................de...............................e
+d...............................dd....................................................de...............................e
+d...............................dd....................................................de...............................e
+d...............................dd....................................................de...............................e
+d...............................dd....................................................de...............................e
+d...............................dd....................................................de...............................e
+d...............................dd....................................................de...............................e
+d...............................dd....................................................de...............................e
+d...............................dd....................................................de...............................e
+d...............................dd....................................................de...............................e
+d...............................dd....................................................de...............................e
+d...............................ddddddddddddddddddddddddddddddddddddddddddddddddddddddde...............................e
+d...............................d.hhhhhhhhhhhhhhhhh....................................e...............................e
+d...............................d.iiii.i.i.iiiiiiii.iiiii.iii.iiiiiii.iiiiiiii.iii.iii.e...............................e
+ddddddddddddddddddddddddddddddddd.iiiiii.iii.iiiiiiiii.................................eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+h.aaaa..h.aaa..h.aaaaaaaa..h.aaaaa..h.aaaa..h.aaaa..hhh.aaaa..h.aaaaaa..h.aaaa.aaaa..h.aaaa..hhhhh.aaaa
+
+a  fg #7f849c bg default
+b  fg #a6adc8 bg default
+c  fg #cba6f7 bg default bold reverse
+d  fg #45475a bg default
+e  fg #cba6f7 bg default
+f  fg #cdd6f4 bg default bold
+g  fg #9399b2 bg default italic
+h  fg #cba6f7 bg default bold
+i  fg #f38ba8 bg default
+j  fg #a6e3a1 bg default
+k  fg #89b4fa bg default
+l  fg #cdd6f4 bg default
+m  fg #f38ba8 bg default bold
+n  fg #f9e2af bg default bold
+
+cursor: none

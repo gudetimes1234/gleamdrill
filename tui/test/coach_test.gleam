@@ -80,6 +80,7 @@ fn turn(first: Bool, previous: String, code: String) -> String {
     concept: None,
     help: None,
     first_question: True,
+    repeat: 0,
   ))
 }
 
@@ -130,6 +131,7 @@ pub fn a_run_and_the_record_go_in_the_turn_test() -> Nil {
       concept: None,
       help: None,
       first_question: True,
+      repeat: 0,
     ))
   assert string.contains(text, "EVENT: the learner ran the tests")
   assert string.contains(text, "LAST RUN: 0/2 passed")
@@ -350,6 +352,7 @@ fn at_help(help: Int, reason: coach.Reason, first_question: Bool) -> String {
     concept: None,
     help: Some(help),
     first_question:,
+    repeat: 0,
   ))
 }
 
@@ -448,6 +451,7 @@ fn concept_turn(first: Bool, memory: String) -> String {
     concept: Some(brief(memory)),
     help: Some(10),
     first_question: True,
+    repeat: 0,
   ))
 }
 

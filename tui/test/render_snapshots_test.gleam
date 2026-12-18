@@ -428,3 +428,105 @@ pub fn a_pane_scrolls_no_further_than_its_end_test() -> Nil {
   let back = view.clamp_scroll(app.keypressed(m, "k").0, screen)
   assert output(back) == end - 1
 }
+
+/// The Amplitude "Map · word to index" drill, written with `for...in` (the
+/// mistake the coach kept naming), after a failing run, with the coach's
+/// reply (put in the model by hand) and the strip lit or not.
+fn for_in_drill(lit: Bool) -> app.Model {
+  let m =
+    app.open_guest(
+      app.new(store.empty_guest(), False, prefix),
+      "Amplitude Tech Screen",
+    )
+  let title = "Map · word to index, first seen first"
+  let assert Ok(#(_, at)) =
+    app.browse_refs(m)
+    |> list.index_map(fn(ref, i) { #(ref, i) })
+    |> list.find(fn(pair) { { pair.0 }.title == title })
+  let m =
+    app.Model(
+      ..m,
+      clock: 0,
+      shared: web.Model(..m.shared, now: timestamp.from_unix_seconds(clock)),
+      screen: screen.Browse,
+      browse: app.Browse(cursor: at, filter: "", typing: False),
+    )
+    |> press(["enter"])
+  let assert Some(s) = m.sitting
+  let code =
+    "// A Map from each distinct word to its index, in first-appearance order.
+export function indexWords(words) {
+  const index = new Map();
+  for (const word in words) if (!index.has(word)) index.set(word, index.size);
+  return index;
+}
+"
+  let m = app.Model(..m, sitting: Some(app.Sitting(..s, draft: code)))
+  let run =
+    web.Ran(
+      web.Cases([
+        web.CaseResult(
+          label: "three words",
+          expected: "Map(3) {\"USA\" => 0, \"Mexico\" => 1, \"Canada\" => 2}",
+          actual: "Map(3) {\"0\" => 0, \"1\" => 1, \"2\" => 2}",
+          passed: False,
+        ),
+        web.CaseResult(
+          label: "empty",
+          expected: "Map(0) {}",
+          actual: "Map(0) {}",
+          passed: True,
+        ),
+      ]),
+      "",
+    )
+  let m = app.received(m, app.RunFinished(s.run_id, run)).0
+  let said =
+    coach.Said(
+      coach.Reply(
+        coach.Mistake,
+        Some(4),
+        "for...in walks the array's indexes, not its words: use for...of.",
+      ),
+      False,
+      0,
+    )
+  app.Model(
+    ..m,
+    coach: coach.Coach(
+      ..m.coach,
+      process: coach.Running(424_242),
+      said: [said],
+      flash_at: case lit {
+        True -> Some(0)
+        False -> None
+      },
+    ),
+  )
+}
+
+/// After a failing run the coach's reply is at the top of the output pane,
+/// above the failing cases, labelled `◆ coach` (and still in the strip).
+pub fn coach_on_top_test() -> Nil {
+  let m = fixture(fn() { for_in_drill(False) })
+  list.flat_map([#(40, 20), #(80, 24), #(120, 40), #(200, 60)], fn(size) {
+    let #(w, h) = size
+    let label = "coach on top " <> int.to_string(w) <> "x" <> int.to_string(h)
+    [
+      fn() { screen_text.text(m, w, h) |> birdie.snap(label) },
+      fn() { screen_text.looks(m, w, h) |> birdie.snap(label <> " looks") },
+    ]
+  })
+  |> all_of
+}
+
+/// An idle-time hint just came: the strip's top edge is lit, and says so.
+pub fn coach_strip_lit_test() -> Nil {
+  let m = fixture(fn() { for_in_drill(True) })
+  all_of([
+    fn() { screen_text.text(m, 80, 24) |> birdie.snap("coach lit 80x24") },
+    fn() {
+      screen_text.looks(m, 80, 24) |> birdie.snap("coach lit 80x24 looks")
+    },
+  ])
+}
