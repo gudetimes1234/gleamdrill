@@ -1427,7 +1427,7 @@ fn concept_facts(
       None -> "new"
       Some(_) -> due
     }),
-    option.map(last_practised(m, c, card), fn(when) { "last " <> when }),
+    option.map(last_practised(m, c, card), fn(when) { "practised " <> when }),
   ]
   |> option.values
   |> string.join(" · ")

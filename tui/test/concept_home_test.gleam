@@ -121,6 +121,8 @@ pub fn a_rating_s_change_reads_once_the_daemon_counts_it_test() -> Nil {
     == Ok("score 42% → 51% · help 6 → 5")
   assert app.rating_change(rated, state(0.45, 6, 4))
     == Ok("score 42% → 45% · help 6")
+  assert app.rating_change(rated, state(0.421, 6, 4))
+    == Ok("score 42% · help 6")
 }
 
 pub fn history_lines_read_and_draw_as_a_sparkline_test() -> Nil {

@@ -4232,7 +4232,8 @@ fn confirm_pick(m: Model) -> Model {
 }
 
 /// What a rating changed, once the daemon says: "score 42% → 51% · help 6 →
-/// 5". Error while its state hasn't counted the rating yet.
+/// 5" (a value that didn't move is said once). Error while its state
+/// hasn't counted the rating yet.
 pub fn rating_change(rated: Rated, state: coachd.State) -> Result(String, Nil) {
   case state.questions > rated.questions {
     False -> Error(Nil)
@@ -4240,8 +4241,10 @@ pub fn rating_change(rated: Rated, state: coachd.State) -> Result(String, Nil) {
       Ok(
         "score "
         <> coachd.percent(rated.score)
-        <> " → "
-        <> coachd.percent(state.score)
+        <> case coachd.percent(state.score) == coachd.percent(rated.score) {
+          True -> ""
+          False -> " → " <> coachd.percent(state.score)
+        }
         <> " · help "
         <> int.to_string(rated.help)
         <> case state.help == rated.help {
