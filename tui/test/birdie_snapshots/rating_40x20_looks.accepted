@@ -9,25 +9,26 @@ c.aaaaaa.aa.aaa.a.a.a.aaa..............c
 c......................................c
 c.eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee.c
 c......................................c
+c.cc.cc.cc.cc.cc.ee.aa.aa.aa.aa.aa.....c
+c.a..a..a..a..a..b..a..a..a..a..aa.....c
+c......................................c
 c...f...f.ffffffff.ffff.ffffff.fff.....c
-c...f...f.ffff.fff.ffff.fff.ffffff.....c
-c.ffff.ffff.fff.fffff..................c
+c.gggggggggggggggggggggggggggggggg.....c
+c.......ggggggggggggggggggg............c
 c...ff..f.ffff.fff.ffff.fff.ffffffffff.c
-c.fff.ff.fff...........................c
+c.......fff.ff.fff.....................c
 c......................................c
-c.aaaa.aa.a.aaa.aa.....................c
-c......................................c
-c......................................c
-c......................................c
-c......................................c
+c.a.aaaaa.aa.a.a.aaa.aa.a.aaaa.aaaa.aa.c
+c.aaaa.................................c
 cccccccccccccccccccccccccccccccccccccccc
-eeeee.aaaa.aaaa..eee.aaaa.aaaaaa..e.aaaa
+eee.aaaa..e.aaaa..e.aaaa
 
 a  fg #7f849c bg default
 b  fg #cba6f7 bg default bold reverse
 c  fg #cba6f7 bg default
 d  fg #a6e3a1 bg default bold
 e  fg #cba6f7 bg default bold
-f  fg #cdd6f4 bg default
+f  fg #a6adc8 bg default
+g  fg #cdd6f4 bg default bold
 
 cursor: none

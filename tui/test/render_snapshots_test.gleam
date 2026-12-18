@@ -15,14 +15,17 @@
 import birdie
 import concepts_list
 import etui/geometry
+import fsrs
 import gleam/int
 import gleam/list
-import gleam/option.{Some}
+import gleam/option.{None, Some}
 import gleam/string
 import gleam/time/timestamp
 import gleamdrill/model as web
 import gleamdrill_tui/app
 import gleamdrill_tui/coach
+import gleamdrill_tui/coachd
+import gleamdrill_tui/concept
 import gleamdrill_tui/runtime
 import gleamdrill_tui/screen
 import gleamdrill_tui/store
@@ -133,6 +136,89 @@ pub fn concepts_list_test() -> Nil {
   |> snap_all("concepts", _)
 }
 
+/// The daemon's word on a few concepts, as a fake would say it (put in the
+/// model by hand): scores, help levels, the last questions and each one's
+/// progress, the newest point two days old. One concept has a card, due
+/// in two hours. The daemon counts as up, so no "off" line shows.
+fn scored() -> app.Model {
+  let m = studying()
+  let day = 86_400_000
+  let then = sys.now_ms() - 2 * day - 3_600_000
+  let state = fn(score, help, questions, recent) {
+    coachd.State(
+      score:,
+      help:,
+      questions:,
+      last_e: None,
+      sessions: 2,
+      in_session: False,
+      session_score_start: 0.0,
+      recent:,
+    )
+  }
+  let recent = fn(stem, rating, runs_to_pass, asked_hints) {
+    coachd.Recent(
+      stem:,
+      rating: Some(rating),
+      e: None,
+      runs_to_pass:,
+      asked_hints:,
+      skipped: False,
+    )
+  }
+  let points = fn(scores: List(Float)) {
+    let n = list.length(scores)
+    list.index_map(scores, fn(score, i) {
+      coachd.Point(
+        at: then - { n - 1 - i } * day,
+        score:,
+        help: 10 - i,
+        questions: i + 1,
+      )
+    })
+  }
+  let d =
+    m.coachd
+    |> coachd.heard(
+      "dictionary-encoding",
+      state(0.62, 4, 6, [
+        recent("amp39_map_number", 8, Some(1), 0),
+        recent("amp38_split_first_colon", 5, Some(3), 2),
+        recent("amp37_first_seen_map", 3, None, 1),
+      ]),
+    )
+    |> coachd.heard_history(
+      "dictionary-encoding",
+      points([0.1, 0.25, 0.4, 0.38, 0.55, 0.62]),
+    )
+    |> coachd.heard("counting-events", state(0.35, 7, 2, []))
+    |> coachd.heard_history("counting-events", points([0.2, 0.35]))
+    |> coachd.heard("snake", state(0.05, 10, 1, []))
+    |> coachd.heard_history("snake", points([0.05]))
+    |> coachd.heard("binary-search", state(0.9, 1, 4, []))
+    |> coachd.heard_history("binary-search", points([0.5, 0.7, 0.8, 0.9]))
+  let #(concepts, _) =
+    concept.review(
+      m.guest.concepts,
+      "dictionary-encoding",
+      fsrs.Good,
+      timestamp.system_time(),
+    )
+  app.Model(
+    ..m,
+    coachd: coachd.Daemon(..d, process: coachd.Ready(0)),
+    guest: store.Guest(..m.guest, concepts:),
+  )
+  |> press(["c"])
+}
+
+/// The concepts screen with the daemon's scores and progress.
+pub fn concepts_scored_test() -> Nil {
+  let m = fixture(scored)
+  snap_all("concepts scored", m)
+  snap_depths("concepts scored", m)
+}
+
 pub fn browse_screen_test() -> Nil {
   fixture(fn() { app.Model(..studying(), screen: screen.Browse) })
   |> snap_all("browse", _)
@@ -203,6 +289,37 @@ pub fn concept_rating_test() -> Nil {
     |> press(["n"])
   })
   |> snap_all("rating", _)
+}
+
+/// The rating screen with the daemon's score known, the picker moved to 7.
+pub fn concept_rating_picked_test() -> Nil {
+  fixture(fn() {
+    let m =
+      studying() |> concepts_list.pick("binary-search") |> press(["enter"])
+    let assert Some(s) = m.sitting
+    let passed =
+      web.Ran(
+        web.Cases([
+          web.CaseResult(label: "one", expected: "1", actual: "1", passed: True),
+        ]),
+        "",
+      )
+    let m = app.received(m, app.RunFinished(s.run_id, passed)).0
+    let state =
+      coachd.State(
+        score: 0.42,
+        help: 6,
+        questions: 3,
+        last_e: None,
+        sessions: 1,
+        in_session: True,
+        session_score_start: 0.4,
+        recent: [],
+      )
+    app.Model(..m, coachd: coachd.heard(m.coachd, "binary-search", state))
+    |> press(["n", "l", "l"])
+  })
+  |> snap_all("rating picked", _)
 }
 
 /// A drill with more code and more report than its panes hold: a long line

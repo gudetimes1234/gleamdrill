@@ -50,6 +50,7 @@ pub fn main() -> Promise(Nil) {
     let #(name, to) = entry
     time(name, 20, app.Model(..m, screen: to), area)
   })
+  time("concepts", 20, app.Model(..m, concepts: Some(0)), area)
   // The drill from a fixed guest track, in a folder of its own, with no
   // coach or daemon started.
   set_env("XDG_DATA_HOME", sys.temp_dir("frame-cost-data-"))

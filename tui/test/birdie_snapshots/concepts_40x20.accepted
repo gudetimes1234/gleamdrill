@@ -2,23 +2,23 @@
 version: 2.0.3
 title: concepts 40x20
 ---
- 0 study  1  2  3  4  5    neetcode-150
+ 0  1  2  3  4  5   concepts
 ╭─ concepts ───────────────────────────╮
 │ Amplitude Tech Screen  1/2 · next: … │
+│   concept             score          │
+│ ▶ Dictionary encoding ─────── —      │
+│   Counting events     ─────── —      │
+│   Dedupe, sort and g… ─────── —      │
+│   Linked list pointe… ─────── —      │
+│   Snake               ─────── —      │
+│   Trees and cycles    ─────── —      │
+│   Recursion over val… ─────── —      │
 │                                      │
-│ ▶ Dictionary encoding —    new       │
-│   Counting events     —    new       │
-│   Dedupe, sort and g… —    new       │
-│   Linked list pointe… —    new       │
-│   Snake               —    new       │
-│   Trees and cycles    —    new       │
-│   Recursion over val… —    new       │
-│                                      │
+│ new                                  │
 │ Split a line into values, give each  │
 │ new value the next number, and write │
 │ it back out.                         │
-│ a session: 3-4 steps, weakest first, │
-│ each rated 0-10 as it ends           │
-│ coach daemon off: no scores (events  │
+│ coach daemon off: no scores          │
+│                                      │
 ╰──────────────────────────────────────╯
 j/k move  ↵ start  s group  esc close

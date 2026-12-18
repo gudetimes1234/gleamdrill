@@ -1,0 +1,36 @@
+---
+version: 2.0.3
+title: concepts scored 80x24 looks no colour
+---
+aa.aa.aa.aa.aa.aa..bbbbbbbbbb.....................................aaaaaaaaaaaaaa
+ccbbbbbbbbbbcccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
+c.dddddddddddddddddddddaaaaaaaaaaaaaaaaaaaaaa..................................c
+c.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.c
+c.bbeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee.c
+c.ddcccccccc.cccccc............cccaaaaaa.ccc...c.....c......cc.......ccc.......c
+c.ddccccccc.cccc.ccc.ccccc.....aaaaaaaaa.aaaaaac.....c...............ccc.......c
+c.ddcccccc.cccc.cccccccc.......aaaaaaaaa.aaaaaac.....c...............ccc.......c
+c.ddccccc......................aaaaaaaaa.cc....cc....c......c........ccc.......c
+c.ddccccc.ccc.cccccc...........aaaaaaaaa.aaaaaac.....c...............ccc.......c
+c.ddccccccccc.cccc.cccccc......aaaaaaaaa.aaaaaac.....c...............ccc.......c
+cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+a.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa..a
+a.aaaaaaaaa....................................................................a
+a..............................................................................a
+a.aaaaaaaaaacccccccccccccccccccaaaaaaaaaaa.ccc.................................a
+a.aaaaaaaaaadaaaaaa............................................................a
+a.aaaaaaaaaac.cccccccccaaaaaaaaaaaaa...........................................a
+a.aaaaaaaaaacccccc.............................................................a
+a.aaaaaaaaaacc.cc..............................................................a
+a.aaaaaaaaaacc.ccc.............................................................a
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+ddd.aaaa..d.aaaaa..d.aaaaa..ddd.aaaaa..ddddd.aaaa
+
+a  fg default bg default dim
+b  fg default bg default bold reverse
+c  fg default bg default
+d  fg default bg default bold
+e  fg default bg default reverse
+
+cursor: none

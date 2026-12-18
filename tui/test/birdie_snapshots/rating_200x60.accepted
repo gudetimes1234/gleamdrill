@@ -9,14 +9,14 @@ title: rating 200x60
 │                                                                                                                                                                                                      │
 │ How well do you understand this now?                                                                                                                                                                 │
 │                                                                                                                                                                                                      │
+│ █████ █████ █████ █████ █████ █████ ░░░░░ ░░░░░ ░░░░░ ░░░░░ ░░░░░                                                                                                                                    │
+│   0     1     2     3     4     5     6     7     8     9    10                                                                                                                                      │
+│                                                                                                                                                                                                      │
 │   0   I couldn't have solved it.                                                                                                                                                                     │
-│   5   I knew the idea but needed help with the code.                                                                                                                                                 │
+│ ▶ 5   I knew the idea but needed help with the code.                                                                                                                                                 │
 │   10  I knew the idea and remembered all of it.                                                                                                                                                      │
 │                                                                                                                                                                                                      │
-│ 0-9, or t for 10                                                                                                                                                                                     │
-│                                                                                                                                                                                                      │
-│                                                                                                                                                                                                      │
-│                                                                                                                                                                                                      │
+│ ↵ rates it 5 · 0-9 or t (10) rate at once                                                                                                                                                            │
 │                                                                                                                                                                                                      │
 │                                                                                                                                                                                                      │
 │                                                                                                                                                                                                      │
@@ -61,4 +61,4 @@ title: rating 200x60
 │                                                                                                                                                                                                      │
 │                                                                                                                                                                                                      │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-0-9 t rate 0-10  esc skip rating  ? help  C-a d quit
+←/→ pick  ↵ rate  0-9 t rate 0-10  esc skip rating  ? help  C-a d quit

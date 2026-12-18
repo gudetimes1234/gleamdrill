@@ -38,7 +38,7 @@ The drill changes shape with the width:
 
 | Columns | Layout |
 |---|---|
-| under 60 (a phone) | one pane at a time with a tab row; the prompt starts folded to one line (`p` opens it); the concepts list and the help take the whole screen (they do below 80) |
+| under 60 (a phone) | one pane at a time with a tab row; the prompt starts folded to one line (`p` opens it); the concepts screen's rows are the title, the score bar and the percentage; the help takes the whole screen (it does below 80) |
 | 60 to 89 | the code across the top, the prompt and the output side by side under it |
 | 90 to 119 | the code on the right, the prompt over the output on the left |
 | 120 and up | three columns, the prompt at most 70 wide; past 240 the drill is centred |
@@ -133,17 +133,36 @@ given a summary of it on the drill's first turn.
 
 ## Concept sessions
 
-`c` on the study window lists the concepts (linked-list pointers, binary
-search, tree traversal, Snake), each with its score and help level
-(`Binary search · 42% · help 6`, from the coach daemon) and when it is due.
+`c` on the study window opens the concepts screen, a screen of its own
+(shown as a `concepts` tab after the numbered windows while it is open; it
+has no number, as the windows' numbers are the web app's). Each concept has
+a row: its title, its score as a bar with the percentage (`━━━━━─── 62%`,
+from the coach daemon), its help level, its rated questions, its progress
+as a sparkline (`▂▃▄▄▅▅`, a cell per rated question, from the daemon's
+`history`) and when it is due. The rows are grouped (Amplitude Tech Screen,
+Concepts); `s` moves to the next group, and from 90 columns the other
+groups are listed, dimmed, under the cursor's. The concept under the cursor
+is shown in full beside the list (90 columns and up) or under it: its
+summary, score, help level, questions and sessions, progress, when it is
+due and was last practised, and its last questions (passed or not, the
+rating, the run it passed on, the hints asked). On a phone the rows are
+the title, the bar and the percentage, with the one chosen in brief under
+them. With the daemon off the bars are empty and the scores `—`; with no
+history the progress is blank. The histories are asked for when the screen
+opens and again when a session ends, and kept while the app runs.
+
 `↵` starts a session: three or four of its steps, weakest first by the
 record, each a small "fix this" or "finish this" drill played as any other
 (`e`, `r`, the coach). A step is a question: it stays open after it passes,
 and `n` ends it. With at least one run, a rating comes up: how well do you
-understand this now? `0` to `9`, `t` for 10 (0: I couldn't have solved it,
-5: I knew the idea but needed help with the code, 10: I knew the idea and
-remembered all of it), or `esc` to skip the rating (logged unrated). With
-no run, `n` skips it, unrated. `esc` on a step leaves the session: one line
+understand this now? A bar from 0 to 10 is the picker: `←` and `→` (or `h`
+and `l`) move it, starting at 5, and `↵` rates by it; `0` to `9`, and `t`
+for 10, still rate at once (0: I couldn't have solved it, 5: I knew the idea
+but needed help with the code, 10: I knew the idea and remembered all of
+it). `esc` skips the rating (logged unrated). When the daemon has counted
+the rating (it never holds up the next step), the key bar says what it
+changed: `Binary search · score 42% → 51% · help 6 → 5`. With no run, `n`
+skips it, unrated. `esc` on a step leaves the session: one line
 asks, `↵` ends and saves it (as finishing does; with nothing rated yet it
 only leaves, and the session waits on window 6), `esc` keeps going.
 

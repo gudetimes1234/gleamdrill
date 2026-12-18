@@ -1,0 +1,38 @@
+---
+version: 2.0.3
+title: concepts scored 40x20 looks
+---
+.a..a..a..a..a..a..bbbbbbbbbb
+ccbbbbbbbbbbcccccccccccccccccccccccccccc
+c.ddddddddddddddddddddd..aaa.a.aaaaa.a.c
+c...aaaaaaa.............aaaaa..........c
+c.eeffffffffffffffffffffgggghhhfgggggg.c
+c.ddiiiiiiii.iiiiii.....ccaaaaa.ccc....c
+c.ddiiiiiii.iiii.iii.ii.aaaaaaa.a......c
+c.ddiiiiii.iiii.iiiiiii.aaaaaaa.a......c
+c.ddiiiii...............aaaaaaa.cc.....c
+c.ddiiiii.iii.iiiiii....aaaaaaa.a......c
+c.ddiiiiiiiii.iiii.iiii.aaaaaaa.a......c
+c......................................c
+c.jjjj.j.j.j.jjjjj.j.jj.jj.j.jjjj.jj...c
+c.jjj..................................c
+c.kkkkkkkk.kkkkkk......................c
+c.aaaaa.a.aaaa.aaaa.aaaaaaa.aaaa.aaaa..c
+c.aaa.aaaaa.aaa.aaaa.aaaaaaa.aaa.aaaaa.c
+c.aa.aaaa.aaaa.........................c
+cccccccccccccccccccccccccccccccccccccccc
+ddd.aaaa..d.aaaaa..d.aaaaa..ddd.aaaaa
+
+a  fg #7f849c bg default
+b  fg #cba6f7 bg default bold reverse
+c  fg #cba6f7 bg default
+d  fg #cba6f7 bg default bold
+e  fg #cba6f7 bg #313244 bold
+f  fg #cdd6f4 bg #313244
+g  fg #cba6f7 bg #313244
+h  fg #7f849c bg #313244
+i  fg #cdd6f4 bg default
+j  fg #a6adc8 bg default
+k  fg #89b4fa bg default
+
+cursor: none

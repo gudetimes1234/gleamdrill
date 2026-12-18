@@ -113,9 +113,20 @@ pub fn a_question_is_rated_0_to_10_and_steps_are_not_graded_test() -> Nil {
       keymap.hints(keymap.ConceptRate, prefix, keymap.Footer),
       fn(row) { row.label },
     )
-    == ["0-9 t", "esc", "?", "C-a d"]
+    == ["←/→", "↵", "0-9 t", "esc", "?", "C-a d"]
   assert keymap.resolve(keymap.ConceptRate, prefix, "esc")
     == Ok(keymap.SkipRating)
+  // The bar picker: left and right (h and l) move it, enter rates by it.
+  assert keymap.resolve(keymap.ConceptRate, prefix, "left")
+    == Ok(keymap.MovePick(-1))
+  assert keymap.resolve(keymap.ConceptRate, prefix, "h")
+    == Ok(keymap.MovePick(-1))
+  assert keymap.resolve(keymap.ConceptRate, prefix, "right")
+    == Ok(keymap.MovePick(1))
+  assert keymap.resolve(keymap.ConceptRate, prefix, "l")
+    == Ok(keymap.MovePick(1))
+  assert keymap.resolve(keymap.ConceptRate, prefix, "enter")
+    == Ok(keymap.ConfirmPick)
   assert keymap.resolve(keymap.DrillStep(False), prefix, "3") == Error(Nil)
   // + and - nudge the help level, on the step and through the prefix.
   assert keymap.resolve(keymap.DrillStep(False), prefix, "+")

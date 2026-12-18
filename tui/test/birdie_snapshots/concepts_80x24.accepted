@@ -2,27 +2,27 @@
 version: 2.0.3
 title: concepts 80x24
 ---
- 0 study  1 browse  2 queue  3 stats  4 tour  5 settings           neetcode-150
-╭─ study ──────────────────────────────────────────────────────────────────────╮
-│ 0 due · 5 new  ·  today: 0 reviewed, 0 new seen                              │
-│ 15 queued past today's limit: m studies 10 more                              │
-│╭─ concepts ─────────────────────────────────────────────────────────────────╮│
-││ Amplitude Tech Screen  1/2 · next: Concepts                                ││
-││                                                                            ││
-││ ▶ Dictionary encoding                 · —              6 steps   new       ││
-││   Counting events                     · —              5 steps   new       ││
-││   Dedupe, sort and group              · —              7 steps   new       ││
-││   Linked list pointers                · —              8 steps   new       ││
-││   Snake                               · —              8 steps   new       ││
-││   Trees and cycles                    · —              5 steps   new       ││
-││   Recursion over values               · —              5 steps   new       ││
-││                                                                            ││
-││ Split a line into values, give each new value the next number, and write   ││
-││ it back out.                                                               ││
-││ a session: 3-4 steps, weakest first, each rated 0-10 as it ends            ││
-││ coach daemon off: no scores (events kept for its next start)               ││
-│╰────────────────────────────────────────────────────────────────────────────╯│
+ 0  1  2  3  4  5   concepts                                       neetcode-150
+╭─ concepts ───────────────────────────────────────────────────────────────────╮
+│ Amplitude Tech Screen  1/2 · next: Concepts                                  │
+│   concept                    score           help  rated  progress due       │
+│ ▶ Dictionary encoding        ───────── —     —     —               new       │
+│   Counting events            ───────── —     —     —               new       │
+│   Dedupe, sort and group     ───────── —     —     —               new       │
+│   Linked list pointers       ───────── —     —     —               new       │
+│   Snake                      ───────── —     —     —               new       │
+│   Trees and cycles           ───────── —     —     —               new       │
+│   Recursion over values      ───────── —     —     —               new       │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭─ Dictionary encoding ────────────────────────────────────────────────────────╮
+│ Split a line into values, give each new value the next number, and write it  │
+│ back out.                                                                    │
 │                                                                              │
+│ score     ────────────────────────────── —                                   │
+│ due       new                                                                │
 │                                                                              │
+│ coach daemon off: no scores (events kept for its next start)                 │
+│                                                                              │
+│ a session: 3-4 steps, weakest first, each rated 0-10 as it ends              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 j/k move  ↵ start  s group  esc close  C-a d quit

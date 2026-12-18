@@ -1,0 +1,28 @@
+---
+version: 2.0.3
+title: rating picked 80x24
+---
+ 0 study  1 browse  2 queue  3 stats  4 tour  5 settings  6 drill  neetcode-150
+╭─ concept · Binary search · question 1/4 ─────────────────────────────────────╮
+│ ✓ Fix: binary search that never ends                                         │
+│ passed on run 1 · 1 run                                                      │
+│                                                                              │
+│ How well do you understand this now?                                         │
+│ now 42% · help 6                                                             │
+│                                                                              │
+│ █████ █████ █████ █████ █████ █████ █████ █████ ░░░░░ ░░░░░ ░░░░░            │
+│   0     1     2     3     4     5     6     7     8     9    10              │
+│                                                                              │
+│   0   I couldn't have solved it.                                             │
+│ ▶ 5   I knew the idea but needed help with the code.                         │
+│   10  I knew the idea and remembered all of it.                              │
+│                                                                              │
+│ ↵ rates it 7 · 0-9 or t (10) rate at once                                    │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+←/→ pick  ↵ rate  0-9 t rate 0-10  esc skip rating  ? help  C-a d quit

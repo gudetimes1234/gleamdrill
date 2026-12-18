@@ -1,0 +1,40 @@
+---
+version: 2.0.3
+title: concepts scored 80x24 looks 16
+---
+.a..a..a..a..a..a..bbbbbbbbbb......................................aaaaaaaaaaaa
+ccbbbbbbbbbbcccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
+c.ddddddddddddddddddddd..aaa.a.aaaaa.aaaaaaaa..................................c
+c...aaaaaaa....................aaaaa...........aaaa..aaaaa..aaaaaaaa.aaa.......c
+c.eeffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff.c
+c.ddgggggggg.gggggg............cccaaaaaa.ccc...g.....g......hh.......hhh.......c
+c.ddggggggg.gggg.ggg.ggggg.....aaaaaaaaa.a.....g.....g...............hhh.......c
+c.ddgggggg.gggg.gggggggg.......aaaaaaaaa.a.....g.....g...............hhh.......c
+c.ddggggg......................aaaaaaaaa.cc....gg....g......h........hhh.......c
+c.ddggggg.ggg.gggggg...........aaaaaaaaa.a.....g.....g...............hhh.......c
+c.ddggggggggg.gggg.gggggg......aaaaaaaaa.a.....g.....g...............hhh.......c
+cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
+aa.aaaaaaaaaa.aaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+a.aaaaa.a.aaaa.aaaa.aaaaaaa.aaaa.aaaa.aaa.aaaaa.aaa.aaaa.aaaaaaa.aaa.aaaaa.aa..a
+a.aaaa.aaaa....................................................................a
+a..............................................................................a
+a.aaaaa.....cccccccccccccccccccaaaaaaaaaaa.ccc.................................a
+a.aaaa......i.aa.aa............................................................a
+a.aaaaa.....g.ggggggggg.a.a.aaaaaaaa...........................................a
+a.aaaaaaaa..hhhhhh.............................................................a
+a.aaa.......gg.gg..............................................................a
+a.aaaaaaaaa.gg.ggg.............................................................a
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+ddd.aaaa..d.aaaaa..d.aaaaa..ddd.aaaaa..ddddd.aaaa
+
+a  fg colour8 bg default
+b  fg colour5 bg default bold reverse
+c  fg colour5 bg default
+d  fg colour5 bg default bold
+e  fg default bg default bold reverse
+f  fg default bg default reverse
+g  fg default bg default
+h  fg colour4 bg default
+i  fg default bg default bold
+
+cursor: none

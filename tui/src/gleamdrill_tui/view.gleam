@@ -21,6 +21,7 @@ import gleam/string
 import gleam/time/timestamp
 import gleamdrill/content/problem
 import gleamdrill/content/problems
+import gleamdrill/content/problems/generated/concepts as catalogue
 import gleamdrill/domain/track
 import gleamdrill/model as web
 import gleamdrill/ui/format
@@ -611,14 +612,16 @@ pub fn draw(m: Model, screen: Rect) -> #(Buffer, Option(Position)) {
   let buf = buffer.buffer_new(screen)
   // A list or a page reads best at a capped width, centred.
   let page = app.centred(body, page_width)
-  let #(buf, editor_cursor) = case m.screen {
-    Study -> #(study(buf, page, m), None)
-    Browse -> #(browse(buf, page, m), None)
-    Queue -> #(queue_window(buf, page, m), None)
-    Stats -> #(stats(buf, page, m), None)
-    Tour -> #(tour(buf, page, m), None)
-    Settings -> #(settings(buf, page, m), None)
-    Drill -> drill(buf, body, m)
+  let #(buf, editor_cursor) = case m.concepts, m.screen {
+    // The concepts screen takes the page's place, whichever page it is.
+    Some(cursor), _ -> #(concepts_screen(buf, page, m, cursor), None)
+    None, Study -> #(study(buf, page, m), None)
+    None, Browse -> #(browse(buf, page, m), None)
+    None, Queue -> #(queue_window(buf, page, m), None)
+    None, Stats -> #(stats(buf, page, m), None)
+    None, Tour -> #(tour(buf, page, m), None)
+    None, Settings -> #(settings(buf, page, m), None)
+    None, Drill -> drill(buf, body, m)
   }
   // An overlay over the editor has the keys, so the cursor goes with them.
   let editor_cursor = case m.chooser, m.help, m.concepts {
@@ -627,10 +630,6 @@ pub fn draw(m: Model, screen: Rect) -> #(Buffer, Option(Position)) {
   }
   let buf = case m.chooser {
     Some(chooser) -> chooser_view(buf, body, m, chooser)
-    None -> buf
-  }
-  let buf = case m.concepts {
-    Some(cursor) -> concepts_view(buf, body, m, cursor)
     None -> buf
   }
   let buf = case m.help {
@@ -1056,129 +1055,547 @@ fn concept_scheduler_text(s: concept.Settings) -> String {
   <> plural(s.maximum_days, "day")
 }
 
-/// The concepts, each with its score and help level (the daemon's), and
-/// when it is due.
-fn concepts_view(buf: Buffer, screen: Rect, m: Model, cursor: Int) -> Buffer {
+// --- the concepts screen ---------------------------------------------------------
+
+/// The concepts screen: each concept of the group with its score as a bar,
+/// its help level, its rated questions, its progress (the daemon's
+/// `history`) and when it is due. The one under the cursor is shown in full
+/// beside the list from `app.beside_width`, under it below that; on a phone
+/// the rows are the title, the bar and the score. Where there is room, the
+/// other groups are listed under the group the cursor is in.
+fn concepts_screen(buf: Buffer, area: Rect, m: Model, cursor: Int) -> Buffer {
   let t = m.theme
-  let moment = timestamp.system_time()
+  let width = area.size.width
+  let height = area.size.height
   let entries = app.concept_rows(m)
-  let #(buf, inner) =
-    popup(t, buf, screen, 96, list.length(entries) + 9, "concepts")
-  // The group shown, which of how many, and the one `s` goes to.
+  let selected = list.drop(entries, cursor) |> list.first
+  case width < app.phone_width, width < app.beside_width {
+    // A phone: one pane, the rows compact, the one chosen in brief under.
+    True, _ -> {
+      let #(buf, inner) = framed(t, buf, area, "concepts", True)
+      let used = concept_list(buf, inner, m, entries, cursor, False)
+      let below =
+        geometry.rect_new(
+          inner.position.x,
+          inner.position.y + used.1 + 1,
+          inner.size.width,
+          int.max(0, inner.size.height - used.1 - 1),
+        )
+      case selected {
+        Ok(#(c, card)) -> lines(used.0, below, concept_brief(m, c, card), 0)
+        Error(Nil) -> used.0
+      }
+    }
+    // The list over the one chosen.
+    False, True -> {
+      let list_height =
+        int.min(height, list.length(entries) + concept_head_rows + 2)
+      let top =
+        geometry.rect_new(area.position.x, area.position.y, width, list_height)
+      let #(buf, inner) = framed(t, buf, top, "concepts", True)
+      let #(buf, _) = concept_list(buf, inner, m, entries, cursor, False)
+      let rest = height - list_height
+      case selected, rest >= 4 {
+        Ok(#(c, card)), True ->
+          concept_detail(
+            buf,
+            geometry.rect_new(
+              area.position.x,
+              area.position.y + list_height,
+              width,
+              rest,
+            ),
+            m,
+            c,
+            card,
+          )
+        _, _ -> buf
+      }
+    }
+    // The list beside the one chosen.
+    False, False -> {
+      let side = int.clamp(width * 3 / 8, min: 36, max: 52)
+      let left =
+        geometry.rect_new(
+          area.position.x,
+          area.position.y,
+          width - side,
+          height,
+        )
+      let right =
+        geometry.rect_new(
+          area.position.x + width - side,
+          area.position.y,
+          side,
+          height,
+        )
+      let #(buf, inner) = framed(t, buf, left, "concepts", True)
+      let #(buf, _) = concept_list(buf, inner, m, entries, cursor, True)
+      case selected {
+        Ok(#(c, card)) -> concept_detail(buf, right, m, c, card)
+        Error(Nil) -> buf
+      }
+    }
+  }
+}
+
+/// The rows above a group's concepts: its name, and the columns' labels.
+const concept_head_rows = 2
+
+/// What a concept row shows at a width: the title's cells, the score bar's,
+/// and each optional column's (0 where it is left out), so the labels line
+/// up with the rows. Under 44 cells a row is the title, the bar and the
+/// score; then the help level and when it is due; then the rated
+/// questions; then the progress.
+type Columns {
+  Columns(
+    title: Int,
+    bar: Int,
+    score: Int,
+    help: Int,
+    rated: Int,
+    trend: Int,
+    due: Int,
+  )
+}
+
+fn concept_columns(width: Int) -> Columns {
+  let compact = width < 44
+  let help = case compact {
+    True -> 0
+    False -> 6
+  }
+  let due = case compact {
+    True -> 0
+    False -> 9
+  }
+  let rated = case width >= 56 {
+    True -> 7
+    False -> 0
+  }
+  let trend = case width >= 64 {
+    True -> 9
+    False -> 0
+  }
+  let bar = case compact {
+    True -> int.clamp(width / 4, min: 6, max: 10)
+    False -> int.clamp(width / 7, min: 8, max: 14)
+  }
+  let score = 6
+  let title = int.max(8, width - bar - score - help - rated - trend - due)
+  Columns(title:, bar:, score:, help:, rated:, trend:, due:)
+}
+
+/// A score as a bar of `width` cells: heavy for the share it has, light for
+/// the rest, so it reads without colour; all light with no score.
+fn score_bar(score: Option(Float), width: Int) -> List(#(String, theme.Token)) {
+  let filled = case score {
+    Some(x) -> float.round(float.clamp(x, 0.0, 1.0) *. int.to_float(width))
+    None -> 0
+  }
+  [
+    #(string.repeat("━", filled), theme.Accent),
+    #(string.repeat("─", width - filled), theme.Dim),
+  ]
+  |> list.filter(fn(run) { run.0 != "" })
+}
+
+/// When a concept is due, by its card: "new" with none.
+fn concept_due(card: Option(concept.Card)) -> #(String, theme.Token) {
+  case card {
+    None -> #("new", theme.Info)
+    Some(card) ->
+      case fsrs.interval_seconds(card.card, timestamp.system_time()) {
+        seconds if seconds <= 0 -> #("due now", theme.Success)
+        seconds -> #(concept.due_text(seconds), theme.Subtle)
+      }
+  }
+}
+
+/// The list: the cursor's group, its columns' labels and its concepts;
+/// then, when `others` and there is room, each other group under it, its
+/// rows dimmed (`s` moves the cursor there). Returns the buffer and the
+/// rows used.
+fn concept_list(
+  buf: Buffer,
+  inner: Rect,
+  m: Model,
+  entries: List(#(catalogue.Concept, Option(concept.Card))),
+  cursor: Int,
+  others: Bool,
+) -> #(Buffer, Int) {
+  let t = m.theme
+  let x = inner.position.x
+  let y = inner.position.y
+  let w = inner.size.width
   let all_groups = concept.groups()
+  let rest =
+    list.filter(all_groups, fn(g) { g != m.concept_group })
+    |> list.map(fn(g) {
+      #(
+        g,
+        list.map(concept.in_group(g), fn(c) {
+          #(c, concept.card_for(m.guest.concepts, c.id))
+        }),
+      )
+    })
+  let needed =
+    list.fold(rest, concept_head_rows + list.length(entries), fn(n, group) {
+      n + 2 + list.length(group.1)
+    })
+  let show_others = others && rest != [] && needed <= inner.size.height
+  // The group's name, and which of how many with the next when the others
+  // aren't shown.
   let place =
     list.index_map(all_groups, fn(g, i) { #(g, i + 1) })
     |> list.key_find(m.concept_group)
     |> result.unwrap(1)
-  let others = case list.length(all_groups) {
-    n if n > 1 ->
+  let next = case show_others, list.length(all_groups) {
+    False, n if n > 1 ->
       "  "
       <> int.to_string(place)
       <> "/"
       <> int.to_string(n)
       <> " · next: "
       <> concept.next_group(m.concept_group)
-    _ -> ""
+    _, _ -> ""
   }
+  let buf = print(buf, x, y, w, m.concept_group, bold(t, theme.Accent))
   let buf =
     print(
       buf,
-      inner.position.x,
-      inner.position.y,
-      inner.size.width,
-      m.concept_group,
-      bold(t, theme.Accent),
-    )
-  let buf =
-    print(
-      buf,
-      inner.position.x + width_of(m.concept_group),
-      inner.position.y,
-      inner.size.width - width_of(m.concept_group),
-      others,
+      x + width_of(m.concept_group),
+      y,
+      w - width_of(m.concept_group),
+      next,
       look(t, theme.Dim),
     )
-  let top = inner.position.y + 2
-  let buf =
-    rows(
-      t,
-      buf,
-      geometry.rect_new(
-        inner.position.x,
-        top,
-        inner.size.width,
-        list.length(entries),
-      ),
-      entries,
-      fn(entry, width) {
-        let #(c, card) = entry
-        let #(due, colour) = case card {
-          None -> #("new", theme.Info)
-          Some(card) ->
-            case fsrs.interval_seconds(card.card, moment) {
-              seconds if seconds <= 0 -> #("due now", theme.Success)
-              seconds -> #("due " <> concept.due_text(seconds), theme.Subtle)
-            }
-        }
-        let state = app.concept_state(m, c.id)
-        // The title takes what the rest leave; narrow, the steps go and the
-        // score is the percentage alone.
-        let steps = case width >= 64 {
-          True -> 10
-          False -> 0
-        }
-        let #(score, score_width) = case width >= 50, state {
-          True, _ -> #("· " <> coachd.row_text(state), 17)
-          False, Some(st) -> #(coachd.percent(st.score), 5)
-          False, None -> #("—", 5)
-        }
-        let title = int.clamp(width - score_width - steps - 9, min: 12, max: 40)
-        list.flatten([
-          [
-            #(pad(c.title, title), theme.Text),
-            #(pad(score, score_width), case state {
-              Some(_) -> theme.Accent
-              None -> theme.Dim
-            }),
-          ],
-          case steps {
-            0 -> []
-            w -> [#(pad(plural(list.length(c.steps), "step"), w), theme.Dim)]
-          },
-          [#(due, colour)],
-        ])
-      },
-      cursor,
-    )
-  let summary = case list.drop(entries, cursor) |> list.first {
-    Ok(#(c, _)) -> [plain(t, ""), dim(t, c.summary)]
-    Error(Nil) -> []
-  }
-  lines(
-    buf,
+  let columns = concept_columns(w - 2)
+  let buf = concept_labels(buf, x, y + 1, w, t, columns)
+  let rows_area =
     geometry.rect_new(
-      inner.position.x,
-      top + list.length(entries),
-      inner.size.width,
-      int.max(0, inner.size.height - 2 - list.length(entries)),
-    ),
+      x,
+      y + concept_head_rows,
+      w,
+      int.min(list.length(entries), inner.size.height - concept_head_rows),
+    )
+  let buf =
+    rows(t, buf, rows_area, entries, concept_row(m, columns, False), cursor)
+  let used = concept_head_rows + rows_area.size.height
+  case show_others {
+    False -> #(buf, used)
+    True ->
+      list.fold(rest, #(buf, used), fn(acc, group) {
+        let #(buf, used) = acc
+        let #(name, group_entries) = group
+        let top = y + used + 1
+        let buf = print(buf, x, top, w, name, bold(t, theme.Subtle))
+        let area = geometry.rect_new(x, top + 1, w, list.length(group_entries))
+        let buf =
+          rows(t, buf, area, group_entries, concept_row(m, columns, True), -1)
+        #(buf, used + 2 + list.length(group_entries))
+      })
+  }
+}
+
+/// The columns' labels, dim, over the rows (none on a compact row).
+fn concept_labels(
+  buf: Buffer,
+  x: Int,
+  y: Int,
+  w: Int,
+  t: Theme,
+  c: Columns,
+) -> Buffer {
+  let label = fn(text, width) {
+    case width {
+      0 -> ""
+      _ -> pad(text, width)
+    }
+  }
+  let text =
+    "  "
+    <> pad("concept", c.title)
+    <> pad("score", c.bar + c.score)
+    <> label("help", c.help)
+    <> label("rated", c.rated)
+    <> label("progress", c.trend)
+    <> label("due", c.due)
+  print(buf, x, y, w, text, look(t, theme.Dim))
+}
+
+/// A concept's row: its title, its score as a bar and a percentage, then
+/// what the width has room for. `faded`: a group the cursor isn't in.
+fn concept_row(
+  m: Model,
+  c: Columns,
+  faded: Bool,
+) -> fn(#(catalogue.Concept, Option(concept.Card)), Int) ->
+  List(#(String, theme.Token)) {
+  fn(entry: #(catalogue.Concept, Option(concept.Card)), _width: Int) {
+    let #(item, card) = entry
+    let state = app.concept_state(m, item.id)
+    let score = option.map(state, fn(s) { s.score })
+    let text = case faded {
+      True -> theme.Subtle
+      False -> theme.Text
+    }
+    let #(due, due_look) = concept_due(card)
+    let cell = fn(width, value, token) {
+      case width {
+        0 -> []
+        _ -> [#(pad(value, width), token)]
+      }
+    }
     list.flatten([
-      summary,
+      [#(pad(item.title, c.title), text)],
+      score_bar(score, c.bar - 1),
       [
+        #(" ", theme.Text),
+        #(
+          pad(option.map(score, coachd.percent) |> option.unwrap("—"), c.score),
+          case state {
+            Some(_) -> theme.Accent
+            None -> theme.Dim
+          },
+        ),
+      ],
+      cell(
+        c.help,
+        option.map(state, fn(s) { int.to_string(s.help) })
+          |> option.unwrap("—"),
+        theme.Subtle,
+      ),
+      cell(
+        c.rated,
+        option.map(state, fn(s) { int.to_string(s.questions) })
+          |> option.unwrap("—"),
+        theme.Subtle,
+      ),
+      cell(
+        c.trend,
+        coachd.sparkline(app.concept_history(m, item.id), c.trend - 1),
+        theme.Info,
+      ),
+      cell(c.due, due, due_look),
+    ])
+  }
+}
+
+/// How long ago `ms` (unix ms) was, in a learner's words.
+fn ago(ms: Int) -> String {
+  let seconds = int.max(0, sys.now_ms() - ms) / 1000
+  case seconds {
+    _ if seconds < 60 -> "just now"
+    _ if seconds < 3600 -> int.to_string(seconds / 60) <> "m ago"
+    _ if seconds < 86_400 -> int.to_string(seconds / 3600) <> "h ago"
+    _ -> int.to_string(seconds / 86_400) <> "d ago"
+  }
+}
+
+/// When the concept was last practised: the daemon's last point, else the
+/// card's last review; None when never.
+fn last_practised(
+  m: Model,
+  c: catalogue.Concept,
+  card: Option(concept.Card),
+) -> Option(String) {
+  case list.last(app.concept_history(m, c.id)), card {
+    Ok(point), _ -> Some(ago(point.at))
+    Error(Nil),
+      Some(concept.Card(card: fsrs.Card(last_review: Some(at), ..), ..))
+    -> {
+      let #(seconds, nanos) = timestamp.to_unix_seconds_and_nanoseconds(at)
+      Some(ago(seconds * 1000 + nanos / 1_000_000))
+    }
+    Error(Nil), _ -> None
+  }
+}
+
+/// "help 6 · 4 rated · due in 30m · 2d ago": a concept in a line.
+fn concept_facts(
+  m: Model,
+  c: catalogue.Concept,
+  card: Option(concept.Card),
+) -> String {
+  let state = app.concept_state(m, c.id)
+  let #(due, _) = concept_due(card)
+  [
+    option.map(state, fn(s) { "help " <> int.to_string(s.help) }),
+    option.map(state, fn(s) { int.to_string(s.questions) <> " rated" }),
+    Some(case card {
+      None -> "new"
+      Some(_) -> due
+    }),
+    option.map(last_practised(m, c, card), fn(when) { "last " <> when }),
+  ]
+  |> option.values
+  |> string.join(" · ")
+}
+
+/// The one chosen, on a phone: what it is about and its facts.
+fn concept_brief(
+  m: Model,
+  c: catalogue.Concept,
+  card: Option(concept.Card),
+) -> List(Line) {
+  let t = m.theme
+  list.flatten([
+    [coloured(t, concept_facts(m, c, card), theme.Subtle)],
+    case app.concept_history(m, c.id) {
+      [] -> []
+      points -> [
+        coloured(t, "progress " <> coachd.sparkline(points, 24), theme.Info),
+      ]
+    },
+    [dim(t, c.summary)],
+    case coachd.is_off(m.coachd) {
+      True -> [dim(t, "coach daemon off: no scores")]
+      False -> []
+    },
+  ])
+}
+
+/// The one chosen, in full: what it is about, its score and help level,
+/// its progress, when it was practised and is due, and its last questions.
+fn concept_detail(
+  buf: Buffer,
+  area: Rect,
+  m: Model,
+  c: catalogue.Concept,
+  card: Option(concept.Card),
+) -> Buffer {
+  let t = m.theme
+  let #(buf, inner) = framed(t, buf, area, c.title, False)
+  let w = inner.size.width
+  let state = app.concept_state(m, c.id)
+  let points = app.concept_history(m, c.id)
+  let label = fn(text) { #(pad(text, 10), look(t, theme.Dim)) }
+  let styled = fn(runs: List(#(String, theme.Token))) {
+    list.map(runs, fn(run) { #(run.0, look(t, run.1)) })
+  }
+  let spans = fn(runs: List(#(String, Style))) {
+    Spans(string.concat(list.map(runs, fn(run) { run.0 })), runs)
+  }
+  let score = option.map(state, fn(s) { s.score })
+  let bar_width = int.clamp(w - 16, min: 6, max: 30)
+  let #(due, due_look) = concept_due(card)
+  let content =
+    list.flatten([
+      [dim(t, c.summary), plain(t, "")],
+      [
+        spans([
+          label("score"),
+          ..styled(
+            list.append(score_bar(score, bar_width), [
+              #(
+                " " <> option.map(score, coachd.percent) |> option.unwrap("—"),
+                case state {
+                  Some(_) -> theme.Accent
+                  None -> theme.Dim
+                },
+              ),
+            ]),
+          )
+        ]),
+      ],
+      case state {
+        Some(s) -> [
+          spans([
+            label("help"),
+            #(int.to_string(s.help), bold(t, theme.Text)),
+            #(" of 10", look(t, theme.Dim)),
+          ]),
+          spans([
+            label("rated"),
+            #(plural(s.questions, "question"), look(t, theme.Text)),
+            #(" · " <> plural(s.sessions, "session"), look(t, theme.Dim)),
+          ]),
+        ]
+        None -> []
+      },
+      case points {
+        [] -> []
+        _ -> [
+          spans([
+            label("progress"),
+            #(coachd.sparkline(points, int.max(4, w - 12)), look(t, theme.Info)),
+          ]),
+        ]
+      },
+      [
+        spans([
+          label("due"),
+          #(
+            case card {
+              None -> "new"
+              Some(_) -> due
+            },
+            look(t, due_look),
+          ),
+        ]),
+      ],
+      case last_practised(m, c, card) {
+        Some(when) -> [
+          spans([label("practised"), #(when, look(t, theme.Text))]),
+        ]
+        None -> []
+      },
+      case state {
+        Some(coachd.State(recent: [_, ..] as recent, ..)) -> [
+          plain(t, ""),
+          Line("recent questions", bold(t, theme.Subtle)),
+          ..list.flat_map(list.take(recent, 5), recent_lines(t, _))
+        ]
+        _ -> []
+      },
+      case coachd.is_off(m.coachd) {
+        True -> [
+          plain(t, ""),
+          dim(t, "coach daemon off: no scores (events kept for its next start)"),
+        ]
+        False -> []
+      },
+      [
+        plain(t, ""),
         dim(
           t,
           "a session: 3-4 steps, weakest first, each rated 0-10 as it ends",
         ),
       ],
-      case coachd.is_off(m.coachd) {
-        True -> [
-          dim(t, "coach daemon off: no scores (events kept for its next start)"),
-        ]
-        False -> []
+    ])
+  lines(buf, inner, content, 0)
+}
+
+/// A recent question: passed or not and its step's title, then its
+/// rating, the run it passed on and the hints asked; both wrap beside the
+/// mark.
+fn recent_lines(t: Theme, r: coachd.Recent) -> List(Line) {
+  let #(mark, token) = case r.runs_to_pass {
+    Some(_) -> #("✓ ", theme.Text)
+    None -> #("✗ ", theme.Attention)
+  }
+  let notes =
+    [
+      option.map(r.rating, fn(n) { "rated " <> int.to_string(n) }),
+      option.map(r.runs_to_pass, fn(n) { "passed on run " <> int.to_string(n) }),
+      case r.runs_to_pass {
+        None -> Some("not passed")
+        Some(_) -> None
       },
+      case r.asked_hints {
+        0 -> None
+        n -> Some(plural(n, "hint"))
+      },
+    ]
+    |> option.values
+    |> string.join(" · ")
+  [
+    Gutter([#(mark, look(t, token))], 2, [
+      #(app.step_title(r.stem), look(t, token)),
     ]),
-    0,
-  )
+    Gutter([#("  ", look(t, theme.Dim))], 2, [#(notes, look(t, theme.Dim))]),
+  ]
 }
 
 // --- the drill ------------------------------------------------------------------
@@ -1456,12 +1873,53 @@ fn concept_rating(
       [
         plain(t, ""),
         Line("How well do you understand this now?", bold(t, theme.Accent)),
+      ],
+      case app.concept_state(m, session.id) {
+        Some(state) -> [
+          dim(
+            t,
+            "now "
+              <> coachd.percent(state.score)
+              <> " · help "
+              <> int.to_string(state.help),
+          ),
+        ]
+        None -> []
+      },
+      [plain(t, "")],
+      rating_picker(t, session.pick, inner.size.width),
+      [plain(t, "")],
+      list.map(rating_anchors, fn(anchor) {
+        let #(value, words) = anchor
+        let near = nearest_anchor(session.pick) == value
+        let style = case near {
+          True -> bold(t, theme.Text)
+          False -> look(t, theme.Subtle)
+        }
+        // The words wrap beside the value, not under it.
+        let gutter =
+          case near {
+            True -> "▶ "
+            False -> "  "
+          }
+          <> pad(int.to_string(value), 4)
+        Gutter([#(gutter, style)], width_of(gutter), [#(words, style)])
+      }),
+      [
         plain(t, ""),
-        plain(t, "  0   I couldn't have solved it."),
-        plain(t, "  5   I knew the idea but needed help with the code."),
-        plain(t, "  10  I knew the idea and remembered all of it."),
-        plain(t, ""),
-        dim(t, "0-9, or t for 10"),
+        dim(
+          t,
+          key(m, keymap.ConceptRate, keymap.ConfirmPick)
+            <> " rates it "
+            <> int.to_string(session.pick)
+            <> " · "
+            <> key(m, keymap.ConceptRate, keymap.RateQuestion(0))
+            <> "-"
+            <> key(m, keymap.ConceptRate, keymap.RateQuestion(9))
+            <> " or "
+            <> key(m, keymap.ConceptRate, keymap.RateQuestion(10))
+            <> " (10) rate at once",
+        ),
       ],
       case session.played {
         [] -> []
@@ -1473,6 +1931,69 @@ fn concept_rating(
       },
     ])
   lines(buf, inner, content, 0)
+}
+
+/// The three anchors of the 0-10 rating, in the learner's words.
+const rating_anchors = [
+  #(0, "I couldn't have solved it."),
+  #(5, "I knew the idea but needed help with the code."),
+  #(10, "I knew the idea and remembered all of it."),
+]
+
+/// The anchor a pick is nearest: 0 to 2 the first, 8 to 10 the last.
+fn nearest_anchor(pick: Int) -> Int {
+  case pick {
+    _ if pick <= 2 -> 0
+    _ if pick >= 8 -> 10
+    _ -> 5
+  }
+}
+
+/// The 0-10 bar: a segment per value, solid up to the pick and shaded
+/// past it, and the values under it with the pick as a chip, so it reads
+/// without colour.
+fn rating_picker(t: Theme, pick: Int, width: Int) -> List(Line) {
+  let segment = int.clamp(width / 11, min: 3, max: 6)
+  let values = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+  let bar =
+    list.map(values, fn(v) {
+      let cells =
+        string.repeat(
+          case v <= pick {
+            True -> "█"
+            False -> "░"
+          },
+          segment - 1,
+        )
+      [
+        #(cells, case v == pick, v < pick {
+          True, _ -> bold(t, theme.Accent)
+          False, True -> look(t, theme.Accent)
+          False, False -> look(t, theme.Dim)
+        }),
+        #(" ", look(t, theme.Text)),
+      ]
+    })
+    |> list.flatten
+  let numbers =
+    list.map(values, fn(v) {
+      let n = int.to_string(v)
+      let left = { segment - 1 - string.length(n) } / 2
+      let right = segment - 1 - string.length(n) - left
+      [
+        #(string.repeat(" ", left), look(t, theme.Text)),
+        #(n, case v == pick {
+          True -> theme.chip(t, theme.Accent)
+          False -> look(t, theme.Dim)
+        }),
+        #(string.repeat(" ", right + 1), look(t, theme.Text)),
+      ]
+    })
+    |> list.flatten
+  let spans = fn(runs: List(#(String, Style))) {
+    Spans(string.concat(list.map(runs, fn(run) { run.0 })), runs)
+  }
+  [spans(bar), spans(numbers)]
 }
 
 fn step_lines(t: Theme, session: app.Session, width: Int) -> List(Line) {
@@ -2572,16 +3093,29 @@ pub fn clamp_scroll(m: Model, screen: Rect) -> Model {
 /// The top row: the screens as tabs, the current one a chip, and the track
 /// on the right. While the prefix waits for its next key the tabs' numbers
 /// light up and a chip names it, so what to press next is on screen.
-/// Narrow, only the current tab keeps its name.
+/// Narrow, only the current tab keeps its name. The concepts screen, open,
+/// is the current tab, after the windows: it has no number, as the windows'
+/// numbers are the web app's.
 fn tab_bar(buf: Buffer, area: Rect, m: Model) -> Buffer {
   let t = m.theme
   let x0 = area.position.x
   let y = area.position.y
   let width = area.size.width
   let open = app.screens(m)
-  let named = fn(to: screen.Screen, full: Bool) { full || to == m.screen }
+  let concepts_tab = case m.concepts {
+    Some(_) -> " concepts "
+    None -> ""
+  }
+  let current = fn(to: screen.Screen) { to == m.screen && m.concepts == None }
+  let named = fn(to: screen.Screen, full: Bool) { full || current(to) }
+  // The concepts tab stands a cell apart from the windows.
+  let extra = case concepts_tab {
+    "" -> 0
+    tab -> width_of(tab) + 1
+  }
   let tab_width = fn(full: Bool) {
-    list.fold(open, 0, fn(acc, window) {
+    extra
+    + list.fold(open, 0, fn(acc, window) {
       let #(n, name, to) = window
       acc
       + 2
@@ -2609,7 +3143,7 @@ fn tab_bar(buf: Buffer, area: Rect, m: Model) -> Buffer {
         True -> " " <> name <> " "
         False -> " "
       }
-      let #(number_look, label_look) = case to == m.screen, m.armed {
+      let #(number_look, label_look) = case current(to), m.armed {
         True, _ -> #(theme.chip(t, theme.Accent), theme.chip(t, theme.Accent))
         False, True -> #(bold(t, theme.Accent), look(t, theme.Text))
         False, False -> #(look(t, theme.Dim), look(t, theme.Subtle))
@@ -2622,6 +3156,13 @@ fn tab_bar(buf: Buffer, area: Rect, m: Model) -> Buffer {
         x + width_of(label),
       )
     })
+  let buf = case concepts_tab {
+    "" -> buf
+    tab -> {
+      let at = x0 + tab_width(full) - width_of(tab)
+      print(buf, at, y, x0 + width - at, tab, theme.chip(t, theme.Accent))
+    }
+  }
   let right = x0 + width
   let #(buf, right) = case with_track {
     True -> {

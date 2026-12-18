@@ -119,6 +119,10 @@ pub type Action {
   /// The rating that ends a question of a concept session, 0 to 10: how
   /// well it is understood now.
   RateQuestion(Int)
+  /// The rating screen's bar picker: one along (`-1` left, `1` right).
+  MovePick(Int)
+  /// The rating screen: rate as the picker stands.
+  ConfirmPick
   /// The help level, one up or down, for this question only.
   NudgeHelp(Int)
   /// The rating screen's way out: the question is logged unrated.
@@ -881,6 +885,15 @@ fn layer(ctx: Context, prefix_key: String) -> List(Row) {
     ]
 
     ConceptRate -> [
+      Row("←/→", "pick", "move the picker along the 0-10 bar", Footer, [
+        #("left", MovePick(-1)),
+        #("h", MovePick(-1)),
+        #("right", MovePick(1)),
+        #("l", MovePick(1)),
+      ]),
+      Row("↵", "rate", "rate it as the picker stands", Footer, [
+        #("enter", ConfirmPick),
+      ]),
       Row(
         "0-9 t",
         "rate 0-10",
