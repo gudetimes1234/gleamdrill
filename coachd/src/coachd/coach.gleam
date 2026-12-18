@@ -4,16 +4,16 @@
 //// still decides when to speak and what a turn says, and sends the system
 //// prompt with `coach_open`, so the prompt lives in one place.
 ////
-//// Each question's coach is `waggle.background_with` work on the question's
-//// own run (id `<concept>/<stem>/<session>`, logs in `coachd/coach/`). The
-//// work starts the child (`coachd/child`) in a temporary folder, defers
-//// killing it and removing the folder with `waggle.defer_cleanup`, and then
-//// carries turns to it and replies back. Every turn and every reply is
-//// appended to the run (confirmed) before it goes on, so the log holds the
-//// question's whole transcript. The work's own result is the `coach_closed`
-//// event.
+//// Each question's coach is a waggle worker (`waggle.start_worker`) on the
+//// question's own run (id `<concept>/<stem>/<session>`, logs in
+//// `coachd/coach/`). The worker starts the program (`waggle/process`) in a
+//// temporary folder (`waggle/command.temp_dir`), takes turns from its inbox
+//// to it and carries replies back. Stopping the worker, or its time running
+//// out, kills the program and everything under it and removes the folder.
+//// Every turn and every reply is emitted to the run (confirmed) before it
+//// goes on, so the log holds the question's whole transcript. The worker's
+//// own result is the `coach_closed` event.
 
-import coachd/child.{type Child}
 import gleam/dynamic/decode.{type Decoder}
 import gleam/erlang/process.{type Subject}
 import gleam/int
@@ -24,6 +24,9 @@ import gleam/result
 import gleam/string
 import simplifile
 import waggle
+import waggle/command
+import waggle/process.{type Child} as child
+import waggle/serve
 
 pub type Command {
   /// `GLEAMDRILL_COACH=0|off|false`, or no `claude` to run: `coach_open`
@@ -133,133 +136,141 @@ fn command_name(command: Command) -> String {
   }
 }
 
-/// A fresh folder for one coach under `tmp`.
-pub fn folder(tmp: String) -> String {
-  tmp <> "/coachd-coach-" <> int.to_string(unique())
-}
-
 // ---------------------------------------------------------------- the work
-
-/// What the work needs from the daemon: where to append the question's
-/// events (confirmed), where to write a protocol line, and the clock.
-pub type Hooks {
-  Hooks(record: fn(String) -> Nil, emit: fn(String) -> Nil, now: fn() -> Int)
-}
 
 type Incoming {
   Told(Order)
   Heard(child.Message)
 }
 
-/// The coach for one question, run as `waggle.background_with` work: first
-/// it hands the daemon the subject it takes orders on, then it starts the
-/// child in `dir` (with `system.txt` there, for a `GLEAMDRILL_COACH_CMD`
-/// that wants the prompt) and carries turns and replies until the daemon
-/// closes it or the child exits. Returns the `coach_closed` event.
+/// The coach for one question, as `waggle.start_worker` work: it starts the
+/// program in a fresh folder (with `system.txt` there, for a
+/// `GLEAMDRILL_COACH_CMD` that wants the prompt) and carries turns and
+/// replies until the daemon closes it or the program exits. Every turn and
+/// reply goes to `emit` (the run); `write` writes a protocol line. Returns
+/// the `coach_closed` event.
 pub fn work(
   command: Command,
   open: Open,
-  dir: String,
-  hand: Subject(Subject(Order)),
-  hooks: Hooks,
-) -> String {
-  let orders = process.new_subject()
-  process.send(hand, orders)
-  waggle.defer_cleanup(fn() { remove(dir) })
-  let started = {
-    use _ <- result.try(
-      simplifile.create_directory_all(dir)
-      |> result.map_error(simplifile.describe_error),
-    )
-    use _ <- result.try(
-      simplifile.write(dir <> "/system.txt", option.unwrap(open.system, ""))
-      |> result.map_error(simplifile.describe_error),
-    )
-    let #(program, args) = command_line(command, open.system)
-    child.start(program, args, dir)
+  write: fn(String) -> Nil,
+) -> fn(Subject(Order), fn(String) -> Result(t, waggle.RunError)) -> String {
+  fn(orders, emit) {
+    let record = fn(event) {
+      case emit(event) {
+        Ok(_) -> Nil
+        Error(e) ->
+          log(
+            "couldn't log the coach's event for "
+            <> key(open)
+            <> ": "
+            <> waggle.describe_error(e),
+          )
+      }
+    }
+    let started = {
+      use dir <- result.try(
+        command.temp_dir() |> result.map_error(command.describe_error),
+      )
+      use _ <- result.try(
+        simplifile.write(dir <> "/system.txt", option.unwrap(open.system, ""))
+        |> result.map_error(simplifile.describe_error),
+      )
+      let #(program, args) = command_line(command, open.system)
+      child.new(program, args)
+      |> child.cwd(dir)
+      |> child.start
+      |> result.map_error(describe_start_error)
+    }
+    case started {
+      Error(why) -> {
+        let why = "couldn't start the coach: " <> why
+        write(status_line(open, "error", why))
+        closed_event(open, why, True)
+      }
+      Ok(kid) -> {
+        record(opened_event(open, command_name(command)))
+        write(status_line(open, "open", ""))
+        let selector =
+          process.new_selector()
+          |> process.select_map(orders, Told)
+          |> child.select(kid, Heard)
+        serve(open, kid, selector, record, write, "", now_ms())
+      }
+    }
   }
-  case started {
-    Error(why) -> {
-      remove(dir)
-      let why = "couldn't start the coach: " <> why
-      hooks.emit(status_line(open, "error", why))
-      closed_event(open, why, True, hooks.now())
-    }
-    Ok(kid) -> {
-      waggle.defer_cleanup(fn() { child.kill_tree(kid) })
-      hooks.record(opened_event(open, command_name(command), hooks.now()))
-      hooks.emit(status_line(open, "open", ""))
-      let selector =
-        process.new_selector()
-        |> process.select_map(orders, Told)
-        |> child.select(kid, Heard)
-      serve(open, dir, kid, selector, hooks, "", hooks.now())
-    }
+}
+
+fn describe_start_error(error: child.StartError) -> String {
+  case error {
+    child.NotFound(program) -> "not found: " <> program
+    _ -> child.describe_error(error)
   }
 }
 
 fn serve(
   open: Open,
-  dir: String,
   kid: Child,
   selector: process.Selector(Incoming),
-  hooks: Hooks,
+  record: fn(String) -> Nil,
+  write: fn(String) -> Nil,
   so_far: String,
   sent_at: Int,
 ) -> String {
+  let next = fn(so_far, sent_at) {
+    serve(open, kid, selector, record, write, so_far, sent_at)
+  }
   case process.selector_receive_forever(selector) {
     Told(Turn(text:, reason:)) -> {
-      hooks.record(turn_event(open, text, reason, hooks.now()))
+      record(turn_event(open, text, reason))
       case child.send_line(kid, user_line(text)) {
-        True -> serve(open, dir, kid, selector, hooks, so_far, hooks.now())
-        False -> ended(open, dir, kid, hooks, "its input closed", True, True)
+        True -> next(so_far, now_ms())
+        False -> ended(open, kid, write, "its input closed", True)
       }
     }
-    Told(Close) -> ended(open, dir, kid, hooks, "closed", False, True)
+    Told(Close) -> ended(open, kid, write, "closed", False)
     Heard(child.Line(line)) ->
       case read_line(line, so_far) {
-        #(so_far, None) ->
-          serve(open, dir, kid, selector, hooks, so_far, sent_at)
+        #(so_far, None) -> next(so_far, sent_at)
         #(so_far, Some(said)) -> {
-          let now = hooks.now()
-          hooks.record(reply_event(open, said, now - sent_at, now))
-          hooks.emit(reply_line(open, said))
-          serve(open, dir, kid, selector, hooks, so_far, sent_at)
+          record(reply_event(open, said, now_ms() - sent_at))
+          write(reply_line(open, said))
+          next(so_far, sent_at)
         }
       }
     Heard(child.Exited(status)) ->
       ended(
         open,
-        dir,
         kid,
-        hooks,
+        write,
         "the coach exited with " <> int.to_string(status),
         True,
-        // Gone already: its id may be another process's by now.
-        False,
       )
-    Heard(child.Unrelated) ->
-      serve(open, dir, kid, selector, hooks, so_far, sent_at)
   }
 }
 
-/// The child is done with: killed (`kill`, when it may still run), its
-/// folder removed, the TUI told, and the `coach_closed` event returned.
+/// The program is done with: killed, with everything under it (the folder
+/// goes when the worker ends), the TUI told, and the `coach_closed` event
+/// returned.
 fn ended(
   open: Open,
-  dir: String,
   kid: Child,
-  hooks: Hooks,
+  write: fn(String) -> Nil,
   why: String,
   error: Bool,
-  kill: Bool,
 ) -> String {
-  case kill {
-    True -> child.kill_tree(kid)
-    False -> Nil
-  }
-  remove(dir)
-  hooks.emit(status_line(
+  child.stop(kid)
+  failed(open, why, error, write)
+}
+
+/// When the coach ends: the TUI is told, and the event says why. A close or
+/// a timeout is not an error; a crash is.
+pub fn failed(
+  open: Open,
+  why: String,
+  error: Bool,
+  write: fn(String) -> Nil,
+) -> String {
+  write(status_line(
     open,
     case error {
       True -> "error"
@@ -267,27 +278,7 @@ fn ended(
     },
     why,
   ))
-  closed_event(open, why, error, hooks.now())
-}
-
-/// When the work ends without a result (waggle's `on_failure`): the TUI is
-/// told, and the event says why. A timeout is a close, not an error; a crash
-/// is an error.
-pub fn failed(open: Open, why: String, error: Bool, hooks: Hooks) -> String {
-  hooks.emit(status_line(
-    open,
-    case error {
-      True -> "error"
-      False -> "closed"
-    },
-    why,
-  ))
-  closed_event(open, why, error, hooks.now())
-}
-
-fn remove(dir: String) -> Nil {
-  let _ = simplifile.delete(dir)
-  Nil
+  closed_event(open, why, error)
 }
 
 // ---------------------------------------------------------------- stream-json
@@ -452,38 +443,33 @@ pub fn status_line(open: Open, status: String, message: String) -> String {
 
 // ---------------------------------------------------------------- events
 
-fn event(open: Open, kind: String, at: Int, fields: List(#(String, Json))) {
+/// A coach event: its id and time are waggle's.
+fn event(open: Open, kind: String, fields: List(#(String, Json))) {
   json.object([
-    #(
-      "id",
-      json.string(
-        "coach-" <> int.to_string(at) <> "-" <> int.to_string(unique()),
-      ),
-    ),
     #("type", json.string(kind)),
     #("concept", json.string(open.concept)),
     #("stem", json.string(open.stem)),
     #("session", json.string(open.session)),
-    #("at", json.int(at)),
     #("req", json.string(open.req)),
     ..fields
   ])
   |> json.to_string
 }
 
-pub fn opened_event(open: Open, command: String, at: Int) -> String {
-  event(open, "coach_opened", at, [#("command", json.string(command))])
+pub fn opened_event(open: Open, command: String) -> String {
+  event(open, "coach_opened", [#("command", json.string(command))])
 }
 
-pub fn turn_event(open: Open, text: String, reason: String, at: Int) -> String {
-  event(open, "coach_turn", at, [
+pub fn turn_event(open: Open, text: String, reason: String) -> String {
+  event(open, "coach_turn", [
     #("reason", json.string(reason)),
     #("text", json.string(text)),
   ])
 }
 
-pub fn reply_event(open: Open, said: Said, ms: Int, at: Int) -> String {
-  event(open, "coach_reply", at, [
+/// `ms`: how long the reply took after its turn was sent.
+pub fn reply_event(open: Open, said: Said, ms: Int) -> String {
+  event(open, "coach_reply", [
     #("text", json.string(said.text)),
     #("line", json.nullable(line_of(said.text), json.int)),
     #("error", json.bool(said.error)),
@@ -491,12 +477,20 @@ pub fn reply_event(open: Open, said: Said, ms: Int, at: Int) -> String {
   ])
 }
 
-pub fn closed_event(open: Open, why: String, error: Bool, at: Int) -> String {
-  event(open, "coach_closed", at, [
+pub fn closed_event(open: Open, why: String, error: Bool) -> String {
+  event(open, "coach_closed", [
     #("why", json.string(why)),
     #("error", json.bool(error)),
   ])
 }
 
-@external(erlang, "coachd_ffi", "unique")
-fn unique() -> Int
+fn now_ms() -> Int {
+  monotonic_time(1000)
+}
+
+@external(erlang, "erlang", "monotonic_time")
+fn monotonic_time(unit: Int) -> Int
+
+fn log(text: String) -> Nil {
+  serve.log("coachd: " <> text)
+}

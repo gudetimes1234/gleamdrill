@@ -2,10 +2,11 @@
 //// the problem and how to word it. It only picks among follow-ups the TUI
 //// already found eligible and words the ask; tests decide pass or fail.
 ////
-//// It runs as a child process in a fresh temporary folder, its turn read
-//// from a file there (never the daemon's stdin), and is killed if it takes
-//// longer than the limit. Its reply is used only if `parse` and `check`
-//// accept it; otherwise the daemon gives the default answer.
+//// It runs as a program (`waggle/command`) in a fresh temporary folder, its
+//// turn on stdin from a file there (never the daemon's stdin), and is killed
+//// with everything under it if it takes longer than the limit. Its reply is
+//// used only if `parse` and `check` accept it; otherwise the daemon gives
+//// the default answer.
 
 import coachd/followup.{type Request}
 import gleam/dynamic/decode.{type Decoder}
@@ -17,14 +18,15 @@ import gleam/option.{type Option, None, Some}
 import gleam/result
 import gleam/string
 import simplifile
-import waggle
+import waggle/command
+import waggle/serve
 
 pub type Judge {
   /// `GLEAMDRILL_JUDGE=0|off|false`: always the default answer.
   Off
   /// `claude -p --model sonnet …`.
   Claude
-  /// `GLEAMDRILL_JUDGE_CMD`, run with `/bin/sh -c`.
+  /// `GLEAMDRILL_JUDGE_CMD`, run with `/bin/sh -c`, the turn on its stdin.
   Shell(command: String)
 }
 
@@ -134,18 +136,11 @@ pub fn turn(request: Request, memory_page: String) -> String {
 
 // ---------------------------------------------------------------- running it
 
-/// The program and arguments that read the turn from `turn.txt` in the
-/// working folder.
+/// The program and its arguments. It reads the turn on stdin.
 pub fn command_line(judge: Judge) -> #(String, List(String)) {
   case judge {
-    Shell(cmd) -> #("/bin/sh", ["-c", "exec 0<turn.txt\n" <> cmd])
-    Claude | Off -> #("/bin/sh", [
-      "-c",
-      "exec 0<turn.txt\nexec \"$@\"",
-      "sh",
-      "claude",
-      ..claude_args()
-    ])
+    Shell(cmd) -> #("/bin/sh", ["-c", cmd])
+    Claude | Off -> #("claude", claude_args())
   }
 }
 
@@ -170,65 +165,52 @@ pub fn claude_args() -> List(String) {
   ]
 }
 
-/// A fresh folder for one judge under `tmp`.
-pub fn folder(tmp: String) -> String {
-  tmp <> "/coachd-judge-" <> int.to_string(unique())
-}
-
-/// Ask the judge in `dir` (made here, removed after). The folder holds
-/// `turn.txt` (the judge's stdin) and `system.txt` (the system prompt, for a
+/// Ask the judge in a fresh temporary folder, which holds `turn.txt` (the
+/// judge's stdin) and `system.txt` (the system prompt, for a
 /// `GLEAMDRILL_JUDGE_CMD` that wants it). `Error` says why its answer can't
 /// be used.
 ///
 /// No time limit here: it runs as `waggle.background_with` work, whose
-/// timeout kills it. So it defers its cleanups with `waggle.defer_cleanup`:
-/// if the work is killed (timed out, cancelled on quit), the child and every
-/// process under it are killed and the folder is removed.
+/// timeout or cancel kills the program with every process under it and
+/// removes the folder (`waggle/command` sees to both).
 pub fn ask(
   judge: Judge,
   request: Request,
   memory_page: String,
-  dir: String,
 ) -> Result(Verdict, String) {
   case judge {
     Off -> Error("the judge is off")
     _ -> {
-      waggle.defer_cleanup(fn() { remove(dir) })
-      let outcome = {
-        use _ <- result.try(
-          simplifile.create_directory_all(dir)
-          |> result.map_error(simplifile.describe_error),
-        )
-        use _ <- result.try(
-          simplifile.write(dir <> "/turn.txt", turn(request, memory_page))
-          |> result.map_error(simplifile.describe_error),
-        )
-        use _ <- result.try(
-          simplifile.write(dir <> "/system.txt", system_prompt())
-          |> result.map_error(simplifile.describe_error),
-        )
-        let #(program, args) = command_line(judge)
-        use #(child, os_pid) <- result.try(start_command(program, args, dir))
-        waggle.defer_cleanup(fn() {
-          kill_tree(os_pid)
-          remove(dir)
-        })
-        let #(status, stdout) = wait_command(child)
-        log("judge's raw reply: " <> clip(stdout, 4000))
-        case status {
-          0 -> parse(stdout) |> result.try(check(request, _))
-          _ -> Error("exited with status " <> int.to_string(status))
-        }
+      use dir <- result.try(
+        command.temp_dir() |> result.map_error(command.describe_error),
+      )
+      use _ <- result.try(
+        simplifile.write(dir <> "/turn.txt", turn(request, memory_page))
+        |> result.map_error(simplifile.describe_error),
+      )
+      use _ <- result.try(
+        simplifile.write(dir <> "/system.txt", system_prompt())
+        |> result.map_error(simplifile.describe_error),
+      )
+      let #(program, args) = command_line(judge)
+      use output <- result.try(
+        command.new(program, args)
+        |> command.cwd(dir)
+        |> command.stdin(command.FromFile("turn.txt"))
+        |> command.run
+        |> result.map_error(command.describe_error),
+      )
+      case output.stderr {
+        "" -> Nil
+        text -> log("judge's stderr: " <> clip(text, 4000))
       }
-      remove(dir)
-      outcome
+      log("judge's raw reply: " <> clip(output.stdout, 4000))
+      case output.exit_code {
+        0 -> parse(output.stdout) |> result.try(check(request, _))
+        status -> Error("exited with status " <> int.to_string(status))
+      }
     }
   }
-}
-
-fn remove(dir: String) -> Nil {
-  let _ = simplifile.delete(dir)
-  Nil
 }
 
 // ---------------------------------------------------------------- the reply
@@ -323,10 +305,9 @@ pub fn reply(request: Request, verdict: Verdict) -> followup.Reply {
 /// The event an accepted answer lands as: `judge_said`, with the stem, the
 /// approach and the note (each cut to 200 characters) for the memory page,
 /// and the offer's `req`, `pick` and `ask`, from which the `followup` reply
-/// is written. Its id is `judge-<req>-<unix ms>`: the time keeps it unique
-/// when a later TUI session reuses a req id.
-pub fn said_event(request: Request, verdict: Verdict, at: Int) -> String {
-  event_json(request, at, "judge_said", [
+/// is written. Its id and time are waggle's.
+pub fn said_event(request: Request, verdict: Verdict) -> String {
+  event_json(request, "judge_said", [
     #("approach", json.string(clip(verdict.approach, 200))),
     #("note", json.string(clip(verdict.note, 200))),
     #("pick", json.nullable(verdict.pick, json.string)),
@@ -338,8 +319,8 @@ pub fn said_event(request: Request, verdict: Verdict, at: Int) -> String {
 /// `check` refused) lands as: `judge_failed`, with the default pick and why.
 /// `apply` ignores it; the `followup` reply (`source: "default"`) is written
 /// from it.
-pub fn failed_event(request: Request, why: String, at: Int) -> String {
-  event_json(request, at, "judge_failed", [
+pub fn failed_event(request: Request, why: String) -> String {
+  event_json(request, "judge_failed", [
     #("pick", json.nullable(followup.default(request).pick, json.string)),
     #("why", json.string(clip(why, 200))),
   ])
@@ -347,20 +328,11 @@ pub fn failed_event(request: Request, why: String, at: Int) -> String {
 
 fn event_json(
   request: Request,
-  at: Int,
   kind: String,
   fields: List(#(String, json.Json)),
 ) -> String {
   json.object([
-    #(
-      "id",
-      json.string(
-        "judge-" <> option.unwrap(request.req, "") <> "-" <> int.to_string(at),
-      ),
-    ),
     #("concept", json.string(request.concept)),
-    #("session", json.string("coachd")),
-    #("at", json.int(at)),
     #("type", json.string(kind)),
     #("stem", json.string(request.stem)),
     #("req", json.nullable(request.req, json.string)),
@@ -369,12 +341,11 @@ fn event_json(
   |> json.to_string
 }
 
-/// The `followup` reply a judge event in the log stands for, with the
-/// event's id: `Error` for any other event, and for `judge_said` events
-/// written before replies came from the log (they have no `pick`).
-pub fn reply_of(event: String) -> Result(#(String, followup.Reply), Nil) {
+/// The `followup` reply a judge event in the log stands for: `Error` for
+/// any other event, and for `judge_said` events written before replies came
+/// from the log (they have no `pick`).
+pub fn reply_of(event: String) -> Result(followup.Reply, Nil) {
   let decoder = {
-    use id <- decode.field("id", decode.string)
     use kind <- decode.field("type", decode.string)
     use req <- decode.optional_field(
       "req",
@@ -389,18 +360,17 @@ pub fn reply_of(event: String) -> Result(#(String, followup.Reply), Nil) {
     )
     case kind {
       "judge_said" ->
-        decode.success(#(
-          id,
-          followup.Reply(req:, pick:, ask:, source: followup.Judge),
-        ))
+        decode.success(followup.Reply(req:, pick:, ask:, source: followup.Judge))
       "judge_failed" ->
-        decode.success(#(
-          id,
-          followup.Reply(req:, pick:, ask: None, source: followup.Default),
+        decode.success(followup.Reply(
+          req:,
+          pick:,
+          ask: None,
+          source: followup.Default,
         ))
       _ ->
         decode.failure(
-          #(id, followup.Reply(req:, pick:, ask:, source: followup.Default)),
+          followup.Reply(req:, pick:, ask:, source: followup.Default),
           "a judge event",
         )
     }
@@ -416,27 +386,6 @@ pub fn clip(text: String, n: Int) -> String {
   }
 }
 
-@external(erlang, "coachd_ffi", "unique")
-fn unique() -> Int
-
-@external(erlang, "coachd_ffi", "log")
-fn log(text: String) -> Nil
-
-/// A running command: an Erlang port.
-type Child
-
-/// Start `program` in `cwd`; the port and the OS process id.
-@external(erlang, "coachd_ffi", "start_command")
-fn start_command(
-  program: String,
-  args: List(String),
-  cwd: String,
-) -> Result(#(Child, Int), String)
-
-/// Its stdout until it exits, and its exit status.
-@external(erlang, "coachd_ffi", "wait_command")
-fn wait_command(child: Child) -> #(Int, String)
-
-/// Kill an OS process and every process under it.
-@external(erlang, "coachd_ffi", "kill_tree")
-pub fn kill_tree(os_pid: Int) -> Nil
+fn log(text: String) -> Nil {
+  serve.log("coachd: " <> text)
+}

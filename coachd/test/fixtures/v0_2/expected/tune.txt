@@ -1,0 +1,6 @@
+candidate: the current numbers (give key=value to change one)
+
+concept        questions  score now  score new   help now   help new
+binary-search          2       0.66       0.66          6          6
+graphs                 2       0.57       0.57          7          7
+trees                  0       0.00       0.00         10         10

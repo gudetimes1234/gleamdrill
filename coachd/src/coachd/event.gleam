@@ -1,10 +1,11 @@
 //// The events the TUI sends (protocol v1, "EVENT"), decoded from JSON.
 ////
-//// The waggle log stores each event as its JSON text, not as an Erlang term
-//// of this type, so the type can change without leaving old logs unreadable:
-//// `state.apply_json` decodes every line again on replay. Anything that
-//// doesn't decode (an unknown `type`, a known type missing a field it needs,
-//// broken JSON) becomes `Unknown`, which `apply` ignores.
+//// The log stores each event as its JSON text (`coachd/store`), not as an
+//// Erlang term of this type, so the type can change without leaving old logs
+//// unreadable: `state.apply_logged` decodes every event again on replay.
+//// Anything that doesn't decode (an unknown `type`, a known type missing a
+//// field it needs, broken JSON) becomes `Unknown`, which `apply` ignores.
+//// The event's `id` is waggle's: a repeat never reaches `apply`.
 
 import coachd/understanding.{type Outcome}
 import gleam/dynamic/decode.{type Decoder}
@@ -15,7 +16,7 @@ import gleam/option.{type Option, None}
 
 /// Fields every event carries, plus what its `type` adds.
 pub type Event {
-  Event(id: String, concept: String, session: String, at: Int, body: Body)
+  Event(concept: String, session: String, at: Int, body: Body)
 }
 
 pub type Body {
@@ -56,8 +57,24 @@ pub type Body {
 pub fn from_json(text: String) -> Event {
   case json.parse(text, decoder()) {
     Ok(event) -> event
-    Error(_) -> Event(id: "", concept: "", session: "", at: 0, body: Unknown)
+    Error(_) -> Event(concept: "", session: "", at: 0, body: Unknown)
   }
+}
+
+/// Whether the event is one `apply` acts on: a known type with the fields it
+/// needs. Every such event gets a `state` line, even one that changes
+/// nothing a state line shows.
+pub fn counts(text: String) -> Bool {
+  from_json(text).body != Unknown
+}
+
+/// What coachd on waggle 0.2 needed to count an event: a string `id` and
+/// `concept`. Its `id` and `at`, to read a 0.2 log with (`coachd/store`).
+pub fn legacy() -> Decoder(#(String, Int)) {
+  use id <- decode.field("id", decode.string)
+  use _concept <- decode.field("concept", decode.string)
+  use at <- decode.optional_field("at", 0, whole())
+  decode.success(#(id, at))
 }
 
 /// The concept an event belongs to, read without decoding the rest. The
@@ -68,13 +85,12 @@ pub fn concept_decoder() -> Decoder(String) {
 }
 
 pub fn decoder() -> Decoder(Event) {
-  use id <- decode.field("id", decode.string)
   use concept <- decode.field("concept", decode.string)
   use session <- decode.optional_field("session", "", decode.string)
   use at <- decode.optional_field("at", 0, whole())
   use kind <- decode.optional_field("type", "", decode.string)
   use body <- decode.then(body_decoder(kind))
-  decode.success(Event(id:, concept:, session:, at:, body:))
+  decode.success(Event(concept:, session:, at:, body:))
 }
 
 fn body_decoder(kind: String) -> Decoder(Body) {
@@ -177,7 +193,7 @@ fn body_decoder(kind: String) -> Decoder(Body) {
     _ -> decode.success(Unknown)
   }
   // A known type with a field missing or of the wrong kind is ignored too,
-  // rather than failing the whole event (and with it the id check).
+  // rather than failing the whole event.
   decode.one_of(body, [decode.success(Unknown)])
 }
 

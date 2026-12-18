@@ -1,0 +1,4 @@
+binary-search/cbs01/s9
+graphs/g01/s9
+trees/t01/s9
+trees/t02/s9

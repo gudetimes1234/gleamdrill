@@ -1,0 +1,21 @@
+# graphs/g01/s9
+
++0.0s opened c2 (shell)
+
++0.0s turn c2 ()
+    bye
+
++0.0s closed c2: the coach exited with 0 (an error)
+
++0.0s opened c3 (shell)
+
++0.0s opened c4 (shell)
+
++0.0s closed c3: closed
+
++0.0s turn c4 ()
+    hello
+
++0.0s reply c4 in 0 ms, line 1
+    {"kind":"hint","line":1,"text":"turn 1"}
+

@@ -1,15 +1,15 @@
-//// One concept's state, folded from its events. `apply` is the waggle run's
-//// apply function: pure (no clock, files or models), it skips event ids it
-//// has seen and ignores events it can't read, so a replay of the log always
-//// comes back to the same state.
+//// One concept's state, folded from its events. `apply_logged` is the waggle
+//// run's apply function: pure (no clock, files or models), it ignores events
+//// it can't read, so a replay of the log always comes back to the same
+//// state. waggle drops a repeated event id before `apply` sees it.
 
-import coachd/event.{type Body, type Event}
+import coachd/event.{type Body, type Event, Event}
 import coachd/understanding.{type Outcome, type Params}
 import gleam/dict.{type Dict}
 import gleam/json.{type Json}
 import gleam/list
 import gleam/option.{type Option, None, Some}
-import gleam/set.{type Set}
+import waggle.{type Logged}
 
 /// How many finished questions `recent` keeps, and judge notes kept.
 pub const keep = 10
@@ -50,11 +50,6 @@ pub type State {
     due_at: Option(Int),
     /// Follow-up outcomes of the question in progress, oldest first.
     pending: List(#(String, String, Outcome)),
-    /// Every event id in the log (unknown events included).
-    seen: Set(String),
-    /// How many events of a known type have been applied: a state line is
-    /// owed whenever this goes up.
-    applied: Int,
   )
 }
 
@@ -102,19 +97,35 @@ pub fn init(concept: String) -> State {
     last_practised: None,
     due_at: None,
     pending: [],
-    seen: set.new(),
-    applied: 0,
   )
 }
 
-/// The run's apply function: the log holds each event's JSON text.
-pub fn apply_json(state: State, text: String) -> State {
-  apply(state, event.from_json(text))
+/// The run's apply function: the log holds each event's JSON text, in
+/// waggle's envelope.
+pub fn apply_logged(state: State, logged: Logged(String)) -> State {
+  apply_logged_with(understanding.default_params())(state, logged)
 }
 
-/// `apply_json` with other formula numbers (`coachd tune`).
-pub fn apply_json_with(params: Params) -> fn(State, String) -> State {
-  fn(state, text) { apply_with(params, state, event.from_json(text)) }
+/// `apply_logged` with other formula numbers (`coachd tune`).
+pub fn apply_logged_with(params: Params) -> fn(State, Logged(String)) -> State {
+  fn(state, logged: Logged(String)) {
+    let ev = event.from_json(logged.event)
+    apply_with(params, state, Event(..ev, at: at(ev, logged)))
+  }
+}
+
+/// When an event happened: the `at` the TUI sent with it, else the time
+/// the run wrote it. (0.2 logs read back with the TUI's `at`, or 0.)
+pub fn at(ev: Event, logged: Logged(String)) -> Int {
+  case ev.at {
+    0 -> logged.at
+    at -> at
+  }
+}
+
+/// One event's JSON text, without an envelope (tests).
+pub fn apply_json(state: State, text: String) -> State {
+  apply(state, event.from_json(text))
 }
 
 pub fn apply(state: State, ev: Event) -> State {
@@ -122,18 +133,9 @@ pub fn apply(state: State, ev: Event) -> State {
 }
 
 pub fn apply_with(params: Params, state: State, ev: Event) -> State {
-  case ev.id == "" || set.contains(state.seen, ev.id) {
-    True -> state
-    False -> {
-      // An unknown event's id is recorded too, so the daemon can confirm it
-      // reached the log, but nothing else changes.
-      let state = State(..state, seen: set.insert(state.seen, ev.id))
-      case ev.body {
-        event.Unknown -> state
-        body ->
-          step(params, State(..state, applied: state.applied + 1), ev.at, body)
-      }
-    }
+  case ev.body {
+    event.Unknown -> state
+    body -> step(params, state, ev.at, body)
   }
 }
 

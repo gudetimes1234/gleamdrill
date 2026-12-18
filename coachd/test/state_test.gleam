@@ -2,12 +2,14 @@ import coachd/event
 import coachd/state.{type State}
 import coachd/understanding
 import gleam/dict
+import gleam/dynamic/decode
 import gleam/float
 import gleam/int
 import gleam/json
 import gleam/list
 import gleam/option.{None, Some}
-import gleam/set
+import gleam/result
+import waggle.{type Logged, Logged}
 
 fn close(a: Float, b: Float) -> Bool {
   float.absolute_value(a -. b) <. 0.000001
@@ -38,8 +40,22 @@ fn finished(id: Int, stem: String, rating: Int, runs_to_pass: Int) -> String {
   ])
 }
 
+/// Fold as a run does: each event under its own id (as the daemon appends
+/// it), a repeated id dropped by waggle.
 fn fold(events: List(String)) -> State {
-  list.fold(events, state.init("binary-search"), state.apply_json)
+  waggle.fold_logged(
+    logged(events),
+    state.init("binary-search"),
+    state.apply_logged,
+  )
+}
+
+fn logged(events: List(String)) -> List(Logged(String)) {
+  list.index_map(events, fn(text, i) {
+    let id =
+      json.parse(text, decode.at(["id"], decode.string)) |> result.unwrap("")
+    Logged(id:, at: 0, n: i + 1, event: text)
+  })
 }
 
 fn started(id: Int, r: Float) -> String {
@@ -213,10 +229,9 @@ pub fn unknown_events_are_ignored_test() {
     "[1,2,3]",
   ]
   let after = list.fold(unknowns, s, state.apply_json)
-  // Only their ids are recorded (so the daemon can confirm they were
-  // logged): nothing the state shows changes, and no state line is owed.
-  assert state.State(..after, seen: s.seen) == s
-  assert set.contains(after.seen, "s1-90") && set.contains(after.seen, "s1-91")
+  // Nothing changes, and no state line is owed.
+  assert after == s
+  assert !list.any(unknowns, event.counts)
   // Unknown fields on a known event are ignored, not an error.
   let extra =
     ev(92, "session_ended", [
@@ -280,26 +295,23 @@ pub fn judge_said_test() {
   assert s.score == 0.0
   // An answer with no approach and no note adds no note; a failed judge
   // changes nothing at all.
-  let s2 =
-    list.fold(
-      [
-        ev(2, "judge_said", [
-          #("stem", json.string("cbs06")),
-          #("approach", json.string("")),
-          #("note", json.string("")),
-          #("pick", json.null()),
-        ]),
-        ev(3, "judge_failed", [
-          #("stem", json.string("cbs07")),
-          #("pick", json.string("log-n")),
-          #("why", json.string("timed out")),
-        ]),
-      ],
-      s,
-      state.apply_json,
-    )
+  let said =
+    ev(2, "judge_said", [
+      #("stem", json.string("cbs06")),
+      #("approach", json.string("")),
+      #("note", json.string("")),
+      #("pick", json.null()),
+    ])
+  let failed =
+    ev(3, "judge_failed", [
+      #("stem", json.string("cbs07")),
+      #("pick", json.string("log-n")),
+      #("why", json.string("timed out")),
+    ])
+  let s2 = list.fold([said, failed], s, state.apply_json)
   assert s2.judge_notes == s.judge_notes
-  assert s2.applied == s.applied + 1
+  // The answer still owes a state line; the failure doesn't.
+  assert event.counts(said) && !event.counts(failed)
 }
 
 pub fn floats_written_as_integers_test() {
@@ -322,11 +334,10 @@ pub fn state_json_test() {
 
 pub fn event_decoder_reads_every_type_test() {
   let assert event.Event(
-    id: "s1-1",
     concept: "binary-search",
     session: "s1",
     body: event.HelpNudged(stem: "cbs01", delta: -1),
-    ..,
+    at: 1_700_000_000_001,
   ) =
     event.from_json(
       ev(1, "help_nudged", [

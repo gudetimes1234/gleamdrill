@@ -16,6 +16,9 @@
 # 6. v1.3: a live coach (a fake GLEAMDRILL_COACH_CMD speaking stream-json):
 #    coach_open, two turns and their coach_reply lines, coach_close, the
 #    child gone, and `entrypoint.sh run transcript` printing the question.
+# 7. A judge still thinking (a child and a grandchild, both sleeping) when
+#    coachd gets quit, and again at the end of stdin: nothing of it is left
+#    once coachd has exited, and its folder is gone.
 #
 # Everything lives in a throwaway XDG_DATA_HOME (kept with KEEP=1).
 set -euo pipefail
@@ -201,6 +204,38 @@ for want in "opened c1 (shell)" "turn c1 (asked)" "    EVENT: ran" "reply c1 in"
   echo "$text" | grep -qF -- "$want" || fail "transcript lacks '$want': $text"
 done
 ok "coachd transcript replays the question from its log ($(echo "$text" | grep -c '^+') entries)"
+
+# ---- 7. a judge still running when coachd stops: nothing survives it
+judge="$XDG_DATA_HOME/judge.sh"
+cat > "$judge" <<'JUDGE'
+cat > /dev/null
+sh -c "sleep $MARK.2" &
+sleep "$MARK.1"
+JUDGE
+offer='{"op":"offer_followup","req":"j1","concept":"graphs","stem":"g1","eligible":["log-n"],"code":"x","variants":[],"help":6,"score":0.5}'
+jtmp="$XDG_DATA_HOME/judge-tmp"; mkdir -p "$jtmp"
+for ending in quit eof; do
+  mark="4$(date +%N | cut -c1-6)"
+  jfifo="$XDG_DATA_HOME/judge-in-$ending"; mkfifo "$jfifo"
+  MARK=$mark TMPDIR=$jtmp GLEAMDRILL_JUDGE_CMD="sh $judge" GLEAMDRILL_COACH=0 \
+    prlimit --core=1:1 -- "$entry" run <"$jfifo" >"$XDG_DATA_HOME/judge-$ending.jsonl" 2>>"$XDG_DATA_HOME/stderr8" &
+  jpid=$!
+  exec 5>"$jfifo"
+  echo "$offer" >&5
+  for _ in $(seq 100); do
+    [ "$(pgrep -fc "^sleep $mark" || true)" = 2 ] && break
+    sleep 0.05
+  done
+  [ "$(pgrep -fc "^sleep $mark" || true)" = 2 ] || fail "the fake judge ($ending) never started its two sleeps"
+  [ $ending = quit ] && echo '{"op":"quit"}' >&5
+  exec 5>&-
+  wait "$jpid"
+  left=$(pgrep -fa "^sleep $mark" || true)
+  [ -z "$left" ] || { pkill -9 -f "^sleep $mark" || true; fail "the judge outlived coachd ($ending): $left"; }
+  ! grep -q '"req":"j1"' "$XDG_DATA_HOME/judge-$ending.jsonl" || fail "a reply for a stopped judge ($ending)"
+done
+[ -z "$(ls -A "$jtmp")" ] || fail "the judge's folder is left: $(ls -A "$jtmp")"
+ok "a judge thinking at quit and at EOF: its child and grandchild gone when coachd exits, its folder too"
 
 # ---- start-up time: launch to the ready line
 best=99999

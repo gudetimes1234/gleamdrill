@@ -1,110 +1,71 @@
 //// coachd, the coach daemon. The TUI spawns it and talks JSON lines over
-//// stdin and stdout (protocol v1, docs/prd/coachd.md). `tune` and
-//// `transcript` are read-only subcommands over its logs.
-////
-//// stdin is read by a process of its own that hands each line to the main
-//// loop, so a slow read never holds up the hive, and the hive never waits
-//// on stdin.
+//// stdin and stdout (protocol v1, docs/prd/coachd.md), served by
+//// `waggle/serve`. `tune` and `transcript` are read-only subcommands over
+//// its logs.
 
 import coachd/daemon
 import coachd/protocol
 import coachd/transcript
 import coachd/tune
-import gleam/erlang/process.{type Subject}
-import gleam/string
 import waggle
-
-type Input {
-  Line(String)
-  Eof
-}
+import waggle/serve
 
 pub fn main() -> Nil {
-  setup_io()
-  // Crash and supervisor reports would go to stdout and break the protocol.
-  waggle.log_to_stderr()
+  // stdin and stdout as UTF-8 lines, and OTP's crash and supervisor reports
+  // on stderr, before anything could log.
+  serve.setup()
   case plain_arguments() {
     ["tune", ..args] ->
-      case tune.run(args, daemon.config_from_env().runs_dir) {
-        Ok(text) -> {
-          put_line(text)
-          halt(0)
-        }
-        Error(why) -> {
-          daemon.log(why)
-          halt(2)
-        }
-      }
+      tune.run(args, daemon.config_from_env().runs_dir) |> print
     ["transcript", ..args] ->
-      case transcript.run(args, daemon.config_from_env().coach_dir) {
-        Ok(text) -> {
-          put_line(text)
-          halt(0)
-        }
-        Error(why) -> {
-          daemon.log(why)
-          halt(2)
-        }
-      }
-    _ -> serve()
+      transcript.run(args, daemon.config_from_env().coach_dir) |> print
+    _ -> run()
   }
 }
 
-/// The daemon: protocol v1 over stdin and stdout.
-fn serve() -> Nil {
-  let config = daemon.config_from_env()
-  let inputs = process.new_subject()
-  case daemon.start(config, put_line) {
+/// A subcommand's text on stdout, or why not on stderr.
+fn print(outcome: Result(String, String)) -> Nil {
+  case outcome {
+    Ok(text) -> {
+      serve.write_line(text)
+      serve.halt(0)
+    }
     Error(why) -> {
-      daemon.log("couldn't start the hive: " <> string.inspect(why))
-      halt(1)
-    }
-    Ok(d) -> {
-      put_line(protocol.ready(daemon.capabilities(d)))
-      let d = daemon.replay_pending(d)
-      process.spawn(fn() { read_lines(inputs) })
-      loop(d, inputs)
+      daemon.log(why)
+      serve.halt(2)
     }
   }
 }
 
-fn loop(d: daemon.Daemon, inputs: Subject(Input)) -> Nil {
-  case process.receive_forever(inputs) {
-    Line(line) ->
-      case daemon.handle_line(d, line) {
-        #(d, True) -> loop(d, inputs)
-        #(_, False) -> halt(0)
-      }
-    // EOF on stdin means the same as quit.
-    Eof -> {
-      daemon.shutdown(d)
-      halt(0)
+/// The daemon: protocol v1 over stdin and stdout. The end of stdin means
+/// the same as `quit`.
+fn run() -> Nil {
+  case daemon.start(daemon.config_from_env(), serve.write_line) {
+    Error(why) -> {
+      daemon.log("couldn't start the hive: " <> waggle.describe_error(why))
+      serve.halt(1)
     }
+    Ok(d) ->
+      serve.new(d, fn(d, line) {
+        case daemon.handle_line(d, line) {
+          #(d, True) -> #(d, serve.Continue)
+          #(d, False) -> #(d, serve.Stop)
+        }
+      })
+      |> serve.ready(protocol.ready(daemon.capabilities(d)))
+      |> serve.on_ready(daemon.replay_pending)
+      |> serve.on_stop(fn(d, ending) {
+        // `quit` shut the daemon down already.
+        case ending {
+          serve.EndOfInput -> daemon.shutdown(d)
+          serve.Stopped -> Nil
+        }
+        0
+      })
+      |> serve.run
   }
 }
-
-fn read_lines(inputs: Subject(Input)) -> Nil {
-  case get_line() {
-    Ok(line) -> {
-      process.send(inputs, Line(line))
-      read_lines(inputs)
-    }
-    Error(Nil) -> process.send(inputs, Eof)
-  }
-}
-
-@external(erlang, "coachd_ffi", "setup_io")
-fn setup_io() -> Nil
 
 /// `entrypoint.sh run`'s arguments.
 @external(erlang, "coachd_ffi", "plain_arguments")
 fn plain_arguments() -> List(String)
-
-@external(erlang, "coachd_ffi", "get_line")
-fn get_line() -> Result(String, Nil)
-
-@external(erlang, "coachd_ffi", "put_line")
-fn put_line(line: String) -> Nil
-
-@external(erlang, "coachd_ffi", "halt")
-fn halt(status: Int) -> Nil

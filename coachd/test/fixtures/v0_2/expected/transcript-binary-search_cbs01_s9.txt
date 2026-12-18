@@ -1,0 +1,18 @@
+# binary-search/cbs01/s9
+
++0.0s opened c1 (shell)
+
++0.0s turn c1 (asked)
+    EVENT: asked
+
++0.0s reply c1 in 0 ms, line 1
+    {"kind":"hint","line":1,"text":"turn 1"}
+
++0.0s turn c1 (after_run)
+    say two parts
+
++0.0s reply c1 in 1 ms
+    part one, 
+
++0.0s closed c1: closed
+
