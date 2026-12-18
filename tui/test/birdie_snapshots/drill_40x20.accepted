@@ -21,4 +21,4 @@ title: drill 40x20
 │                                      │
 │                                      │
 ╰──────────────────────────────────────╯
-e edit  r run  1-4 grade  ? help
+e edit  r run  ↵ rate 0-10  ? help

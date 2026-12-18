@@ -6,7 +6,6 @@
 //// help from the same rows. So a key that works is listed, and a key that
 //// is listed works.
 
-import fsrs
 import gleam/int
 import gleam/list
 import gleam/result
@@ -93,7 +92,16 @@ pub type Action {
   StepSolution(Int)
   Skip
   Answer(Int)
-  Grade(fsrs.Rating)
+  /// A drill is done: the 0-10 rating comes up, and its rating is the grade.
+  OpenRating
+  /// The drill's rating, 0 to 10, given at once.
+  RateDrill(Int)
+  /// The drill's rating picker, one along (`-1` left, `1` right).
+  MoveDrillPick(Int)
+  /// The drill's rating, as the picker stands.
+  ConfirmDrillPick
+  /// Back to the drill from its rating, nothing graded.
+  CloseRating
   NextPane
   PickPane(Int)
   /// Folds the prompt away to a strip, or opens it again.
@@ -216,6 +224,8 @@ pub type Context {
   DrillChat
   /// A concept session's question is over: how well is it understood now?
   ConceptRate
+  /// A drill of a track is done: how well was it known? The grade.
+  DrillRate
   /// Leaving a concept session: end it and save, or keep going?
   ConceptLeave
   /// A follow-up is offered on a concept step: take it, or go on.
@@ -271,6 +281,7 @@ pub fn all() -> List(Context) {
     DrillStep(True),
     DrillChat,
     ConceptRate,
+    DrillRate,
     ConceptLeave,
     FollowUpOffer,
   ]
@@ -336,6 +347,7 @@ pub fn fallback(ctx: Context) -> Fallback {
     | ConceptList
     | DrillStep(_)
     | ConceptRate
+    | DrillRate
     | ConceptLeave
     | FollowUpOffer -> Ignore
   }
@@ -344,7 +356,7 @@ pub fn fallback(ctx: Context) -> Fallback {
 /// The rows to hint at in one place, in the order to show them.
 pub fn hints(ctx: Context, prefix_key: String, place: Place) -> List(Row) {
   // Over the editor, the rest of the drill's keys still work (they close
-  // the editor first), so the grades are still worth showing.
+  // the editor first), so the way to the rating is still worth showing.
   let from = case ctx, place {
     DrillSolutionOverEditor(has_check), Footer -> DrillCode(has_check, True)
     _, _ -> ctx
@@ -405,6 +417,7 @@ pub fn name(ctx: Context) -> String {
     DrillStep(_) -> "concept step"
     DrillChat -> "check for understanding"
     ConceptRate -> "rate the question"
+    DrillRate -> "rate the drill"
     ConceptLeave -> "leave the session"
     FollowUpOffer -> "follow-up"
     DrillEmpty
@@ -884,34 +897,35 @@ fn layer(ctx: Context, prefix_key: String) -> List(Row) {
       Row("", "", "← → home end backspace edit the line", Unlisted, []),
     ]
 
-    ConceptRate -> [
-      Row("←/→", "pick", "move the picker along the 0-10 bar", Footer, [
-        #("left", MovePick(-1)),
-        #("h", MovePick(-1)),
-        #("right", MovePick(1)),
-        #("l", MovePick(1)),
-      ]),
-      Row("↵", "rate", "rate it as the picker stands", Footer, [
-        #("enter", ConfirmPick),
-      ]),
-      Row(
-        "0-9 t",
-        "rate 0-10",
-        "how well you understand it now: 0 couldn't have solved it, 5 knew the idea but needed help with the code, t (10) knew it and remembered all of it",
-        Footer,
-        list.append(digits(RateQuestion), [#("t", RateQuestion(10))]),
-      ),
-      Row(
-        "esc",
-        "skip rating",
-        "skip the rating: the question is logged unrated",
-        Footer,
-        [
-          #("esc", SkipRating),
-        ],
-      ),
-      help_row(),
-    ]
+    ConceptRate ->
+      rating_rows(
+        RateQuestion,
+        MovePick,
+        ConfirmPick,
+        Row(
+          "esc",
+          "skip rating",
+          "skip the rating: the question is logged unrated",
+          Footer,
+          [#("esc", SkipRating)],
+        ),
+      )
+
+    // The concept's picker, its rating the drill's grade: 0-3 again, 4-5
+    // hard, 6-8 good, 9-10 easy.
+    DrillRate ->
+      rating_rows(
+        RateDrill,
+        MoveDrillPick,
+        ConfirmDrillPick,
+        Row(
+          "esc",
+          "back",
+          "back to the drill, nothing graded (n there skips it)",
+          Footer,
+          [#("esc", CloseRating)],
+        ),
+      )
 
     FollowUpOffer -> [
       Row("↵", "take it", "take the follow-up: the tests grow", Footer, [
@@ -955,6 +969,35 @@ fn layer(ctx: Context, prefix_key: String) -> List(Row) {
         drill_rows(),
       ])
   }
+}
+
+/// The 0-10 rating's keys: the picker, the digits, and a way out.
+fn rating_rows(
+  rate: fn(Int) -> Action,
+  move: fn(Int) -> Action,
+  confirm: Action,
+  out: Row,
+) -> List(Row) {
+  [
+    Row("←/→", "pick", "move the picker along the 0-10 bar", Footer, [
+      #("left", move(-1)),
+      #("h", move(-1)),
+      #("right", move(1)),
+      #("l", move(1)),
+    ]),
+    Row("↵", "rate", "rate it as the picker stands", Footer, [
+      #("enter", confirm),
+    ]),
+    Row(
+      "0-9 t",
+      "rate 0-10",
+      "how well you understand it now: 0 couldn't have solved it, 5 knew the idea but needed help with the code, t (10) knew it and remembered all of it",
+      Footer,
+      list.append(digits(rate), [#("t", rate(10))]),
+    ),
+    out,
+    help_row(),
+  ]
 }
 
 /// The coach's keys in a drill with code to run. The prefix has them too,
@@ -1012,14 +1055,17 @@ fn help_row() -> Row {
   Row("?", "help", "", Footer, [#("?", OpenHelp)])
 }
 
-/// What a drill and a quiz share: skipping, grading, the panes, leaving.
+/// What a drill and a quiz share: skipping, rating, the panes, leaving.
 fn drill_rows() -> List(Row) {
   [
     Row("n", "skip", "skip", Border, [#("n", Skip)]),
-    Row("1", "again", "grade: again", Footer, [#("1", Grade(fsrs.Again))]),
-    Row("2", "hard", "grade: hard", Footer, [#("2", Grade(fsrs.Hard))]),
-    Row("3", "good", "grade: good", Footer, [#("3", Grade(fsrs.Good))]),
-    Row("4", "easy", "grade: easy", Footer, [#("4", Grade(fsrs.Easy))]),
+    Row(
+      "↵",
+      "rate 0-10",
+      "done: rate how well you knew it, 0-10, and that is the grade",
+      Footer,
+      [#("enter", OpenRating)],
+    ),
     ..pane_rows()
   ]
 }

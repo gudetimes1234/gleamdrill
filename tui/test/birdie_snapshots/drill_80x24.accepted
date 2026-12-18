@@ -25,4 +25,4 @@ title: drill 80x24
 │ true if any value appears at least   ┃│ ✓ one                                │
 │ twice in the array, and return false ││                                      │
 ╰──────────────────────────────────────╯╰──────────────────────────────────────╯
-e edit  r run  s solution  c coach  n skip  tab pane  1-4 grade  ? help
+e edit  r run  s solution  c coach  n skip  tab pane  ↵ rate 0-10  ? help

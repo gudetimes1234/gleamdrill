@@ -390,13 +390,40 @@ pub type Review {
 /// two sets of numbers on boot.
 pub fn default_settings() -> Settings {
   Settings(
-    scheduler: fsrs.default_config(),
+    scheduler: default_scheduler(),
     // Low on purpose. A card here is a problem typed from memory, minutes not
     // seconds, so a flashcard-sized default is a daily workload nobody clears
     // -- and a limit that never binds is a decoration. The settings screen is
     // where someone who wants more says so.
     new_per_day: 5,
     reviews_per_day: 100,
+  )
+}
+
+/// Minutes: a new card comes back after the first, then the second.
+///
+/// The FSRS defaults (1m then 10m, relearning 10m, a cap of a hundred
+/// years) suit flashcards. A drill is minutes of typing, and the learner
+/// asked for 30 minutes and 2 hours, then a day or two: these are the
+/// lengths every track schedules in, and the terminal's concept cards too.
+pub const learning_steps = [30, 120]
+
+/// Minutes: a card forgotten comes back after these.
+pub const relearning_steps = [30]
+
+/// Days: no card is scheduled further out than this.
+pub const maximum_days = 2
+
+/// The scheduler every track starts with: FSRS's weights and retention, the
+/// steps and the cap above, and no fuzz (it only moves intervals past 2.5
+/// days, which the cap rules out anyway).
+pub fn default_scheduler() -> fsrs.Config {
+  fsrs.Config(
+    ..fsrs.default_config(),
+    learning_steps:,
+    relearning_steps:,
+    maximum_interval: maximum_days,
+    enable_fuzz: False,
   )
 }
 

@@ -568,8 +568,9 @@ pub fn an_overdue_card_counts_as_due_test() -> Nil {
       0.0,
     )
 
-  // Ten minutes and one second later the learning step has elapsed.
-  let later = at_epoch(day_start + 601)
+  // Two hours and one second later the learning step has elapsed: good on
+  // a new card waits for the second step, 2h.
+  let later = at_epoch(day_start + 7201)
   assert guest.today(
       store,
       a_track,

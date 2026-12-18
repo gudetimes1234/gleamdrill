@@ -436,6 +436,43 @@ pub fn archive_tracks(archive: wire.Archive) -> List(#(String, Settings)) {
   }
 }
 
+/// A track's settings moved onto today's scheduler steps, if they are still
+/// on the old FSRS defaults (learning 1m then 10m, relearning 10m, a cap of
+/// 36500 days): those were never chosen, only inherited. Steps or a cap set
+/// by hand stay as they are, and so does everything else (the weights, the
+/// retention, the daily limits). Cards keep their state and their due date:
+/// a long interval already scheduled stands until the card's next review.
+pub fn upgrade_settings(settings: Settings) -> Settings {
+  let scheduler = settings.scheduler
+  case
+    scheduler.learning_steps,
+    scheduler.relearning_steps,
+    scheduler.maximum_interval
+  {
+    [1, 10], [10], 36_500 -> {
+      let new = wire.default_scheduler()
+      wire.Settings(
+        ..settings,
+        scheduler: fsrs.Config(
+          ..scheduler,
+          learning_steps: new.learning_steps,
+          relearning_steps: new.relearning_steps,
+          maximum_interval: new.maximum_interval,
+          enable_fuzz: new.enable_fuzz,
+        ),
+      )
+    }
+    _, _, _ -> settings
+  }
+}
+
+/// Every track's settings through `upgrade_settings`.
+pub fn upgrade_tracks(
+  tracks: List(#(String, Settings)),
+) -> List(#(String, Settings)) {
+  list.map(tracks, fn(entry) { #(entry.0, upgrade_settings(entry.1)) })
+}
+
 /// A guest store built from an archive, replacing whatever was there. The
 /// day tallies and totals are re-derived from the log, so a file made by
 /// an account (which keeps no tallies) restores as well as a guest's own.

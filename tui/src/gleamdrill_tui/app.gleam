@@ -156,7 +156,7 @@ pub type Sitting {
     /// code and output have the width.
     collapsed: Bool,
     /// Cards graded in this sitting that are due back before it would end
-    /// (a learning step: 1m, 10m), with when, in `sys.now_ms` time. Each
+    /// (a learning step: 30m), with when, in `sys.now_ms` time. Each
     /// comes back into the sitting at its time.
     returning: List(#(ProblemRef, Int)),
     /// The list is done but a card is still to come back: the drill window
@@ -166,6 +166,9 @@ pub type Sitting {
     concept: Option(Session),
     /// The check for understanding before this drill's code, while it is up.
     chat: Option(Chat),
+    /// A track's drill is done and its 0-10 rating is up, the picker here.
+    /// The rating is the grade (`grade_of_score`).
+    rating: Option(Int),
   )
 }
 
@@ -369,9 +372,9 @@ type Step =
 pub const default_prefix = "ctrl+a"
 
 pub fn load() -> Step {
-  let #(guest_store, writable, message) = case store.load_guest() {
-    Ok(loaded) -> #(loaded, True, None)
-    Error(reason) -> #(store.empty_guest(), False, Some(reason))
+  let #(guest_store, writable, upgraded, message) = case store.load_guest() {
+    Ok(#(loaded, upgraded)) -> #(loaded, True, upgraded, None)
+    Error(reason) -> #(store.empty_guest(), False, False, Some(reason))
   }
   let active =
     store.load_track()
@@ -391,6 +394,12 @@ pub fn load() -> Step {
       sys.env("GLEAMDRILL_PREFIX") |> result.unwrap(default_prefix),
     )
   let base = Model(..base, message:)
+  // A track moved onto the new scheduler steps is saved so at once, the
+  // normal way, rather than on the next review.
+  let base = case upgraded {
+    True -> save_guest(base)
+    False -> base
+  }
   case store.load_token() {
     Some(token) -> open_account(base, token, active)
     None -> #(open_guest(base, active), [])
@@ -1150,6 +1159,8 @@ fn drill_context(s: Sitting) -> Context {
     Sitting(done: True, ..) -> keymap.DrillDone
     // Counting down to a card coming back.
     Sitting(waiting: True, ..) -> keymap.DrillWaiting
+    // A track's drill is done: how well was it known?
+    Sitting(rating: Some(_), ..) -> keymap.DrillRate
     // A concept's steps are done: how well was it understood?
     Sitting(concept: Some(Session(asking: True, ..)), ..) -> keymap.ConceptRate
     // Leaving it: end and save, or keep going?
@@ -1532,10 +1543,31 @@ fn perform(m: Model, ctx: Context, action: Action) -> Step {
       with_sitting(m, fn(s) { Sitting(..s, chosen: Some(n), pane: OutputPane) }),
       [],
     )
-    keymap.Grade(rating) -> {
-      use m <- settled(m)
-      in_sitting(m, grade(m, _, rating))
-    }
+    keymap.OpenRating -> #(
+      with_sitting(m, fn(s) { Sitting(..s, rating: Some(pick_start)) }),
+      [],
+    )
+    keymap.RateDrill(score) -> rate_drill(m, score)
+    keymap.MoveDrillPick(delta) -> #(
+      with_sitting(m, fn(s) {
+        Sitting(
+          ..s,
+          rating: option.map(s.rating, fn(pick) {
+            int.clamp(pick + delta, min: 0, max: 10)
+          }),
+        )
+      }),
+      [],
+    )
+    keymap.ConfirmDrillPick ->
+      case m.sitting {
+        Some(Sitting(rating: Some(pick), ..)) -> rate_drill(m, pick)
+        _ -> #(m, [])
+      }
+    keymap.CloseRating -> #(
+      with_sitting(m, fn(s) { Sitting(..s, rating: None) }),
+      [],
+    )
     keymap.NextPane -> #(
       with_sitting(m, fn(s) { select_pane(s, command.PaneNext) }),
       [],
@@ -2016,6 +2048,7 @@ fn begin(
                 waiting: False,
                 concept: session,
                 chat: None,
+                rating: None,
               ),
             )),
             last_screen: Some(m.screen),
@@ -2110,6 +2143,7 @@ fn advance_at(
                     grading: False,
                     returning: later,
                     waiting: False,
+                    rating: None,
                   ),
                 )),
               )
@@ -2947,6 +2981,25 @@ pub fn grade_hint(m: Model, s: Sitting, rating: fsrs.Rating) -> Int {
   let moment = now()
   fsrs.review(card, rating, moment, m.shared.settings.scheduler, 0.0)
   |> fsrs.interval_seconds(moment)
+}
+
+/// A track's drill rated 0-10: the picker goes, and the rating's grade is
+/// recorded as `1`-`4` once were.
+fn rate_drill(m: Model, score: Int) -> Step {
+  use m <- settled(m)
+  let m = with_sitting(m, fn(s) { Sitting(..s, rating: None) })
+  in_sitting(m, grade(m, _, grade_of_score(score)))
+}
+
+/// The grade a 0-10 rating of a drill gives: 0-3 again, 4-5 hard, 6-8
+/// good, 9-10 easy. Out of range reads as the nearest end.
+pub fn grade_of_score(score: Int) -> fsrs.Rating {
+  case score {
+    _ if score <= 3 -> fsrs.Again
+    _ if score <= 5 -> fsrs.Hard
+    _ if score <= 8 -> fsrs.Good
+    _ -> fsrs.Easy
+  }
 }
 
 fn grade(m: Model, s: Sitting, rating: fsrs.Rating) -> Step {

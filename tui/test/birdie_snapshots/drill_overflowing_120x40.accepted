@@ -41,4 +41,4 @@ title: drill overflowing 120x40
 │                               ││                                                    ││     expected True             ┃
 │                               ││                                                    ││     got      False            ┃
 ╰───────────────────────────────╯╰────────────────────────────────────────────────────╯╰───────────────────────────────╯
-e edit  r run  s solution  n skip  tab pane  p prompt  1 again 1m  2 hard 6m  3 good 10m  4 easy 6d  ? help  C-a d quit
+e edit  r run  s solution  n skip  tab pane  p prompt  ↵ rate 0-10  ? help  C-a d quit

@@ -42,9 +42,9 @@ The plan that applies these is `docs/prd/tui-navigation.md`.
   drops whole entries when the terminal is narrow.
   [bubbles/help](https://pkg.go.dev/github.com/charmbracelet/bubbles/help)
   - Here: one key bar on the bottom row, drawn from the keymap: the
-    context's own keys (`Border` rows) first, then the grades, `? help` and
-    the way to quit (`Footer` rows). Short of room the grades shrink to
-    `1-4 grade`, then the least wanted go; `? help` always stays. Everything
+    context's own keys (`Border` rows) first, then a drill's `↵ rate 0-10`,
+    `? help` and the way to quit (`Footer` rows). Short of room the least
+    wanted go first; `rate` stays longest and `? help` always stays. Everything
     with help text is in the `?` overlay.
 - **One layer per context, so a key never has two meanings in one place.**
   yazi keeps separate tables for its manager, input, confirm and help modes.
