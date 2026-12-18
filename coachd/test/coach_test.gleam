@@ -13,8 +13,9 @@ import gleam/list
 import gleam/option.{Some}
 import gleam/string
 import simplifile
-import waggle/disk
+import waggle.{type Logged}
 import waggle/hive
+import waggle/testing
 
 const question = "binary-search/cbs01/17"
 
@@ -25,23 +26,13 @@ type Fake {
 /// A daemon whose coach is `script`, run by `/bin/sh` in the coach's folder;
 /// `$ROOT` in it is the test's folder, absolute.
 fn fake(name: String, script: String, timeout_ms: Int) -> Fake {
-  let root =
-    "build/test-tmp/coach-"
-    <> name
-    <> "-"
-    <> int.to_string(system_time())
-    <> "-"
-    <> int.to_string(unique())
-  let assert Ok(cwd) = simplifile.current_directory()
-  let abs = cwd <> "/" <> root
-  let assert Ok(Nil) = simplifile.create_directory_all(abs)
+  let abs = testing.temp_dir("coach-" <> name)
   let assert Ok(Nil) = simplifile.write(abs <> "/coach.sh", script)
   let config =
     daemon.Config(
       ..daemon.config_in(abs),
       coach: coach.Shell("env ROOT='" <> abs <> "' sh '" <> abs <> "/coach.sh'"),
       coach_timeout_ms: timeout_ms,
-      tmp_dir: abs,
     )
   let out = process.new_subject()
   let assert Ok(d) = daemon.start(config, fn(line) { process.send(out, line) })
@@ -49,9 +40,11 @@ fn fake(name: String, script: String, timeout_ms: Int) -> Fake {
 }
 
 /// Answers every turn with a hint naming the turn's number, after a bit of
-/// assistant text; keeps what it is told, its pid and its prompt.
+/// assistant text; keeps what it is told, its pid, its folder and its
+/// prompt.
 const echo_coach =
   "echo $$ > \"$ROOT/coach.pid\"
+pwd > \"$ROOT/coach.dir\"
 cp system.txt \"$ROOT/system-seen.txt\"
 n=0
 while IFS= read -r line; do
@@ -86,8 +79,9 @@ fn feed(d: Daemon, lines: List(String)) -> Daemon {
 }
 
 /// The question's events, read from its log.
-fn logged(f: Fake) -> List(String) {
-  disk.logs(f.root <> "/coachd/coach")(question).read()
+fn logged(f: Fake) -> List(Logged(String)) {
+  let assert Ok(events) = hive.events(daemon.coaches(f.d), question)
+  events
 }
 
 fn kinds(f: Fake) -> List(String) {
@@ -104,28 +98,38 @@ fn kinds(f: Fake) -> List(String) {
   })
 }
 
-fn pid_of(f: Fake) -> String {
+fn pid_of(f: Fake) -> Int {
   let assert True =
-    until(now_ms() + 5000, fn() {
+    testing.eventually(within: 5000, check: fn() {
       simplifile.is_file(f.root <> "/coach.pid") == Ok(True)
     })
   let assert Ok(pid) = simplifile.read(f.root <> "/coach.pid")
-  string.trim(pid)
+  let assert Ok(pid) = int.parse(string.trim(pid))
+  pid
 }
 
-/// Whether the process runs: there, and not a zombie waiting to be reaped.
-fn alive(pid: String) -> Bool {
-  case run_command("/bin/sh", ["-c", "ps -o stat= -p " <> pid], ".", 2000) {
-    Ok(#(0, stat)) -> !string.starts_with(string.trim(stat), "Z")
-    _ -> False
-  }
+/// The coach's folder, once it has started.
+fn folder_of(f: Fake) -> String {
+  let assert True =
+    testing.eventually(within: 5000, check: fn() {
+      simplifile.is_file(f.root <> "/coach.dir") == Ok(True)
+    })
+  let assert Ok(dir) = simplifile.read(f.root <> "/coach.dir")
+  string.trim(dir)
 }
 
-fn coach_folders(root: String) -> List(String) {
-  case simplifile.read_directory(root) {
-    Ok(names) -> list.filter(names, string.starts_with(_, "coachd-coach-"))
-    Error(_) -> []
-  }
+fn gone(dir: String) -> Bool {
+  testing.eventually(within: 2000, check: fn() {
+    simplifile.is_directory(dir) == Ok(False)
+  })
+}
+
+fn alive(pid: Int) -> Bool {
+  testing.os_process_alive(pid)
+}
+
+fn until_dead(pid: Int) -> Bool {
+  testing.eventually(within: 2000, check: fn() { !alive(pid) })
 }
 
 pub fn turns_and_replies_make_the_round_trip_test() {
@@ -148,12 +152,12 @@ pub fn turns_and_replies_make_the_round_trip_test() {
       "{\"op\":\"coach_close\",\"req\":\"c1\",\"concept\":\"binary-search\",\"stem\":\"cbs01\"}",
     ])
   assert string.contains(wait_for(f.out, "\"coach_status\""), "\"closed\"")
-  assert until(now_ms() + 2000, fn() { !alive(pid) })
+  assert until_dead(pid)
   // Both turns went before the first reply came.
-  assert until(now_ms() + 2000, fn() {
+  assert testing.eventually(within: 2000, check: fn() {
     kinds(f) == ["opened", "turn", "turn", "reply", "reply", "closed"]
   })
-  assert coach_folders(f.root) == []
+  assert gone(folder_of(f))
 }
 
 pub fn the_log_replays_the_transcript_test() {
@@ -205,12 +209,13 @@ pub fn quit_kills_the_coach_and_everything_under_it_test() {
     )
   let d = feed(f.d, [open("c1")])
   let pid = pid_of(f)
-  assert until(now_ms() + 5000, fn() { running(marker) })
-  assert coach_folders(f.root) != []
+  let dir = folder_of(f)
+  assert testing.eventually(within: 5000, check: fn() { running(marker) })
   let #(_, go_on) = daemon.handle_line(d, "{\"op\":\"quit\"}")
   assert !go_on
-  assert until(now_ms() + 2000, fn() { !running(marker) && !alive(pid) })
-  assert coach_folders(f.root) == []
+  // Gone by the time quit returns.
+  assert !running(marker) && !alive(pid)
+  assert simplifile.is_directory(dir) == Ok(False)
   // Cancelled work logs nothing more.
   assert kinds(f) == ["opened"]
 }
@@ -227,7 +232,7 @@ pub fn quit_right_after_close_lets_the_coach_close_test() {
   assert !go_on
   // By the time quit returns, the close is done and logged.
   assert kinds(f) == ["opened", "closed"]
-  assert until(now_ms() + 2000, fn() { !alive(pid) })
+  assert until_dead(pid)
 }
 
 pub fn a_crashed_coach_is_reported_test() {
@@ -236,7 +241,7 @@ pub fn a_crashed_coach_is_reported_test() {
   let _ = wait_for(f.out, "\"open\"")
   assert wait_for(f.out, "\"coach_status\"")
     == "{\"type\":\"coach_status\",\"req\":\"c1\",\"concept\":\"binary-search\",\"stem\":\"cbs01\",\"status\":\"error\",\"message\":\"the coach exited with 3\"}"
-  assert until(now_ms() + 2000, fn() {
+  assert testing.eventually(within: 2000, check: fn() {
     kinds(f) == ["opened", "turn", "crashed"]
   })
   // A turn for it now: no coach is open.
@@ -263,7 +268,7 @@ pub fn one_live_coach_per_question_test() {
   let assert Ok(Nil) = simplifile.delete(f.root <> "/coach.pid")
   // Opened again (the TUI restarted it): the first is closed.
   let d = feed(d, [open("c2")])
-  assert until(now_ms() + 2000, fn() { !alive(first) })
+  assert until_dead(first)
   let second = pid_of(f)
   assert alive(second)
   let _ = feed(d, [turn("c2", "hi")])
@@ -278,16 +283,19 @@ pub fn a_coach_past_its_time_is_killed_test() {
   let f = fake("timeout", echo_coach, 400)
   let _ = feed(f.d, [open("c1")])
   let pid = pid_of(f)
+  let dir = folder_of(f)
   let _ = wait_for(f.out, "\"open\"")
   assert wait_for(f.out, "\"coach_status\"")
     == "{\"type\":\"coach_status\",\"req\":\"c1\",\"concept\":\"binary-search\",\"stem\":\"cbs01\",\"status\":\"closed\",\"message\":\"timed out after 400 ms\"}"
-  assert until(now_ms() + 2000, fn() { !alive(pid) })
-  assert until(now_ms() + 2000, fn() { kinds(f) == ["opened", "closed"] })
-  assert coach_folders(f.root) == []
+  assert until_dead(pid)
+  assert testing.eventually(within: 2000, check: fn() {
+    kinds(f) == ["opened", "closed"]
+  })
+  assert gone(dir)
 }
 
 pub fn the_coach_off_test() {
-  let root = "build/test-tmp/coach-off-" <> int.to_string(system_time())
+  let root = testing.temp_dir("coach-off")
   let out = process.new_subject()
   let assert Ok(d) =
     daemon.start(daemon.config_in(root), fn(line) { process.send(out, line) })
@@ -318,43 +326,13 @@ fn wait_until(out: Subject(String), needle: String, deadline: Int) -> String {
   }
 }
 
-fn until(deadline: Int, check: fn() -> Bool) -> Bool {
-  case check() {
-    True -> True
-    False ->
-      case now_ms() > deadline {
-        True -> False
-        False -> {
-          process.sleep(20)
-          until(deadline, check)
-        }
-      }
-  }
-}
-
 fn running(marker: String) -> Bool {
-  case
-    run_command("/bin/sh", ["-c", "pgrep -f '" <> marker <> "'"], ".", 2000)
-  {
-    Ok(#(0, _)) -> True
-    _ -> False
-  }
+  testing.os_processes_matching(marker) != []
 }
 
 fn now_ms() -> Int {
   system_time() / 1_000_000
 }
 
-@external(erlang, "coachd_ffi", "unique")
-fn unique() -> Int
-
 @external(erlang, "os", "system_time")
 fn system_time() -> Int
-
-@external(erlang, "coachd_ffi", "run_command")
-fn run_command(
-  program: String,
-  args: List(String),
-  cwd: String,
-  timeout_ms: Int,
-) -> Result(#(Int, String), String)

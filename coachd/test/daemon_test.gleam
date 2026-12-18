@@ -2,12 +2,15 @@
 //// by line as stdin would drive it, its output collected from `emit`.
 ////
 //// No fixed waits: `settle` uses `daemon.flush` as a barrier (every line owed
-//// is written when it returns), then reads what is there with a deadline.
+//// is written when it returns), then reads what is there; the rest polls
+//// with `waggle/testing`.
 
 import coachd/daemon.{type Daemon}
+import coachd/event
 import coachd/index
 import coachd/judge
 import coachd/memory
+import coachd/store
 import gleam/erlang/process.{type Subject}
 import gleam/int
 import gleam/json
@@ -15,23 +18,13 @@ import gleam/list
 import gleam/string
 import simplifile
 import waggle
-import waggle/disk
 import waggle/hive
+import waggle/testing
 
 const concept = "binary-search"
 
-/// A folder no earlier run has used. (`unique()` starts again in every VM,
-/// so it needs the clock beside it.)
 fn temp_root(name: String) -> String {
-  let root =
-    "build/test-tmp/"
-    <> name
-    <> "-"
-    <> int.to_string(system_time())
-    <> "-"
-    <> int.to_string(unique())
-  let _ = simplifile.delete_all([root])
-  root
+  testing.temp_dir(name)
 }
 
 fn start(root: String) -> #(Daemon, Subject(String)) {
@@ -151,12 +144,7 @@ fn state_reply(req: String, state: String) -> String {
 fn kill_run(d: Daemon) -> process.Pid {
   let assert Ok(run) = hive.wake(daemon.coach(d), concept)
   let pid = waggle.pid(run)
-  let monitor = process.monitor(pid)
-  process.kill(pid)
-  let assert Ok(_) =
-    process.new_selector()
-    |> process.select_specific_monitor(monitor, fn(down) { down })
-    |> process.selector_receive(5000)
+  testing.kill_and_wait(pid)
   pid
 }
 
@@ -231,21 +219,25 @@ pub fn appends_survive_a_run_killed_at_any_moment_test() {
   let d = feed(d, [append(1, "\"type\":\"session_started\",\"r\":1")])
   let assert [_] = settle(d, out)
   let coach = daemon.coach(d)
-  let handshake = process.new_subject()
-  process.spawn_unlinked(fn() {
-    let stop = process.new_subject()
-    process.send(handshake, stop)
-    kill_loop(coach, stop, 0)
-  })
-  let assert Ok(stop) = process.receive(handshake, 1000)
-  let kills = process.new_subject()
+  // Kill the run every 10 to 30 ms, at most 30 times (the hive gives up
+  // after 100 restarts in 5 s, however slow the disk).
+  let chaos =
+    testing.chaos(
+      fn() {
+        case hive.wake(coach, concept) {
+          Ok(run) -> Ok(waggle.pid(run))
+          Error(_) -> Error(Nil)
+        }
+      },
+      every: 20,
+      max: 30,
+    )
   let questions = 40
   let d =
     int.range(from: 2, to: questions + 2, with: d, run: fn(d, n) {
       feed(d, [finished(n, "q" <> int.to_string(n))])
     })
-  process.send(stop, kills)
-  let assert Ok(killed) = process.receive(kills, 5000)
+  let killed = testing.stop_chaos(chaos)
   // It did kill runs mid-stream (otherwise this proves nothing).
   assert killed >= 5
   let lines = settle(d, out)
@@ -262,28 +254,6 @@ pub fn appends_survive_a_run_killed_at_any_moment_test() {
     get(d, out, "end"),
     "\"questions\":" <> int.to_string(questions) <> ",",
   )
-}
-
-/// Kill the current run every 10 to 30 ms until told to stop, at most 30
-/// times (the hive gives up after 100 restarts in 5 s, however slow the
-/// disk); reply with the number of kills.
-fn kill_loop(
-  coach: daemon.Coach,
-  stop: Subject(Subject(Int)),
-  kills: Int,
-) -> Nil {
-  case process.receive(stop, 10 + int.random(20)) {
-    Ok(reply) -> process.send(reply, kills)
-    Error(Nil) if kills >= 30 -> kill_loop(coach, stop, kills)
-    Error(Nil) ->
-      case daemon.rescue(fn() { hive.wake(coach, concept) }) {
-        Ok(Ok(run)) -> {
-          process.kill(waggle.pid(run))
-          kill_loop(coach, stop, kills + 1)
-        }
-        _ -> kill_loop(coach, stop, kills)
-      }
-  }
 }
 
 pub fn a_new_daemon_replays_the_log_test() {
@@ -401,9 +371,6 @@ fn now_ms() -> Int {
   system_time() / 1_000_000
 }
 
-@external(erlang, "coachd_ffi", "unique")
-fn unique() -> Int
-
 @external(erlang, "os", "system_time")
 fn system_time() -> Int
 
@@ -413,16 +380,14 @@ fn system_time() -> Int
 /// GLEAMDRILL_JUDGE_CMD would be), in a temporary folder, with the turn on
 /// stdin. `$ROOT` in the script is the test's folder, absolute.
 fn judged(name: String, script: String, timeout_ms: Int) -> Judged {
-  let root = temp_root(name)
-  let assert Ok(cwd) = simplifile.current_directory()
-  let abs = cwd <> "/" <> root
-  let assert Ok(Nil) = simplifile.create_directory_all(abs)
+  let abs = temp_root(name)
   let config =
     daemon.Config(
-      ..daemon.config_in(root),
-      judge: judge.Shell("ROOT='" <> abs <> "'\n" <> script),
+      ..daemon.config_in(abs),
+      judge: judge.Shell(
+        "ROOT='" <> abs <> "'\npwd > \"$ROOT/judge.dir\"\n" <> script,
+      ),
       judge_timeout_ms: timeout_ms,
-      tmp_dir: abs,
     )
   let #(d, out) = start_with(config)
   Judged(d:, out:, root: abs)
@@ -452,8 +417,9 @@ fn ask_judge(j: Judged) -> String {
 
 /// The judge events in the concept's log, in order.
 fn judge_events(j: Judged) -> List(String) {
-  disk.logs(j.root <> "/coachd/runs")(concept).read()
-  |> list.filter(string.contains(_, "\"session\":\"coachd\""))
+  let assert Ok(events) = hive.events(daemon.coach(j.d), concept)
+  list.map(events, fn(logged) { logged.event })
+  |> list.filter(string.contains(_, "\"type\":\"judge_"))
 }
 
 fn envelope(answer: String) -> String {
@@ -490,7 +456,6 @@ pub fn judge_good_pick_test() {
   // memory page.
   let assert [said] = judge_events(j)
   assert string.contains(said, "\"type\":\"judge_said\"")
-  assert string.contains(said, "\"id\":\"judge-r13-")
   assert string.contains(said, "\"pick\":\"log-n\"")
   let _ = settle(d, j.out)
   let assert Ok(page) =
@@ -562,16 +527,18 @@ pub fn judge_garbage_falls_back_test() {
 
 /// Processes whose command line holds `marker`.
 fn running(marker: String) -> Bool {
-  case
-    run_command("/bin/sh", ["-c", "pgrep -f '" <> marker <> "'"], ".", 2000)
-  {
-    Ok(#(0, _)) -> True
-    _ -> False
-  }
+  testing.os_processes_matching(marker) != []
 }
 
-fn judge_folders(root: String) -> List(String) {
-  list.filter(folders(root), string.starts_with(_, "coachd-judge-"))
+/// The folder the judge ran in is gone (it had one).
+fn judge_folder_gone(root: String) -> Bool {
+  case simplifile.read(root <> "/judge.dir") {
+    Ok(dir) ->
+      testing.eventually(within: 2000, check: fn() {
+        simplifile.is_directory(string.trim(dir)) == Ok(False)
+      })
+    Error(_) -> False
+  }
 }
 
 pub fn judge_hang_is_killed_test() {
@@ -590,8 +557,8 @@ pub fn judge_hang_is_killed_test() {
   assert took >= 300 && took < 3000
   assert failed(j, "timed out")
   // Nothing is left: no process under the judge, no folder.
-  assert until(now_ms() + 2000, fn() { !running(marker) })
-  assert judge_folders(j.root) == []
+  assert testing.eventually(within: 2000, check: fn() { !running(marker) })
+  assert judge_folder_gone(j.root)
 }
 
 pub fn judge_off_answers_at_once_test() {
@@ -614,14 +581,6 @@ pub fn judge_not_asked_without_eligible_test() {
   assert simplifile.is_file(j.root <> "/turn-seen.txt") == Ok(False)
 }
 
-@external(erlang, "coachd_ffi", "run_command")
-fn run_command(
-  program: String,
-  args: List(String),
-  cwd: String,
-  timeout_ms: Int,
-) -> Result(#(Int, String), String)
-
 pub fn quit_kills_a_running_judge_test() {
   // A judge that hangs in a child process of its own shell, which has a
   // child of its own.
@@ -634,17 +593,21 @@ pub fn quit_kills_a_running_judge_test() {
     )
   let d = feed(j.d, [offer])
   // Wait (up to 5 s) until its sleep is running.
-  assert until(now_ms() + 5000, fn() { running(marker) })
-  assert judge_folders(j.root) != []
+  assert testing.eventually(within: 5000, check: fn() { running(marker) })
 
   let #(_, go_on) = daemon.handle_line(d, "{\"op\":\"quit\"}")
   assert !go_on
-  // Gone: the sleep, the judge's folder; and no reply for the dropped offer,
-  // nor anything in the log.
-  assert until(now_ms() + 2000, fn() { !running(marker) })
-  assert judge_folders(j.root) == []
+  // Gone: the sleep, the judge's folder; and no reply for the dropped
+  // offer, nor anything in the log. (Not always by the time quit returns:
+  // waggle/command's guard process can be the one killing the sleep.)
+  assert testing.eventually(within: 2000, check: fn() { !running(marker) })
+  assert judge_folder_gone(j.root)
   assert !list.any(take(j.out, []), string.contains(_, "\"type\":\"followup\""))
-  assert judge_events(j) == []
+  let assert Ok(events) =
+    waggle.read(store.logs(j.root <> "/coachd/runs", event.legacy())(concept))
+  assert !list.any(events, fn(logged) {
+    string.contains(logged.event, "\"type\":\"judge_")
+  })
 }
 
 pub fn judge_reply_survives_a_killed_run_test() {
@@ -686,28 +649,6 @@ pub fn judge_gets_the_prompt_rules_test() {
     "Good: \"That works. Can you find the minimum in O(log n) time?\"",
   )
   assert string.contains(prompt, "(it hints at the method)")
-}
-
-fn folders(dir: String) -> List(String) {
-  case simplifile.read_directory(dir) {
-    Ok(names) -> names
-    Error(_) -> []
-  }
-}
-
-/// Poll `check` every 20 ms until it holds or the deadline passes.
-fn until(deadline: Int, check: fn() -> Bool) -> Bool {
-  case check() {
-    True -> True
-    False ->
-      case now_ms() > deadline {
-        True -> False
-        False -> {
-          process.sleep(20)
-          until(deadline, check)
-        }
-      }
-  }
 }
 
 // ---------------------------------------------------------------- index
@@ -771,18 +712,34 @@ pub fn index_follows_every_concept_test() {
 pub fn index_is_built_from_every_log_at_start_test() {
   let root = temp_root("index-start")
   let config = daemon.config_in(root)
-  let logs = disk.logs(config.runs_dir)
+  let logs = store.logs(config.runs_dir, event.legacy())
   // Logs written by an earlier daemon, before there was an index.
-  list.each(session(), fn(line) {
+  list.index_map(session(), fn(line, i) {
     let assert Ok(ev) = string.split_once(line, "\"event\":")
-    logs(concept).write(string.drop_end(ev.1, 1))
+    let assert Ok(Nil) =
+      waggle.write(
+        logs(concept),
+        waggle.Logged(
+          id: "s1-" <> int.to_string(i),
+          at: 0,
+          n: i + 1,
+          event: string.drop_end(ev.1, 1),
+        ),
+      )
   })
   list.each(["trees", "at://did:plc:x/heaps"], fn(c) {
-    logs(c).write(
-      "{\"id\":\"x\",\"concept\":\""
-      <> c
-      <> "\",\"type\":\"session_ended\",\"due_at\":1766000000000}",
-    )
+    let assert Ok(Nil) =
+      waggle.write(
+        logs(c),
+        waggle.Logged(
+          id: "x",
+          at: 0,
+          n: 1,
+          event: "{\"id\":\"x\",\"concept\":\""
+            <> c
+            <> "\",\"type\":\"session_ended\",\"due_at\":1766000000000}",
+        ),
+      )
   })
   let #(d, out) = start(root)
   // The scribe has built the index once it answers.

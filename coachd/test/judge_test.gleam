@@ -32,10 +32,8 @@ pub fn from_env_test() {
 }
 
 pub fn claude_command_test() {
-  let #(program, args) = judge.command_line(judge.Claude)
-  assert program == "/bin/sh"
-  let assert ["-c", "exec 0<turn.txt\nexec \"$@\"", "sh", "claude", ..rest] =
-    args
+  // The turn reaches it on stdin (waggle/command), with no shell between.
+  let assert #("claude", rest) = judge.command_line(judge.Claude)
   let assert [
     "-p",
     "--model",
@@ -55,7 +53,7 @@ pub fn claude_command_test() {
     _prompt,
   ] = rest
   assert judge.command_line(judge.Shell("./fake.sh"))
-    == #("/bin/sh", ["-c", "exec 0<turn.txt\n./fake.sh"])
+    == #("/bin/sh", ["-c", "./fake.sh"])
 }
 
 pub fn turn_test() {
@@ -129,29 +127,22 @@ pub fn events_and_replies_test() {
     judge.said_event(
       request(),
       Verdict(Some("log-n"), "scan", False, Some("Faster?"), "note"),
-      1_700_000_000_000,
     )
   assert said
-    == "{\"id\":\"judge-r13-1700000000000\",\"concept\":\"binary-search\",\"session\":\"coachd\",\"at\":1700000000000,\"type\":\"judge_said\",\"stem\":\"cbs05_finish_min_rotated\",\"req\":\"r13\",\"approach\":\"scan\",\"note\":\"note\",\"pick\":\"log-n\",\"ask\":\"Faster?\"}"
+    == "{\"concept\":\"binary-search\",\"type\":\"judge_said\",\"stem\":\"cbs05_finish_min_rotated\",\"req\":\"r13\",\"approach\":\"scan\",\"note\":\"note\",\"pick\":\"log-n\",\"ask\":\"Faster?\"}"
   assert judge.reply_of(said)
-    == Ok(#(
-      "judge-r13-1700000000000",
-      followup.Reply(
-        Some("r13"),
-        Some("log-n"),
-        Some("Faster?"),
-        followup.Judge,
-      ),
+    == Ok(followup.Reply(
+      Some("r13"),
+      Some("log-n"),
+      Some("Faster?"),
+      followup.Judge,
     ))
-  let failed = judge.failed_event(request(), "timed out", 5)
+  let failed = judge.failed_event(request(), "timed out")
   assert string.contains(failed, "\"type\":\"judge_failed\"")
   assert string.contains(failed, "\"why\":\"timed out\"")
   // The default: the first eligible id.
   assert judge.reply_of(failed)
-    == Ok(#(
-      "judge-r13-5",
-      followup.Reply(Some("r13"), Some("log-n"), None, followup.Default),
-    ))
+    == Ok(followup.Reply(Some("r13"), Some("log-n"), None, followup.Default))
   // A judge_said from before replies came from the log, and other events,
   // stand for no reply.
   assert judge.reply_of(

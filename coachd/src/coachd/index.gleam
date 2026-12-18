@@ -1,11 +1,10 @@
 //// `memory/index.md`: one table across every concept (score, help,
-//// questions, last practised, next due), sorted by next due. The scribe
-//// rewrites it whenever a concept's row changes, and builds it from every
-//// log at start-up. Like the concept pages it is never read back, except a
+//// questions, last practised, next due), sorted by next due. The daemon's
+//// projection rewrites it whenever a concept's row changes, and builds it
+//// from every log at start-up. Like the concept pages it is never read back, except a
 //// `## My notes` section the person may add at the bottom, kept byte for
 //// byte (none is created).
 
-import coachd/history
 import coachd/memory
 import coachd/state.{type State}
 import gleam/bit_array
@@ -16,7 +15,6 @@ import gleam/option.{type Option, None, Some}
 import gleam/order
 import gleam/string
 import simplifile
-import waggle/disk
 
 /// One concept's line in the index.
 pub type Row {
@@ -108,21 +106,6 @@ pub fn write(
     file,
     bit_array.append(<<render(rows, local_date):utf8>>, notes),
   )
-}
-
-/// Every concept's row, replayed from its log in `runs_dir` with
-/// `state.apply_json` (a fold, the same one a run does on waking): no run
-/// is started. No folder yet means no rows.
-pub fn from_logs(runs_dir: String) -> List(Row) {
-  case history.concepts(runs_dir) {
-    Error(_) -> []
-    Ok(concepts) ->
-      list.map(concepts, fn(concept) {
-        disk.logs(runs_dir)(concept).read()
-        |> list.fold(state.init(concept), state.apply_json)
-        |> row
-      })
-  }
 }
 
 /// A unix time in ms as the local date, YYYY-MM-DD.

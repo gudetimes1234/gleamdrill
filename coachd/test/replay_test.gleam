@@ -12,21 +12,17 @@ import coachd/daemon
 import coachd/transcript
 import coachd/tune
 import gleam/erlang/process
-import gleam/int
 import gleam/list
 import gleam/string
 import simplifile
+import waggle/testing
 
 const fixture = "test/fixtures/v0_2"
 
 /// A copy of the fixture's logs under a fresh folder, laid out as
 /// `daemon.config_in` wants them.
 fn copy_fixture() -> daemon.Config {
-  let root =
-    "build/test-tmp/replay-"
-    <> int.to_string(system_time())
-    <> "-"
-    <> int.to_string(unique())
+  let root = testing.temp_dir("replay")
   let config = daemon.config_in(root)
   let assert Ok(Nil) = simplifile.create_directory_all(root <> "/coachd")
   let assert Ok(Nil) =
@@ -103,9 +99,3 @@ fn take(out: process.Subject(String), acc: List(String)) -> List(String) {
     Error(Nil) -> list.reverse(acc)
   }
 }
-
-@external(erlang, "os", "system_time")
-fn system_time() -> Int
-
-@external(erlang, "erlang", "unique_integer")
-fn unique() -> Int

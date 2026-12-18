@@ -1,10 +1,11 @@
 //// A question's coach transcript: the state of a coach run (one waggle run
 //// per question, id `<concept>/<stem>/<session>`, logs in `coachd/coach/`).
 //// Folded from the run's log by a pure `apply`, like a concept's state:
-//// every open, turn, reply and close, in order. `coachd transcript` prints
+//// every open, turn, reply and close, in order, each at the time the run
+//// wrote it. `coachd transcript` prints
 //// it.
 
-import coachd/history
+import coachd/store
 import gleam/dynamic/decode.{type Decoder}
 import gleam/float
 import gleam/int
@@ -12,9 +13,8 @@ import gleam/json
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
-import gleam/set.{type Set}
 import gleam/string
-import waggle/disk
+import waggle.{type Log, type Logged}
 
 pub type Entry {
   /// A coach process was started for the question (`req` is the TUI's
@@ -42,28 +42,18 @@ pub type Transcript {
     question: String,
     /// Newest first.
     entries: List(Entry),
-    seen: Set(String),
   )
 }
 
 pub fn init(question: String) -> Transcript {
-  Transcript(question:, entries: [], seen: set.new())
+  Transcript(question:, entries: [])
 }
 
-/// The run's apply: each event is its JSON text. A repeated id (an append
-/// retried after a crash) or an event it can't read changes nothing.
-pub fn apply_json(t: Transcript, text: String) -> Transcript {
-  case json.parse(text, decoder()) {
-    Ok(#(id, entry)) ->
-      case set.contains(t.seen, id) {
-        True -> t
-        False ->
-          Transcript(
-            ..t,
-            entries: [entry, ..t.entries],
-            seen: set.insert(t.seen, id),
-          )
-      }
+/// The run's apply: each event is its JSON text, `at` the time the run
+/// wrote it. An event it can't read changes nothing.
+pub fn apply_logged(t: Transcript, logged: Logged(String)) -> Transcript {
+  case json.parse(logged.event, decoder(logged.at)) {
+    Ok(entry) -> Transcript(..t, entries: [entry, ..t.entries])
     Error(_) -> t
   }
 }
@@ -74,16 +64,31 @@ pub fn entries(t: Transcript) -> List(Entry) {
 }
 
 /// Fold a log's events.
-pub fn from_events(question: String, events: List(String)) -> Transcript {
-  list.fold(events, init(question), apply_json)
+pub fn from_events(
+  question: String,
+  events: List(Logged(String)),
+) -> Transcript {
+  waggle.fold_logged(events, init(question), apply_logged)
 }
 
-fn decoder() -> Decoder(#(String, Entry)) {
+/// The logs in `coach_dir`, one per question.
+pub fn logs(coach_dir: String) -> fn(String) -> Log(String) {
+  store.logs(coach_dir, legacy())
+}
+
+/// What coachd on waggle 0.2 needed to count a coach event (an `id` and an
+/// entry it could read), and the event's `id` and `at` (`coachd/store`).
+fn legacy() -> Decoder(#(String, Int)) {
   use id <- decode.field("id", decode.string)
-  use kind <- decode.field("type", decode.string)
   use at <- decode.optional_field("at", 0, decode.int)
+  use _entry <- decode.then(decoder(at))
+  decode.success(#(id, at))
+}
+
+fn decoder(at: Int) -> Decoder(Entry) {
+  use kind <- decode.field("type", decode.string)
   use req <- decode.optional_field("req", "", decode.string)
-  let entry = case kind {
+  case kind {
     "coach_opened" -> {
       use command <- decode.optional_field("command", "", decode.string)
       decode.success(Opened(at:, req:, command:))
@@ -111,7 +116,6 @@ fn decoder() -> Decoder(#(String, Entry)) {
     }
     _ -> decode.failure(Closed(0, "", "", False), "a coach event")
   }
-  decode.map(entry, fn(entry) { #(id, entry) })
 }
 
 /// The transcript as text: one block per entry, the time since the first
@@ -185,7 +189,7 @@ pub fn run(args: List(String), coach_dir: String) -> Result(String, String) {
     ["--coach-dir", dir, ..rest] -> run(rest, dir)
     ["--help"] | ["-h"] -> Ok(usage)
     [] ->
-      history.concepts(coach_dir)
+      store.ids(coach_dir)
       |> result.map(fn(ids) {
         case ids {
           [] -> "no coach logs in " <> coach_dir
@@ -193,15 +197,17 @@ pub fn run(args: List(String), coach_dir: String) -> Result(String, String) {
         }
       })
     [question] ->
-      case rescue(fn() { disk.logs(coach_dir)(question).read() }) {
+      case waggle.read(logs(coach_dir)(question)) {
         Ok([]) -> Error("no coach log for " <> question <> " in " <> coach_dir)
         Ok(events) -> Ok(from_events(question, events) |> render)
-        Error(why) ->
-          Error("couldn't read the log of " <> question <> ": " <> why)
+        Error(e) ->
+          Error(
+            "couldn't read the log of "
+            <> question
+            <> ": "
+            <> waggle.describe_log_error(e),
+          )
       }
     _ -> Error(usage)
   }
 }
-
-@external(erlang, "coachd_ffi", "rescue")
-fn rescue(f: fn() -> a) -> Result(a, String)

@@ -8,6 +8,7 @@ import gleam/list
 import gleam/option.{None, Some}
 import gleam/string
 import simplifile
+import waggle/testing
 
 pub fn my_notes_missing_gives_an_empty_section_test() {
   assert memory.my_notes(<<>>) == <<"## My notes\n">>
@@ -75,13 +76,7 @@ pub fn render_test() {
 }
 
 pub fn write_keeps_my_notes_test() {
-  // Fresh every run: unique() starts again in every VM.
-  let dir =
-    "build/test-tmp/memory-"
-    <> int.to_string(system_time())
-    <> "-"
-    <> int.to_string(unique())
-  let _ = simplifile.delete_all([dir])
+  let dir = testing.temp_dir("memory")
   let s = state.init("linked-list")
   let assert Ok(Nil) = memory.write(dir, s)
   let file = memory.path(dir, "linked-list")
@@ -112,12 +107,6 @@ pub fn path_stays_in_the_folder_test() {
   assert memory.path("m", "a/../b") == "m/a_.._b.md"
   assert memory.path("m", "..") == "m/_...md"
 }
-
-@external(erlang, "coachd_ffi", "unique")
-fn unique() -> Int
-
-@external(erlang, "os", "system_time")
-fn system_time() -> Int
 
 fn hint(stem: String, text: String) -> state.CoachHint {
   state.CoachHint(stem:, line: None, text:)

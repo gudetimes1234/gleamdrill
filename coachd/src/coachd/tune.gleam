@@ -9,8 +9,9 @@
 //// `help_max_drop=3`, ...). The runs folder defaults to the daemon's
 //// (`$XDG_DATA_HOME/gleamdrill/coachd/runs`).
 
-import coachd/history
-import coachd/state.{type State}
+import coachd/event
+import coachd/state
+import coachd/store
 import coachd/understanding.{type Params, Params}
 import gleam/bool
 import gleam/float
@@ -19,7 +20,6 @@ import gleam/list
 import gleam/result
 import gleam/string
 import waggle
-import waggle/disk
 
 pub const usage =
   "usage: entrypoint.sh run tune [--runs-dir DIR] [key=value ...]
@@ -121,17 +121,22 @@ pub fn set(
 
 /// Every concept with a log in `runs_dir`, by name.
 pub fn rows(runs_dir: String, params: Params) -> Result(List(Row), String) {
-  use concepts <- result.map(history.concepts(runs_dir))
-  concepts
-  |> list.map(fn(concept) {
-    let log = disk.logs(runs_dir)(concept)
-    let now = last(waggle.history(log, state.init(concept), state.apply_json))
+  let logs = store.logs(runs_dir, event.legacy())
+  use concepts <- result.try(store.ids(runs_dir))
+  list.try_map(concepts, fn(concept) {
+    use events <- result.map(
+      waggle.read(logs(concept))
+      |> result.map_error(fn(e) {
+        "couldn't read the log of "
+        <> concept
+        <> ": "
+        <> waggle.describe_log_error(e)
+      }),
+    )
+    let init = state.init(concept)
+    let now = waggle.fold_logged(events, init, state.apply_logged)
     let candidate =
-      last(waggle.history(
-        log,
-        state.init(concept),
-        state.apply_json_with(params),
-      ))
+      waggle.fold_logged(events, init, state.apply_logged_with(params))
     Row(
       concept:,
       questions: now.questions,
@@ -139,11 +144,6 @@ pub fn rows(runs_dir: String, params: Params) -> Result(List(Row), String) {
       candidate: #(candidate.score, candidate.help),
     )
   })
-}
-
-fn last(states: List(State)) -> State {
-  let assert Ok(s) = list.last(states)
-  s
 }
 
 pub fn report(runs_dir: String, params: Params, rows: List(Row)) -> String {

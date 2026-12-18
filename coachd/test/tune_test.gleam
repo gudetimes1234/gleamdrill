@@ -1,11 +1,14 @@
+import coachd/event
 import coachd/state
+import coachd/store
 import coachd/tune
 import coachd/understanding.{Params}
 import gleam/int
 import gleam/list
 import gleam/string
 import simplifile
-import waggle/disk
+import waggle
+import waggle/testing
 
 fn ev(n: Int, rest: String) -> String {
   "{\"id\":\"s1-"
@@ -31,21 +34,27 @@ fn finished(n: Int, rating: Int, runs: Int) -> String {
 
 /// A runs folder with one concept's log, written the way the daemon writes.
 fn runs_dir(name: String) -> String {
-  let dir =
-    "build/test-tmp/tune-" <> name <> "-" <> int.to_string(system_time())
-  let _ = simplifile.delete_all([dir])
-  let log = disk.logs(dir)("binary-search")
-  list.each(
-    [
-      ev(1, "\"session_started\",\"r\":1"),
-      finished(2, 8, 1),
-      finished(3, 8, 1),
-      finished(4, 3, 4),
-      finished(5, 8, 1),
-    ],
-    log.write,
-  )
+  let dir = testing.temp_dir("tune-" <> name)
+  let log = logs(dir)("binary-search")
+  [
+    ev(1, "\"session_started\",\"r\":1"),
+    finished(2, 8, 1),
+    finished(3, 8, 1),
+    finished(4, 3, 4),
+    finished(5, 8, 1),
+  ]
+  |> list.index_map(fn(event, i) {
+    let assert Ok(Nil) =
+      waggle.write(
+        log,
+        waggle.Logged(id: int.to_string(i), at: 0, n: i + 1, event:),
+      )
+  })
   dir
+}
+
+fn logs(dir: String) {
+  store.logs(dir, event.legacy())
 }
 
 pub fn same_numbers_same_ending_test() {
@@ -87,23 +96,22 @@ pub fn bad_arguments_test() {
   let assert Error(why) = tune.run(["slip=lots"], "/x")
   assert string.starts_with(why, "slip needs a number")
   let assert Error(_) = tune.run(["fast_questions=2.5"], "/x")
-  let assert Error(_) = tune.run(["--runs-dir", "/nonexistent/runs"], "/x")
+  // No logs yet: nothing to replay.
+  let assert Ok(text) = tune.run(["--runs-dir", "/nonexistent/runs"], "/x")
+  assert string.ends_with(text, "no concept logs in /nonexistent/runs")
   assert tune.run(["--help"], "/x") == Ok(tune.usage)
 }
 
 pub fn default_params_replay_old_logs_unchanged_test() {
   // The numbers moved into Params: a log folds to the same state through
-  // `apply` (the run's) and through `apply_json_with(default_params())`.
-  let log = disk.logs(runs_dir("defaults"))("binary-search")
-  let events = log.read()
+  // `apply_logged` (the run's) and `apply_logged_with(default_params())`.
+  let assert Ok(events) =
+    waggle.read(logs(runs_dir("defaults"))("binary-search"))
   let init = state.init("binary-search")
-  assert list.fold(events, init, state.apply_json)
-    == list.fold(
+  assert waggle.fold_logged(events, init, state.apply_logged)
+    == waggle.fold_logged(
       events,
       init,
-      state.apply_json_with(understanding.default_params()),
+      state.apply_logged_with(understanding.default_params()),
     )
 }
-
-@external(erlang, "os", "system_time")
-fn system_time() -> Int
