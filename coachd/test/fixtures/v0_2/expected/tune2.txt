@@ -1,0 +1,6 @@
+candidate: alpha_fast=0.7 (was 0.5), help_max_drop=3 (was 2)
+
+concept        questions  score now  score new   help now   help new
+binary-search          2       0.66       0.82          6          4
+graphs                 2       0.57       0.76          7          5
+trees                  0       0.00       0.00         10         10

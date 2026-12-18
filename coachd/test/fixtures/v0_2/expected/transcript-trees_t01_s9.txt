@@ -1,0 +1,6 @@
+# trees/t01/s9
+
++0.0s opened c5 (shell)
+
++1.5s closed c5: timed out after 1500 ms
+

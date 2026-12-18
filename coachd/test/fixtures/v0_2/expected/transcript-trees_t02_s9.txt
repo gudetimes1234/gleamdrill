@@ -1,0 +1,4 @@
+# trees/t02/s9
+
++0.0s opened c6 (shell)
+
