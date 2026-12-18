@@ -154,7 +154,10 @@ pub fn start(
 ) -> Result(Daemon, waggle.RunError) {
   let logs = store.logs(config.runs_dir, event.legacy())
   use coach <- result.try(
-    hive.new_logged(logs, state.init, state.apply_logged) |> hive.start,
+    hive.new_logged(logs, state.init, state.apply_logged)
+    |> hive.append_retries(append_retries)
+    |> hive.append_timeout(append_timeout_ms)
+    |> hive.start,
   )
   use coaches <- result.try(
     hive.new_logged(
@@ -164,35 +167,36 @@ pub fn start(
     )
     |> hive.start,
   )
-  // How far each log went before this daemon: the projection reads those
-  // events to build the index, and writes nothing else for them.
-  let known = case store.ids(config.runs_dir) {
-    Ok(ids) -> ids
-    Error(why) -> {
-      log("couldn't list the logs for memory/index.md: " <> why)
-      []
-    }
-  }
-  let before =
-    list.fold(known, dict.new(), fn(before, concept) {
-      case waggle.read(logs(concept)) {
-        Ok(events) ->
-          dict.insert(
-            before,
-            concept,
-            list.last(events) |> result.map(fn(e) { e.n }) |> result.unwrap(0),
-          )
-        Error(_) -> before
-      }
-    })
-  use scribe <- result.map(hive.project(
+  // The events already in the logs only build the index, written once
+  // they are read; every event after writes lines and pages.
+  use scribe <- result.map(hive.project_with(
     coach,
-    ids: fn() { Ok(known) },
+    ids: fn() {
+      case store.ids(config.runs_dir) {
+        Ok(ids) -> Ok(ids)
+        Error(why) -> {
+          // No folder yet is no logs; anything else is worth a line.
+          case simplifile.is_directory(config.runs_dir) {
+            Ok(False) -> Nil
+            _ -> log("couldn't list the logs for memory/index.md: " <> why)
+          }
+          Ok([])
+        }
+      }
+    },
     init: dict.new(),
-    handle: scribe(config, emit, before),
+    replay: fn(rows, concept, _logged, state) {
+      dict.insert(rows, concept, index.row(state))
+    },
+    replayed: fn(rows) {
+      write_index(config.memory_dir, dict.values(rows))
+      rows
+    },
+    handle: scribe(config, emit),
   ))
+  // Ready once the index is written.
   case hive.caught_up(scribe, 30_000) {
-    Ok(rows) -> write_index(config.memory_dir, dict.values(rows))
+    Ok(_) -> Nil
     Error(e) ->
       log(
         "couldn't read the logs for memory/index.md: "
@@ -362,21 +366,12 @@ pub fn replay_pending(daemon: Daemon) -> Daemon {
   }
 }
 
-/// Append an event under its own id: `hive.append_with` returns once the
+/// Append an event under its own id: `hive.append_with_id` returns once the
 /// event is in the log and the state, and tries again on the run that
 /// replaced one that died. A try, or a resend from the TUI, that finds the
 /// id in the log already is dropped, so the event counts once.
 fn append(daemon: Daemon, concept: String, id: String, event: String) -> Nil {
-  case
-    hive.append_with(
-      daemon.hive,
-      concept,
-      event,
-      event_id: id,
-      retries: append_retries,
-      timeout: append_timeout_ms,
-    )
-  {
+  case hive.append_with_id(daemon.hive, concept, event, event_id: id) {
     Ok(_) -> Nil
     Error(e) -> {
       let message =
@@ -424,7 +419,7 @@ fn ask_judge(daemon: Daemon, request: followup.Request) -> Nil {
             |> waggle.timeout(config.judge_timeout_ms)
             |> waggle.on_failure(fn(failure) {
               let why = case failure {
-                waggle.TimedOut | waggle.ReplyTimedOut -> "timed out"
+                waggle.TimedOut -> "timed out"
                 waggle.Crashed(reason) -> "crashed: " <> reason
               }
               judge_failed(request, why, started)
@@ -523,7 +518,7 @@ fn open_coach(daemon: Daemon, open: live.Open) -> Daemon {
             |> waggle.timeout(config.coach_timeout_ms)
             |> waggle.on_failure(fn(failure) {
               case failure {
-                waggle.TimedOut ->
+                waggle.WorkerTimedOut ->
                   live.failed(
                     open,
                     "timed out after "
@@ -535,7 +530,7 @@ fn open_coach(daemon: Daemon, open: live.Open) -> Daemon {
                 // No reply_timeout is set, so this doesn't happen.
                 waggle.ReplyTimedOut ->
                   live.failed(open, "no reply in time", True, emit)
-                waggle.Crashed(reason) ->
+                waggle.WorkerCrashed(reason) ->
                   live.failed(open, "crashed: " <> reason, True, emit)
               }
             }),
@@ -582,7 +577,7 @@ fn prune(daemon: Daemon) -> Daemon {
 }
 
 fn running(worker: Worker(msg)) -> Bool {
-  waggle.await(waggle.work(worker), 0) == Error(Nil)
+  waggle.is_running(waggle.work(worker))
 }
 
 @external(erlang, "coachd_ffi", "on_path")
@@ -590,46 +585,38 @@ fn on_path(program: String) -> Bool
 
 // ---------------------------------------------------------------- scribe
 
-/// The projection's `handle`: every event of every concept, once, in log
-/// order. An event in a log before this daemon started (`before`, the last
-/// `n` of each log then) only builds its concept's index row. A newer one
-/// writes the state line, the memory page and the index (when its row
+/// The projection's `handle`: every event of every concept appended since
+/// the daemon started, once, in log order. It writes the state line, the memory page and the index (when its row
 /// changed) if `apply` acts on it, and the `followup` reply if it is a
 /// judge's answer.
 fn scribe(
   config: Config,
   emit: fn(String) -> Nil,
-  before: Dict(String, Int),
 ) -> fn(Dict(String, index.Row), String, Logged(String), State) ->
   Dict(String, index.Row) {
   fn(rows, concept, logged: Logged(String), state: State) {
-    case logged.n > result.unwrap(dict.get(before, concept), 0) {
-      False -> dict.insert(rows, concept, index.row(state))
+    let rows = case event.counts(logged.event) {
       True -> {
-        let rows = case event.counts(logged.event) {
-          True -> {
-            emit(protocol.state_line(concept, None, state))
-            case memory.write(config.memory_dir, state) {
-              Ok(Nil) -> Nil
-              Error(e) ->
-                log(
-                  "couldn't write the memory page for "
-                  <> concept
-                  <> ": "
-                  <> simplifile.describe_error(e),
-                )
-            }
-            update_index(config.memory_dir, rows, state)
-          }
-          False -> rows
+        emit(protocol.state_line(concept, None, state))
+        case memory.write(config.memory_dir, state) {
+          Ok(Nil) -> Nil
+          Error(e) ->
+            log(
+              "couldn't write the memory page for "
+              <> concept
+              <> ": "
+              <> simplifile.describe_error(e),
+            )
         }
-        case judge.reply_of(logged.event) {
-          Ok(reply) -> emit(protocol.followup_line(reply))
-          Error(Nil) -> Nil
-        }
-        rows
+        update_index(config.memory_dir, rows, state)
       }
+      False -> rows
     }
+    case judge.reply_of(logged.event) {
+      Ok(reply) -> emit(protocol.followup_line(reply))
+      Error(Nil) -> Nil
+    }
+    rows
   }
 }
 

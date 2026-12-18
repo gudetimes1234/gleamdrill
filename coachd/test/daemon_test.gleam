@@ -597,10 +597,9 @@ pub fn quit_kills_a_running_judge_test() {
 
   let #(_, go_on) = daemon.handle_line(d, "{\"op\":\"quit\"}")
   assert !go_on
-  // Gone: the sleep, the judge's folder; and no reply for the dropped
-  // offer, nor anything in the log. (Not always by the time quit returns:
-  // waggle/command's guard process can be the one killing the sleep.)
-  assert testing.eventually(within: 2000, check: fn() { !running(marker) })
+  // Gone by the time quit returns: the sleep, the judge's folder; and no
+  // reply for the dropped offer, nor anything in the log.
+  assert !running(marker)
   assert judge_folder_gone(j.root)
   assert !list.any(take(j.out, []), string.contains(_, "\"type\":\"followup\""))
   let assert Ok(events) =

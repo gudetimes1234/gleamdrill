@@ -161,15 +161,38 @@ drop(Port) ->
 %% tree and remove its scratch folder. Does nothing once it has finished, so
 %% a process id the OS has since given to another program is never killed.
 abandon({command, _Port, OsPid, Done, Scratch, _ErrPath, _Guard}) ->
-    case atomics:compare_exchange(Done, 1, 0, 1) of
-        ok -> kill_all(OsPid);
-        _ -> ok
-    end,
+    settle(Done, OsPid),
     remove_dir(Scratch),
     nil.
 
+%% Done holds 0 while the command runs, 1 while someone kills it, and 2 once
+%% it is over: it exited, or the kill is done.
 mark_done(Done) ->
-    atomics:put(Done, 1, 1).
+    atomics:put(Done, 1, 2).
+
+%% Kill the command unless it is over, and return once it is: the work's
+%% cleanup and the guard can both get here when the caller is killed, and
+%% the one that loses the race waits for the other's kill (5 s at most), so
+%% `waggle.stop` never returns while the program still runs.
+settle(Done, OsPid) ->
+    case atomics:compare_exchange(Done, 1, 0, 1) of
+        ok ->
+            case OsPid of
+                none -> ok;
+                _ -> kill_all(OsPid)
+            end,
+            mark_done(Done);
+        _ ->
+            wait_settled(Done, 500)
+    end.
+
+wait_settled(_Done, 0) ->
+    ok;
+wait_settled(Done, Tries) ->
+    case atomics:get(Done, 1) of
+        2 -> ok;
+        _ -> timer:sleep(10), wait_settled(Done, Tries - 1)
+    end.
 
 spawn_guard(Owner, Done, Scratch) ->
     spawn(fun() ->
@@ -186,11 +209,7 @@ guard(Ref, Done, Scratch, OsPid) ->
         {'DOWN', Ref, process, _, _} ->
             case OsPid of
                 none -> ok;
-                _ ->
-                    case atomics:compare_exchange(Done, 1, 0, 1) of
-                        ok -> kill_all(OsPid);
-                        _ -> ok
-                    end
+                _ -> settle(Done, OsPid)
             end,
             remove_dir(Scratch)
     end.

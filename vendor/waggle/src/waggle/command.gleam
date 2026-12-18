@@ -22,10 +22,10 @@
 ////   stays parseable however much it warns on stderr.
 //// - On timeout, the program, every process under it and every process
 ////   left in its process group are killed.
-//// - Inside `waggle.background_with` or `race_with` work, a command still
-////   running when the work is cancelled or times out is killed with its
-////   whole process tree and group. The same happens if the process that called `run`
-////   dies for any other reason.
+//// - Inside waggle work (`background`, `race`, `gather` or a worker), a
+////   command still running when the work is stopped or times out is killed
+////   with its whole process tree and group. The same happens if the process
+////   that called `run` dies for any other reason.
 ////
 //// Linux and macOS. The program runs through `/bin/sh` only to point its
 //// stdin and stderr at files before it starts (an Erlang port can't close a
@@ -109,9 +109,9 @@ pub fn timeout(command: Command, ms: Int) -> Command {
 
 /// Run the command and wait until it exits or times out.
 ///
-/// Called inside `waggle.background_with` or `race_with` work, it registers
-/// a cleanup with `waggle.defer_cleanup`: if the work is cancelled, times
-/// out or loses its race while the command runs, the command and every
+/// Called inside waggle work (`background`, `race`, `gather` or a worker),
+/// it registers a cleanup with `waggle.defer_cleanup`: if the work is
+/// stopped, times out or loses its race while the command runs, the command and every
 /// process it started are killed before the work's cleanups finish.
 ///
 /// The program's own children are killed with it on timeout or cancel. A
@@ -167,10 +167,9 @@ pub fn describe_error(error: CommandError) -> String {
 /// `/tmp`), named so that no other call, VM or run gets the same one.
 ///
 /// It is removed when the process that made it ends, for any reason, and
-/// when the `background_with` or `race_with` work that made it is cancelled
-/// or times out. Work runs in a process of its own, so a folder made inside
-/// work lasts exactly as long as the work. In a long-lived process, use
-/// `with_temp_dir` instead.
+/// when the waggle work that made it is stopped or times out. Work runs in
+/// a process of its own, so a folder made inside work lasts exactly as long
+/// as the work. In a long-lived process, use `with_temp_dir` instead.
 pub fn temp_dir() -> Result(String, CommandError) {
   use dir <- result.try(
     make_temp_dir("waggle") |> result.map_error(CannotStart),

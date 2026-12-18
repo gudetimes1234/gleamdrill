@@ -491,6 +491,34 @@ pub fn append(
   )
 }
 
+/// `append` with an event id of your own, and the hive's retries and
+/// timeout (`append_retries`, `append_timeout`).
+///
+/// Your own id makes the append safe to repeat across calls, not only
+/// within one: a client that resends an event after the program restarted
+/// passes the id the event had the first time, and the run drops it if it
+/// is in the log already. An empty `event_id` gets a new one.
+///
+/// ```gleam
+/// // The TUI sends each event with an id; a resend is harmless.
+/// hive.append_with_id(bees, concept, event, event_id: request.id)
+/// ```
+pub fn append_with_id(
+  hive: Hive(id, state, event),
+  id: id,
+  event: event,
+  event_id event_id: String,
+) -> Result(state, RunError) {
+  append_with(
+    hive,
+    id,
+    event,
+    event_id:,
+    retries: hive.retries,
+    timeout: hive.append_ms,
+  )
+}
+
 /// `append` with an event id of your own, and your own retries and timeout
 /// for each try.
 ///
@@ -632,8 +660,8 @@ pub fn unsubscribe(
   process.send(hive.registry, Unfollow(id, updates))
 }
 
-/// Stop the work started for `id` (`background`, `race`, `gather`) that is
-/// still running, whichever run of the id started it: the one awake now, or
+/// Stop the work started for `id` (`background`, `race`, `gather`, workers)
+/// that is still running, whichever run of the id started it: the one awake now, or
 /// one that crashed or stopped since. Returns once every piece has run its
 /// cleanups. Nothing is appended for stopped work. Doesn't wake the run.
 ///
@@ -1094,6 +1122,57 @@ pub fn project(
   init init: acc,
   handle handle: fn(acc, id, Logged(event), state) -> acc,
 ) -> Result(Projection(acc), RunError) {
+  project_with(
+    hive,
+    ids:,
+    init:,
+    replay: handle,
+    replayed: fn(acc) { acc },
+    handle:,
+  )
+}
+
+/// `project`, with the start told apart from what comes after it: `replay`
+/// gets the events read from the logs on start, `replayed` is called once
+/// with the value they give, and `handle` gets every event after that.
+///
+/// Use it when `handle` has side effects that the start shouldn't repeat
+/// for every old event: fold the logs quietly in `replay`, write the result
+/// once in `replayed`, then write on each new event in `handle`. All three
+/// run in the projection's process, one after the other, and `replayed`
+/// runs before `handle` sees anything.
+///
+/// The events `replay` gets are the ones in the logs of the ids `ids`
+/// listed, as they were when the projection read them. Every other event
+/// goes to `handle`, older ones included: an id `ids` left out, read whole
+/// when its run first wakes, or a log that couldn't be read on start and is
+/// read later.
+///
+/// ```gleam
+/// hive.project_with(
+///   bees,
+///   ids: fn() { disk.ids(dir) },
+///   init: dict.new(),
+///   replay: fn(rows, id, _logged, state) { dict.insert(rows, id, state) },
+///   replayed: fn(rows) {
+///     write_index(rows)
+///     rows
+///   },
+///   handle: fn(rows, id, _logged, state) {
+///     let rows = dict.insert(rows, id, state)
+///     write_index(rows)
+///     rows
+///   },
+/// )
+/// ```
+pub fn project_with(
+  hive: Hive(id, state, event),
+  ids ids: fn() -> Result(List(id), LogError),
+  init init: acc,
+  replay replay: fn(acc, id, Logged(event), state) -> acc,
+  replayed replayed: fn(acc) -> acc,
+  handle handle: fn(acc, id, Logged(event), state) -> acc,
+) -> Result(Projection(acc), RunError) {
   // Listing before the projection is attached is safe: a log made after
   // the listing belongs to a run that is attached when it starts.
   use known <- result.try(ids() |> result.map_error(waggle.LogFailed))
@@ -1119,7 +1198,7 @@ pub fn project(
           let projector =
             Projector(
               hive:,
-              handle:,
+              handle: replay,
               acc: init,
               at: dict.new(),
               unread: dict.new(),
@@ -1128,6 +1207,8 @@ pub fn project(
             |> list.fold(known, _, fn(projector, id) {
               catch_up(projector, id, None)
             })
+          let projector =
+            Projector(..projector, acc: replayed(projector.acc), handle:)
           let selector =
             process.new_selector()
             |> process.select_map(requests, Request)

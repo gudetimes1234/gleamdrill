@@ -18,11 +18,12 @@
 //// the events whose writes had finished, and an event being written is
 //// left out as cut short.
 ////
-//// ## Files written by waggle 0.2
+//// ## Files written by waggle 0.1 and 0.2
 ////
-//// waggle 0.2 wrote bare events, with no envelope. Their frames can sit in
-//// the same file as new ones (a 0.2 log that a 0.3 run appends to), and
-//// they read back with `id` `""`, `at` 0 and `n` their place in the file.
+//// waggle 0.1 and 0.2 wrote bare events, with no envelope. Their frames can
+//// sit in the same file as new ones (an old log that a 0.3 run appends to),
+//// and they read back with `id` `""`, `at` 0 and `n` their place in the
+//// file.
 //// With `terms()` and an unchanged event type that just works. With any other
 //// codec, or a changed type, say how to read them with `legacy`.
 
@@ -60,7 +61,7 @@ pub type OnUnknown {
   Fail
 }
 
-/// An event read from a waggle 0.2 frame, and the id and time to give it.
+/// An event read from a waggle 0.1 or 0.2 frame, and the id and time to give it.
 /// Use `""` and 0 when the old event has neither.
 pub type Legacy(event) {
   Legacy(id: String, at: Int, event: event)
@@ -89,7 +90,7 @@ pub fn codec(
 /// Events as Erlang terms (`term_to_binary`), the default. Any Gleam value
 /// works, but a file reads back only with the event type that wrote it:
 /// rename a variant or change its fields, and old entries no longer match.
-/// Reads waggle 0.2 frames as they are.
+/// Reads waggle 0.1 and 0.2 frames as they are.
 pub fn terms() -> Codec(event) {
   Codec(
     encode: term_to_binary,
@@ -177,7 +178,7 @@ pub fn on_unknown(codec: Codec(event), policy: OnUnknown) -> Codec(event) {
   Codec(..codec, on_unknown: policy)
 }
 
-/// How to read frames written by waggle 0.2: `upgrade` gets each old event
+/// How to read frames written by waggle 0.1 or 0.2: `upgrade` gets each old event
 /// as it was stored (the Erlang term of the 0.2 event type) and returns the
 /// event to use, with an id and a time if the old event carried them.
 /// An `Error` goes to `on_unknown`.

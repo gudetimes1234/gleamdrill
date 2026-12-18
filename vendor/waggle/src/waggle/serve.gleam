@@ -2,6 +2,7 @@
 //// as a daemon another program spawns and drives with JSON lines.
 ////
 //// ```gleam
+//// import gleam/int
 //// import waggle/serve
 ////
 //// pub fn main() {

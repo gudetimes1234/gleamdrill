@@ -1,7 +1,7 @@
 name = "waggle"
-version = "0.2.0"
+version = "0.3.0"
 
-description = "Agent runs as BEAM processes: each run folds its events into state, survives a crash by replaying its log, and races or gathers model calls in their own processes."
+description = "Event-sourced agent runs on the BEAM: each run folds its events into state, survives a crash by replaying its log, and runs model calls, workers and CLIs in processes you can stop."
 licences = ["Apache-2.0"]
 repository = { type = "tangled", user = "gudetimes.tngl.sh", repo = "waggle" }
 links = [{ title = "Website", href = "https://gudetimes.com" }]
@@ -17,6 +17,8 @@ pages = [
   { title = "Long-lived programs", path = "long-lived-programs.html", source = "./docs/long-lived-programs.md" },
   { title = "Serving lines over stdin and stdout", path = "serving-lines.html", source = "./docs/serving-lines.md" },
   { title = "Testing", path = "testing.html", source = "./docs/testing.md" },
+  { title = "Upgrading from 0.1 or 0.2", path = "upgrading.html", source = "./docs/upgrading.md" },
+  { title = "Changelog", path = "changelog.html", source = "./CHANGELOG.md" },
 ]
 
 [dependencies]

@@ -31,7 +31,7 @@ are files.
   `understanding.Params` record; `apply` uses `default_params()`, and
   `coachd tune` replays logs with others.
 - **Memory pages** (`memory/<concept>.md`) and the index across concepts
-  (`memory/index.md`) are written by a projection (`hive.project`) after
+  (`memory/index.md`) are written by a projection (`hive.project_with`) after
   every applied event, never by `apply`.
 - **The TUI keeps working without it.** If the daemon is off or dies, the TUI
   writes events to `coachd/pending.jsonl`, and the daemon appends them on its
@@ -62,8 +62,8 @@ without `capabilities` is from an older daemon: no coach.
 ### TUI → daemon
 
 1. `{"op":"append","event":EVENT}`: fire and forget. The daemon folds it into the
-   concept's waggle run (`hive.append_with(event.concept, event, event_id:
-   event.id, ..)`: the TUI's id is waggle's event id).
+   concept's waggle run (`hive.append_with_id(event.concept, event, event_id:
+   event.id)`: the TUI's id is waggle's event id).
 2. `{"op":"get","req":"r12","concept":"binary-search"}` → a `state` line with the same `req`.
 3. `{"op":"offer_followup","req":"r13","concept":"…","stem":"cbs05_finish_min_rotated",
    "eligible":["log-n"],"code":"…","variants":[{"label":"…","complexity":"O(log n)"}],
@@ -500,7 +500,10 @@ Erlang's crash and supervisor reports included.
   mistakes on a page, `memory/index.md` listing every concept (and rebuilt the same at start-up
   after it is deleted), the live coach with a fake `GLEAMDRILL_COACH_CMD`
   (open, two turns answered, closed, its process gone, `coachd transcript`
-  listing and printing the question), start-up time.
+  listing and printing the question), a fake judge with a child and a
+  grandchild still thinking at `quit` and at EOF (nothing of it left once
+  coachd has exited, its folder gone; this failed on 0.3.0-pre, where
+  `hive.stop` returned before the command was killed), start-up time.
 
 ## How replay works
 
@@ -512,17 +515,19 @@ Erlang's crash and supervisor reports included.
   concept starts it again from the log. A run that crashes is restarted by
   the hive's supervisor and replays the same way; other concepts carry on.
 - **Every append is confirmed.** The daemon appends with
-  `hive.append_with`, the TUI's id as waggle's event id, which returns once
-  the event is written and applied. If the run dies first, waggle tries
-  again on the run that replaced it; if the first try had written the
+  `hive.append_with_id`, the TUI's id as waggle's event id, which returns
+  once the event is written and applied. If the run dies first, waggle
+  tries again (up to 10 times, 5 s each, set on the hive) on the run that
+  replaced it; if the first try had written the
   event after all, waggle sees the id and doesn't log it twice. Only then
   does the daemon read the next line. A failed append writes an `error`
   line.
 - **No state line is lost to a restart.** State lines, memory pages, the
   index and judge replies come from one projection over the concept logs
-  (`hive.project`), which waggle feeds every logged event once, in order,
-  across crashes and idle stops. At start it reads every log for the
-  index; it writes lines only for events past the ends it saw then.
+  (`hive.project_with`), which waggle feeds every logged event once, in
+  order, across crashes and idle stops. At start it reads each log once:
+  those events only build the index (`replay`), written when they are all
+  read (`replayed`); every event after writes lines and pages (`handle`).
   `get` waits for it to catch up (`hive.caught_up`).
 - The tests kill the run at random moments while 40 events are appended
   (`appends_survive_a_run_killed_at_any_moment_test`, `waggle/testing.chaos`):
@@ -565,8 +570,8 @@ Since T422 (waggle 0.3), coachd keeps only what is about coaching:
 
 | waggle 0.3 | coachd |
 |---|---|
-| Logs, the envelope (id, time, step), dedupe by event id, retries on a restarted run (`hive.append_with`) | The TUI's event id passed through; the JSON event text and its codec, the 0.2 reader (`store.gleam`) |
-| One projection fed every logged event once, in order, across restarts (`hive.project`, `caught_up`) | What it writes: state lines, memory pages, the index, judge replies |
+| Logs, the envelope (id, time, step), dedupe by event id, retries on a restarted run (`hive.append_with_id`) | The TUI's event id passed through; the JSON event text and its codec, the 0.2 reader (`store.gleam`) |
+| One projection fed every logged event once, in order, across restarts, the start-up read apart (`hive.project_with`, `caught_up`) | What it writes: state lines, memory pages, the index, judge replies |
 | Background work with time limits and cleanups; workers with an inbox and emit (`start_worker`, `send`) | The judge and the coach themselves, their events and lines |
 | Running a command with stdin from a file, killing its tree and group, temp folders (`waggle/command`) | The judge's prompt, turn and reply checks |
 | A long-lived child in lines (`waggle/process`) | stream-json turns and replies |

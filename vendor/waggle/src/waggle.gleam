@@ -71,11 +71,11 @@ import waggle/internal
 /// An event as the log keeps it.
 ///
 /// - `id`: unique per event. A run drops an event whose id it already has,
-///   so an append is safe to retry. Events read from a waggle 0.2 log have
-///   the id their `disk.legacy` reader gave them, or `""`; an empty id is
-///   never treated as a repeat.
+///   so an append is safe to retry. Events read from a waggle 0.1 or 0.2
+///   log have the id their `disk.legacy` reader gave them, or `""`; an empty
+///   id is never treated as a repeat.
 /// - `at`: when the run wrote it, in ms since the Unix epoch (system time).
-///   0 for 0.2 events with no time of their own.
+///   0 for 0.1 and 0.2 events with no time of their own.
 /// - `n`: its place in the log. The first event is 1, and each one after it
 ///   is one more.
 /// - `event`: the event itself.
@@ -156,8 +156,8 @@ pub fn new_log(
 /// Every event in the log, oldest first, without starting a run. Safe while
 /// a run writes to the log: you get the events written before the read.
 ///
-/// The events are as stored: a log written by waggle 0.2 can hold the same
-/// event twice. `fold` and `steps` skip the repeat the way a run does.
+/// The events are as stored: a log written by waggle 0.1 or 0.2 can hold
+/// the same event twice. `fold` and `steps` skip the repeat the way a run does.
 pub fn read(log: Log(event)) -> Result(List(Logged(event)), LogError) {
   log.read() |> result.map(fn(contents) { contents.events })
 }
@@ -999,7 +999,7 @@ pub fn unfollow(
 }
 
 /// Stop every piece of work this run started and that hasn't finished:
-/// `background` work, `race` candidates and `gather` branches. Their results
+/// `background` work, `race` candidates, `gather` branches and workers. Their results
 /// are never appended. Returns at once; the work runs its cleanups as it
 /// stops. Use `stop` on a `Work` to wait for that, and `hive.cancel` to reach
 /// work started by an earlier run of the same id.
@@ -1009,20 +1009,29 @@ pub fn cancel(run: Run(state, event)) -> Nil {
 
 // ---------------------------------------------------------------- work
 
-/// Work started by `background`, `race` or `gather`: a process that watches
-/// it, appends its result, and runs its cleanups if it doesn't finish.
+/// Work started by `background`, `race` or `gather`, or a worker's
+/// (`work(worker)`): a process that watches it, appends its result, and runs
+/// its cleanups if it doesn't finish.
 pub opaque type Work {
   Work(pid: Pid)
 }
 
-/// How `background_with` or `start_worker` work ended without a result.
+/// How `background_with` work ended without a result.
 pub type BackgroundFailure {
   /// The timeout set with `timeout` ran out.
   TimedOut
-  /// A worker didn't answer a message within `reply_timeout`.
-  ReplyTimedOut
   /// The work crashed, or was killed by something other than waggle.
   Crashed(reason: String)
+}
+
+/// How a worker (`start_worker`) ended without a result.
+pub type WorkerFailure {
+  /// The timeout set with `timeout` ran out.
+  WorkerTimedOut
+  /// The worker didn't answer a message within `reply_timeout`.
+  ReplyTimedOut
+  /// The worker crashed, or was killed by something other than waggle.
+  WorkerCrashed(reason: String)
 }
 
 /// How a `race_with` ended without a winner.
@@ -1041,9 +1050,10 @@ pub type BranchFailure {
   BranchCrashed(reason: String)
 }
 
-/// Settings for `background_with`, `race_with` and `gather_with`. Start from
-/// `options()`. `failure` is the kind's own failure type:
-/// `BackgroundFailure`, `RaceFailure` or `BranchFailure`.
+/// Settings for `background_with`, `start_worker`, `race_with` and
+/// `gather_with`. Start from `options()`. `failure` is the kind's own
+/// failure type: `BackgroundFailure`, `WorkerFailure`, `RaceFailure` or
+/// `BranchFailure`.
 pub opaque type Options(event, failure) {
   Options(
     timeout: Option(Int),
@@ -1090,9 +1100,9 @@ pub fn timeout(
 /// |> waggle.reply_timeout(45_000)
 /// ```
 pub fn reply_timeout(
-  options: Options(event, BackgroundFailure),
+  options: Options(event, WorkerFailure),
   ms: Int,
-) -> Options(event, BackgroundFailure) {
+) -> Options(event, WorkerFailure) {
   Options(..options, reply_timeout: Some(ms))
 }
 
@@ -1128,8 +1138,8 @@ pub fn on_failure(
   Options(..options, on_failure: Some(failed))
 }
 
-/// Called from inside `background`, `race` or `gather` work: run `cleanup` if
-/// this work doesn't finish, because it is stopped, times out, loses a race
+/// Called from inside `background`, `race` or `gather` work, or a worker: run
+/// `cleanup` if this work doesn't finish, because it is stopped, times out, loses a race
 /// or crashes. Use it for things the work only learns while it runs, such as
 /// the OS process id of a CLI it started. Does nothing elsewhere.
 ///
@@ -1210,7 +1220,17 @@ pub fn await(work: Work, timeout: Int) -> Result(Nil, Nil) {
   answer
 }
 
-fn is_running(work: Work) -> Bool {
+/// Whether the work is still going: not finished, failed or stopped yet.
+/// Once it returns `False`, the work's result or failure event (if any) is
+/// in the run's state, as after `await`.
+///
+/// ```gleam
+/// case waggle.is_running(work) {
+///   True -> "still asking the model"
+///   False -> "answered"
+/// }
+/// ```
+pub fn is_running(work: Work) -> Bool {
   process.is_alive(work.pid)
 }
 
@@ -1357,7 +1377,7 @@ pub fn background(run: Run(state, event), work: fn() -> event) -> Work {
 ///     |> waggle.on_cancel(fn() { remove_temp_folder() })
 ///     |> waggle.on_failure(fn(failure) {
 ///       case failure {
-///         waggle.TimedOut | waggle.ReplyTimedOut -> ModelFailed("timed out")
+///         waggle.TimedOut -> ModelFailed("timed out")
 ///         waggle.Crashed(reason) -> ModelFailed(reason)
 ///       }
 ///     }),
@@ -1380,6 +1400,12 @@ pub fn background_with(
     cleanups:,
     deferred: [],
     options:,
+    // No reply timer is ever set: `reply_timeout` takes worker options only.
+    failures: Failures(
+      timed_out: TimedOut,
+      reply_timed_out: TimedOut,
+      crashed: Crashed,
+    ),
     inbox: None,
     reply_timer: process.new_subject(),
     armed: None,
@@ -1432,7 +1458,7 @@ pub opaque type Worker(msg) {
 pub fn start_worker(
   run: Run(state, event),
   work: fn(Subject(msg), fn(event) -> Result(state, RunError)) -> event,
-  options: Options(event, BackgroundFailure),
+  options: Options(event, WorkerFailure),
 ) -> Worker(msg) {
   let handoff = process.new_subject()
   let watching =
@@ -1472,6 +1498,11 @@ pub fn start_worker(
             cleanups:,
             deferred: [],
             options:,
+            failures: Failures(
+              timed_out: WorkerTimedOut,
+              reply_timed_out: ReplyTimedOut,
+              crashed: WorkerCrashed,
+            ),
             inbox: Some(own),
             reply_timer:,
             armed: None,
@@ -1520,14 +1551,15 @@ pub fn work(worker: Worker(msg)) -> Work {
 }
 
 // What the watcher of `background_with` or `start_worker` work keeps.
-type Bg(state, event, msg) {
+type Bg(state, event, msg, failure) {
   Bg(
     run: Run(state, event),
     worker: Pid,
     selector: process.Selector(Watched(event, msg)),
     cleanups: Subject(#(Pid, fn() -> Nil)),
     deferred: List(#(Pid, fn() -> Nil)),
-    options: Options(event, BackgroundFailure),
+    options: Options(event, failure),
+    failures: Failures(failure),
     /// A worker's own inbox, where messages are passed on to.
     inbox: Option(Subject(msg)),
     reply_timer: Subject(Int),
@@ -1536,7 +1568,17 @@ type Bg(state, event, msg) {
   )
 }
 
-fn watch_background(bg: Bg(state, event, msg)) -> Nil {
+// The failures of one kind of work, `BackgroundFailure` or
+// `WorkerFailure`, for the watcher they share.
+type Failures(failure) {
+  Failures(
+    timed_out: failure,
+    reply_timed_out: failure,
+    crashed: fn(String) -> failure,
+  )
+}
+
+fn watch_background(bg: Bg(state, event, msg, failure)) -> Nil {
   case process.selector_receive_forever(bg.selector) {
     Finished(_, event) -> {
       let _ = confirm(bg.run, event)
@@ -1562,14 +1604,14 @@ fn watch_background(bg: Bg(state, event, msg)) -> Nil {
     ReplyOutOfTime(number) if bg.armed == Some(number) -> {
       kill_workers([bg.worker], bg.cleanups, bg.deferred)
       run_quietly(bg.options.on_cancel)
-      fail(bg.run, bg.options, ReplyTimedOut)
+      fail(bg.run, bg.options, bg.failures.reply_timed_out)
     }
     // A timer stopped by an emit since.
     ReplyOutOfTime(_) -> watch_background(bg)
     OutOfTime -> {
       kill_workers([bg.worker], bg.cleanups, bg.deferred)
       run_quietly(bg.options.on_cancel)
-      fail(bg.run, bg.options, TimedOut)
+      fail(bg.run, bg.options, bg.failures.timed_out)
     }
     Exited(process.ExitMessage(pid:, reason:)) if pid == bg.worker ->
       case reason {
@@ -1577,7 +1619,7 @@ fn watch_background(bg: Bg(state, event, msg)) -> Nil {
         process.Normal -> watch_background(bg)
         _ -> {
           run_cleanups([bg.worker], bg.deferred)
-          fail(bg.run, bg.options, Crashed(describe_exit(reason)))
+          fail(bg.run, bg.options, bg.failures.crashed(describe_exit(reason)))
         }
       }
     // An exit signal from anyone else is a request to stop.
