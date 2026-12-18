@@ -2,22 +2,24 @@
 
 Status: M2 built (2026-12-17), tsk T411; the judge (M3) built the same day, tsk T412.
 The live coach runs in the daemon (protocol v1.3, Phase 5 of `coach-next.md`), tsk T420.
+On waggle 0.3 since T422 (see "What waggle does, what coachd does").
 
 ## What it is
 
 A small Erlang program, written in Gleam, that keeps the learner's
 understanding of each concept. The TUI starts it and talks to it in JSON
 lines over stdin and stdout. It is built on
-[waggle](https://hex.pm/packages/waggle) 0.2: one waggle run per concept id,
-in a hive whose logs are files.
+[waggle](https://hex.pm/packages/waggle) 0.3 (vendored in `vendor/waggle`
+until it is on hex): one waggle run per concept id, in a hive whose logs
+are files.
 
 - **The log is the truth.** Every event the TUI sends goes into its
   concept's log (`coachd/runs/`), synced to disk before it is applied. The
   state (score, help level, recent questions) is folded from the log by a
   pure `apply`; nothing else is stored.
 - **`apply` is pure** (`coachd/src/coachd/state.gleam`): no clock, files or
-  models. It skips event ids it has seen and ignores events it can't read,
-  so replaying a log always gives the same state.
+  models. It ignores events it can't read, so replaying a log always gives
+  the same state. Events are deduplicated by id before `apply` (waggle).
 - **Score and help** follow §3 of the coach plan
   (`coachd/src/coachd/understanding.gleam`): performance `p`, evidence `e`
   capped at `p + 0.3` and moved by follow-up outcomes, `U ← U + α(e − U)`
@@ -29,8 +31,8 @@ in a hive whose logs are files.
   `understanding.Params` record; `apply` uses `default_params()`, and
   `coachd tune` replays logs with others.
 - **Memory pages** (`memory/<concept>.md`) and the index across concepts
-  (`memory/index.md`) are written by a subscriber process after every
-  applied event, never by `apply`.
+  (`memory/index.md`) are written by a projection (`hive.project`) after
+  every applied event, never by `apply`.
 - **The TUI keeps working without it.** If the daemon is off or dies, the TUI
   writes events to `coachd/pending.jsonl`, and the daemon appends them on its
   next start.
@@ -60,7 +62,8 @@ without `capabilities` is from an older daemon: no coach.
 ### TUI → daemon
 
 1. `{"op":"append","event":EVENT}`: fire and forget. The daemon folds it into the
-   concept's waggle run (`hive.append(event.concept, event)`).
+   concept's waggle run (`hive.append_with(event.concept, event, event_id:
+   event.id, ..)`: the TUI's id is waggle's event id).
 2. `{"op":"get","req":"r12","concept":"binary-search"}` → a `state` line with the same `req`.
 3. `{"op":"offer_followup","req":"r13","concept":"…","stem":"cbs05_finish_min_rotated",
    "eligible":["log-n"],"code":"…","variants":[{"label":"…","complexity":"O(log n)"}],
@@ -76,8 +79,8 @@ without `capabilities` is from an older daemon: no coach.
    `history` line with the same `req`: the concept's score, help level and
    question count after each rated question, oldest first (Phase 2 of
    `docs/prd/coach-next.md`; the TUI's sparkline). Read from the concept's
-   log (safe while its run writes) with `waggle.history`, so no run is
-   started. A point is a `question_finished` that raised `questions`; a
+   log (safe while its run writes) with `hive.events` and
+   `waggle.steps_logged`, so no run is started. A point is a `question_finished` that raised `questions`; a
    repeated id, an unknown event or a question finished without a rating
    adds none. `at` is that event's own `at`.
 
@@ -156,7 +159,7 @@ for the next question (nudges don't change it). `score` and `help` follow §3 of
   types included, and decoded again on every replay. So adding an event type
   or a field never breaks an old log.
 - An unprompted `state` line comes after every applied event: every new id
-  of a known type, including `question_started`, `ran` and `hint`, whose
+  (waggle drops a repeated one before it is logged) of a known type, including `question_started`, `ran` and `hint`, whose
   state lines look the same as the one before. Repeated ids and unknown
   types write no line.
 - A `get` reply comes after the state lines of every event appended
@@ -189,17 +192,17 @@ reading stdin. (An offer with no `concept` gets the default at once.) The
 work:
 
 1. Reads `memory/<concept>.md` (empty if missing).
-2. Makes a fresh folder under `$TMPDIR` (default `/tmp`), writes the turn to
-   `turn.txt` and the system prompt to `system.txt` there, and runs the judge
-   in it, its stdin from `turn.txt` (never the daemon's stdin). A
+2. Makes a fresh folder (`waggle/command.temp_dir`, under `$TMPDIR`), writes
+   the turn to `turn.txt` and the system prompt to `system.txt` there, and
+   runs the judge in it with `waggle/command`, its stdin from `turn.txt`
+   (never the daemon's stdin). A
    `GLEAMDRILL_JUDGE_CMD` can read `system.txt` if it wants the prompt. The turn holds the stem, the concept, the
    score and help level, the learner's code with line numbers, the
    reference variants and their complexities, the eligible follow-ups (id,
    kind, authored ask) and the memory page.
-3. Has 15 s (`GLEAMDRILL_JUDGE_TIMEOUT_MS`, waggle's `timeout`). Its
-   cleanups are deferred with `waggle.defer_cleanup`: when the time runs
-   out, the child and every process under it are killed and the folder is
-   removed.
+3. Has 15 s (`GLEAMDRILL_JUDGE_TIMEOUT_MS`, waggle's `timeout`). When the
+   time runs out, `waggle/command` kills the child, every process under it
+   and its process group, and removes the folder.
 4. Reads its stdout: `claude --output-format json`'s envelope with the
    answer in `result`, or the answer object on its own (a fake judge). The
    answer may sit in a code fence; the outermost `{…}` is read. It must be
@@ -215,10 +218,11 @@ work:
    and retried once on the run that replaced one that crashed). An accepted
    answer is a `judge_said` event; anything else (the time limit, a crash,
    an answer step 5 refuses) is a `judge_failed` event, waggle's
-   `on_failure` writing the one for a timeout or a crash. Both have the id
-   `judge-<req>-<unix ms>` (the time because a later TUI session may reuse
-   a req id) and carry the offer's `req`. The scribe writes the `followup`
-   reply from that event, after its state line, once per event id:
+   `on_failure` writing the one for a timeout or a crash. Both carry the
+   offer's `req`; their id and time are waggle's envelope's (before T422
+   they had their own `id`, `judge-<req>-<unix ms>`, and `at`). The
+   projection writes the `followup` reply from that event, after its state
+   line, once per event:
    `judge_said` → `source: "judge"` with its `pick` and `ask`;
    `judge_failed` → the default. The memory page's "Notes from the judge"
    shows the last 5 `judge_said` notes (one with neither a note nor an
@@ -226,12 +230,13 @@ work:
 7. Logs the raw reply (cut to 4000 characters), the outcome and the time
    taken to stderr.
 
-On `quit` or EOF, every judge still running is cancelled first
-(`waggle.cancel` on its run): its child and every process under it are
-killed, its folder is removed, nothing is logged and its offer gets no
-reply. Then the daemon flushes and exits.
+On `quit` or EOF, every judge still running is stopped (`hive.stop`): its
+child and every process under it are killed, its folder is removed,
+nothing is logged and its offer gets no reply. Then the daemon flushes and
+exits.
 
-The command, run as `/bin/sh -c 'exec 0<turn.txt; exec "$@"' sh claude …`:
+The command (`waggle/command`, no shell; `GLEAMDRILL_JUDGE_CMD` runs with
+`/bin/sh -c`):
 
 ```sh
 claude -p --model sonnet --effort low --output-format json --tools "" \
@@ -293,18 +298,18 @@ same whoever runs the coach.
 **The process.** `coach_open` starts `waggle.background_with` work on the
 question's run (`coachd/coach.gleam`):
 
-1. It hands the daemon the subject it takes turns on (the daemon waits up
-   to 5 s for it), makes `$TMPDIR/coachd-coach-<n>/` with `system.txt` (the
-   prompt, for a `GLEAMDRILL_COACH_CMD` that wants it) and starts the child
-   there (`coachd/child.gleam`: a port with stdin and stdout pipes, stdout
-   read in lines). With `waggle.defer_cleanup` it registers removing the
-   folder and killing the child, every process under it and its process
-   group (each port child leads its own).
-2. It appends `coach_opened` and writes `coach_status` `open`.
-3. A turn: appended as `coach_turn` (confirmed), then written to the child
+1. It is a waggle worker (`waggle.start_worker`): turns reach it in its
+   inbox (`waggle.send`), and it appends with `emit`. It makes a folder
+   (`waggle/command.temp_dir`) with `system.txt` (the prompt, for a
+   `GLEAMDRILL_COACH_CMD` that wants it) and starts the child there with
+   `waggle/process` (stdin and stdout in lines). waggle removes the folder
+   and kills the child, every process under it and its process group when
+   the work ends, however it ends.
+2. It emits `coach_opened` and writes `coach_status` `open`.
+3. A turn: emitted as `coach_turn` (confirmed), then written to the child
    as a stream-json user line. stdout is read as the TUI reads it: an
    `assistant` message's text adds up, the `result` ends the turn (its text,
-   or the text so far). The answer is appended as `coach_reply`, then
+   or the text so far). The answer is emitted as `coach_reply`, then
    written as the `coach_reply` line.
 4. `coach_close`: the child is killed, the folder removed, `coach_status`
    `closed` written, and the work returns `coach_closed`, which waggle
@@ -313,10 +318,9 @@ question's run (`coachd/coach.gleam`):
    cleanups run, and `on_failure` writes `coach_status` `closed` ("timed
    out …") and returns `coach_closed`. A crash of the work: `error`.
 
-`quit` or EOF: every open coach's work is stopped as `waggle.cancel` stops
-work (an exit signal to its watcher), so its child and folder go and
-nothing more is logged; a coach told to close just before is let finish
-(up to 3 s). Then the daemon flushes and exits.
+`quit` or EOF: a coach told to close just before is let finish (up to 3 s,
+`waggle.await`); then the coaches' hive is stopped (`hive.stop`), so every
+other coach's child and folder go and nothing more is logged. Then the daemon flushes and exits.
 
 The command, without `GLEAMDRILL_COACH_CMD` (the TUI's, with the prompt
 from `coach_open`):
@@ -332,9 +336,11 @@ With `GLEAMDRILL_COACH_CMD`: `/bin/sh -c "exec <command>"`, as the TUI runs
 it.
 
 **The events** (in the question's log, as JSON text; `apply` is
-`coachd/transcript.gleam`, which keeps every entry in order and skips
-repeated ids): every one has `id` (`coach-<ms>-<n>`), `type`, `concept`,
-`stem`, `session`, `at` and the open's `req`, then:
+`coachd/transcript.gleam`, which keeps every entry in order): every one
+has `type`, `concept`, `stem`, `session` and the open's `req`, then the
+fields below. Its id and time are the envelope's (before T422 each had an
+`id`, `coach-<ms>-<n>`, and an `at` of its own, which a 0.2 log still
+carries and replays with).
 
 | type | extra fields |
 |---|---|
@@ -355,8 +361,8 @@ Read-only, safe while a daemon runs.
 coachd/build/erlang-shipment/entrypoint.sh run tune [--runs-dir DIR] [key=value ...]
 ```
 
-Replays every concept's log (`waggle.history` with an `apply` closed over
-the candidate numbers) and prints, per concept, its rated questions and its
+Replays every concept's log (`waggle.fold_logged` with an `apply` closed
+over the candidate numbers) and prints, per concept, its rated questions and its
 score and help now beside where they would have ended. Read-only: it reads
 the log files and starts no run, so it is safe while a daemon runs. The
 runs folder defaults to the daemon's. Keys, with their defaults: `run_cost`
@@ -381,7 +387,7 @@ Under `$XDG_DATA_HOME/gleamdrill/` (default `~/.local/share/gleamdrill/`):
 
 | Path | What | Written by |
 |---|---|---|
-| `coachd/runs/<id>.log` | One waggle log per concept, the file name the id in URL-safe base64. Each frame is a 4-byte length and the `term_to_binary` of the event's JSON text. | the daemon (waggle) |
+| `coachd/runs/<id>.log` | One waggle log per concept, the file name the id in URL-safe base64. Each frame (waggle 0.3) holds the envelope (id, time, step) and the event's JSON text as UTF-8 bytes (`coachd/store.gleam`'s codec). Frames written by waggle 0.2 (the `term_to_binary` of the JSON text) are read through `disk.legacy`: their id and `at` come from the JSON, and only events 0.2 counted (string `id` and `concept`) get through. | the daemon (waggle) |
 | `coachd/coach/<id>.log` | v1.3: one waggle log per question's coach, id `<concept>/<stem>/<session>` in URL-safe base64: its opens, turns, replies and closes. | the daemon (waggle) |
 | `coachd/pending.jsonl` | Events (one EVENT per line) kept while the daemon was off or dead. | the TUI; emptied by the daemon on start |
 | `memory/<concept>.md` | The memory page: score, help, sessions and questions, the last 10 questions (stem, rating, `e`, runs to pass, asked hints, follow-up outcomes), recurring mistakes (below), the last 5 notes from the judge, then `## My notes`. Rewritten whole (temp file and rename) after every applied event; `## My notes` and everything after it is kept byte for byte, and created empty if missing. | the daemon, and the learner (My notes) |
@@ -416,7 +422,7 @@ At most 8 bullets, deterministic (ties broken by text), no tables:
 | `GLEAMDRILL_JUDGE=0\|off\|false` | The judge is off: every `offer_followup` gets the default answer at once. |
 | `GLEAMDRILL_JUDGE_CMD` | The command the daemon runs instead of `claude -p --model sonnet …`, with `/bin/sh -c`, in the judge's temp folder, the turn on stdin. It prints the answer object, or claude's JSON envelope. |
 | `GLEAMDRILL_JUDGE_TIMEOUT_MS` | The judge's time limit (default 15000), as waggle's `timeout`. |
-| `TMPDIR` | Where the judge's and the coaches' temp folders go (default `/tmp`); each is removed after. |
+| `TMPDIR` | Where the judge's and the coaches' temp folders go (`waggle/command.temp_dir`, default `/tmp`); each is removed after. |
 | `GLEAMDRILL_COACH=0\|off\|false` | v1.3: the daemon runs no coach (no `coach` capability; `coach_open` gets an error). The TUI's coach is off too. |
 | `GLEAMDRILL_COACH_CMD` | v1.3: the command the daemon runs as the coach instead of `claude -p --model haiku …`, as `/bin/sh -c "exec <command>"` in the coach's temp folder, stream-json on stdin and stdout (the same variable the TUI honours). |
 | `GLEAMDRILL_COACH_TIMEOUT_MS` | v1.3: how long a question's coach may live (default 3600000), as waggle's `timeout`. |
@@ -463,6 +469,9 @@ Erlang's crash and supervisor reports included.
   page (My notes kept byte for byte, recurring mistakes from crafted states),
   `memory/index.md` (rendering and order, My notes kept only if added, a
   replay of several logs on disk, an old log to the same score and help),
+  logs written by waggle 0.2 (`test/fixtures/v0_2`, from a scripted session
+  on the 0.2 shipment) replaying to the same state, history, `tune` and
+  transcripts (`replay_test`),
   and the daemon on a temporary folder: state
   lines, a killed run coming back with the same state, a second daemon
   replaying the log, pending events, appends while a killer process kills
@@ -502,28 +511,29 @@ Erlang's crash and supervisor reports included.
 - A run stops after 60 s with nothing to do, and the next op for its
   concept starts it again from the log. A run that crashes is restarted by
   the hive's supervisor and replays the same way; other concepts carry on.
-- **Every append is confirmed.** The daemon appends with `hive.append`
-  (waggle 0.2), which returns once the event is written and applied. If the
-  run dies first, waggle tries once more on the run that replaced it; if the
-  first try had written the event after all, `apply` skips the repeated id.
-  Only then does the daemon read the next line. A failed append writes an
-  `error` line.
-- **No state line is lost to a restart.** The scribe subscribes to each
-  concept with `hive.subscribe`, which the hive keeps across crashes and
-  idle stops. Every update carries the run's step count `n`; a run that
-  replaced a crashed one first sends its current state (`Current`), which
-  holds any step the crashed run applied but never sent. The scribe skips
-  an update whose `n` it has seen, and writes a line and a page only when
-  the state's count of applied events is higher than the last one it wrote.
+- **Every append is confirmed.** The daemon appends with
+  `hive.append_with`, the TUI's id as waggle's event id, which returns once
+  the event is written and applied. If the run dies first, waggle tries
+  again on the run that replaced it; if the first try had written the
+  event after all, waggle sees the id and doesn't log it twice. Only then
+  does the daemon read the next line. A failed append writes an `error`
+  line.
+- **No state line is lost to a restart.** State lines, memory pages, the
+  index and judge replies come from one projection over the concept logs
+  (`hive.project`), which waggle feeds every logged event once, in order,
+  across crashes and idle stops. At start it reads every log for the
+  index; it writes lines only for events past the ends it saw then.
+  `get` waits for it to catch up (`hive.caught_up`).
 - The tests kill the run at random moments while 40 events are appended
-  (`appends_survive_a_run_killed_at_any_moment_test`): every event lands
-  once and gets one state line, in order.
+  (`appends_survive_a_run_killed_at_any_moment_test`, `waggle/testing.chaos`):
+  every event lands once and gets one state line, in order.
 - Each event is synced to its file before it is applied, so anything a state
   line has shown survives `kill -9` or the machine stopping. A frame cut short
   by a crash mid-write is skipped on read.
-- Events are applied at most once: the state keeps every id it has applied,
-  so `pending.jsonl` lines that reached the log already, or an event the TUI
-  sends twice, change nothing.
+- Events are applied at most once: waggle keeps every id it has logged, so
+  `pending.jsonl` lines that reached the log already, or an event the TUI
+  sends twice, change nothing. A 0.2 log that holds an id twice (0.2 logged
+  repeats, and `apply` skipped them) collapses to the first on read.
 - The memory pages are never read back, except their `## My notes` section:
   delete one and the next event writes it again from the state. The same
   goes for `memory/index.md`, which the next start-up also rebuilds.
@@ -532,19 +542,33 @@ Erlang's crash and supervisor reports included.
 
 | Module | What |
 |---|---|
-| `coachd.gleam` | `main`: `tune`, `transcript`, or the daemon: stdin reader process, the op loop, exit. |
-| `coachd/daemon.gleam` | The hive, the scribe (subscriber: state lines, memory pages, judge replies), ops, the judge as waggle work, the coaches' hive and the live coaches, pending replay, flush. |
+| `coachd.gleam` | `main`: `tune`, `transcript`, or the daemon served over stdin and stdout by `waggle/serve`. |
+| `coachd/daemon.gleam` | The hive, the projection (state lines, memory pages, the index, judge replies), ops, the judge as waggle work, the coaches' hive and the live coaches as workers, pending replay. |
+| `coachd/store.gleam` | The log codec (JSON text as bytes) and the reader for 0.2 frames. |
 | `coachd/understanding.gleam` | §3: `p`, `e`, `U`, forgetting, help, and `Params`, the formula's numbers. Pure. |
 | `coachd/tune.gleam` | `coachd tune`: replays the logs with candidate numbers. Read-only. |
 | `coachd/state.gleam` | `init`, `apply`, STATE JSON. Pure. |
 | `coachd/event.gleam` | EVENT decoding into a sum type with `Unknown`. |
 | `coachd/protocol.gleam` | Op parsing, the lines the daemon writes. |
-| `coachd/history.gleam` | Score and help after each rated question, from a log with `waggle.history` (the `history` op, `tune`). Pure. The concepts with a log in the runs folder (file names decoded). |
+| `coachd/history.gleam` | Score and help after each rated question, from a log's events with `waggle.steps_logged` (the `history` op). Pure. |
 | `coachd/memory.gleam` | The memory page, its recurring mistakes, the temp-file-and-rename write. |
-| `coachd/index.gleam` | `memory/index.md`: rows, rendering, order, the start-up replay of every log. |
+| `coachd/index.gleam` | `memory/index.md`: rows, rendering, order. |
 | `coachd/followup.gleam` | The `offer_followup` request, the default answer, `accept`. |
 | `coachd/judge.gleam` | The judge: env, prompt, turn, running it, reading and checking its reply, its events. |
 | `coachd/coach.gleam` | v1.3: the live coach: env, command, the work that runs it for a question, stream-json, its lines and events. |
 | `coachd/transcript.gleam` | v1.3: a question's transcript, the coaches' runs' state: `apply`, rendering, `coachd transcript`. Pure but for the CLI. |
-| `coachd/child.gleam`, `coachd_child_ffi.erl` | v1.3: a long-lived OS child spoken to in lines: start, write a line, stdout lines and the exit as messages, kill the tree and the group. Small and apart, for waggle 0.3's `waggle/process` to replace. |
-| `coachd_ffi.erl` | stdin and stdout lines, `rescue`, halt, starting a command and killing it with every process under it. Logger reports go to stderr through `waggle.log_to_stderr()`. |
+| `coachd_ffi.erl` | Re-encoding decoded JSON, the My notes section, local dates, `entrypoint.sh run`'s arguments, the PATH check. |
+
+## What waggle does, what coachd does
+
+Since T422 (waggle 0.3), coachd keeps only what is about coaching:
+
+| waggle 0.3 | coachd |
+|---|---|
+| Logs, the envelope (id, time, step), dedupe by event id, retries on a restarted run (`hive.append_with`) | The TUI's event id passed through; the JSON event text and its codec, the 0.2 reader (`store.gleam`) |
+| One projection fed every logged event once, in order, across restarts (`hive.project`, `caught_up`) | What it writes: state lines, memory pages, the index, judge replies |
+| Background work with time limits and cleanups; workers with an inbox and emit (`start_worker`, `send`) | The judge and the coach themselves, their events and lines |
+| Running a command with stdin from a file, killing its tree and group, temp folders (`waggle/command`) | The judge's prompt, turn and reply checks |
+| A long-lived child in lines (`waggle/process`) | stream-json turns and replies |
+| The stdin/stdout loop, EOF, CRLF, exit codes (`waggle/serve`) | Ops and their replies (protocol v1.3) |
+| Temp dirs, kills, chaos, polling and OS process checks in tests (`waggle/testing`) | The tests themselves, and the 0.2 replay fixture (`test/fixtures/v0_2`) |
