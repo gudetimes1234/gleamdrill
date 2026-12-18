@@ -1,0 +1,28 @@
+---
+version: 2.0.3
+title: concepts scored 80x24
+---
+ 0  1  2  3  4  5   concepts                                       neetcode-150
+╭─ concepts ───────────────────────────────────────────────────────────────────╮
+│ Amplitude Tech Screen  1/2 · next: Concepts                                  │
+│   concept                    score           help  rated  progress due       │
+│ ▶ Dictionary encoding        ━━━━━━─── 62%   4     6      ▂▃▄▄▅▅   in 2h     │
+│   Counting events            ━━━────── 35%   7     2      ▂▃       new       │
+│   Dedupe, sort and group     ───────── —     —     —               new       │
+│   Linked list pointers       ───────── —     —     —               new       │
+│   Snake                      ───────── 5%    10    1      ▁        new       │
+│   Trees and cycles           ───────── —     —     —               new       │
+│   Recursion over values      ───────── —     —     —               new       │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭─ Dictionary encoding ────────────────────────────────────────────────────────╮
+│ Split a line into values, give each new value the next number, and write it  │
+│ back out.                                                                    │
+│                                                                              │
+│ score     ━━━━━━━━━━━━━━━━━━━─────────── 62%                                 │
+│ help      4 of 10                                                            │
+│ rated     6 questions · 2 sessions                                           │
+│ progress  ▂▃▄▄▅▅                                                             │
+│ due       in 2h                                                              │
+│ practised 2d ago                                                             │
+╰──────────────────────────────────────────────────────────────────────────────╯
+j/k move  ↵ start  s group  esc close  C-a d quit

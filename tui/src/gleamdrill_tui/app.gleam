@@ -215,6 +215,12 @@ pub type Session {
     seq: Int,
     /// The question is over and its rating is up.
     asking: Bool,
+    /// The rating screen's bar picker, 0 to 10: `←`/`→` move it, `↵` rates
+    /// by it.
+    pick: Int,
+    /// A rating just given, and the daemon's state for the concept as it
+    /// stood then: the change it makes is said when the daemon tells it.
+    rated: Option(Rated),
     /// `esc` was pressed: end the session, or keep going?
     leaving: Bool,
     /// The questions finished, newest first.
@@ -237,6 +243,19 @@ pub type Session {
     auto_run: Option(Int),
   )
 }
+
+/// A question just rated: when, and the concept's score, help level and
+/// rated questions as the daemon had them before.
+pub type Rated {
+  Rated(at: Int, score: Float, help: Int, questions: Int)
+}
+
+/// The rating screen's picker starts in the middle: "knew the idea, needed
+/// help with the code".
+pub const pick_start = 5
+
+/// How long after a rating its change is still worth saying.
+const rated_wait_ms = 10_000
 
 /// Where a question's follow-up stands.
 pub type Offer {
@@ -1549,7 +1568,10 @@ fn perform(m: Model, ctx: Context, action: Action) -> Step {
       }
 
     keymap.OpenConcepts -> #(
-      Model(..m, concepts: Some(0)) |> wake_coachd(sys.now_ms()) |> get_states,
+      Model(..m, concepts: Some(0))
+        |> wake_coachd(sys.now_ms())
+        |> get_states
+        |> get_histories,
       [],
     )
     keymap.CloseConcepts -> #(Model(..m, concepts: None), [])
@@ -1578,6 +1600,8 @@ fn perform(m: Model, ctx: Context, action: Action) -> Step {
       #(end_question(m), [])
     }
     keymap.RateQuestion(rating) -> #(rate_question(m, rating), [])
+    keymap.MovePick(delta) -> #(move_pick(m, delta), [])
+    keymap.ConfirmPick -> #(confirm_pick(m), [])
     keymap.NudgeHelp(delta) -> #(nudge_help(m, delta), [])
     keymap.FollowUpAsk -> #(ask_follow_up(m), [])
     keymap.FollowUpTake -> take_follow_up(m)
@@ -3440,6 +3464,8 @@ pub fn start_steps(
             },
             seq: 0,
             asking: False,
+            pick: pick_start,
+            rated: None,
             leaving: False,
             finished: [],
             ending: None,
@@ -3487,6 +3513,20 @@ pub fn concept_rows(
 /// The daemon's state of a concept, if it has told one.
 pub fn concept_state(m: Model, id: String) -> Option(coachd.State) {
   coachd.state_of(m.coachd, id)
+}
+
+/// The concept's progress as the daemon last told it, oldest first: a
+/// point per rated question. Empty while it hasn't said, or is off.
+pub fn concept_history(m: Model, id: String) -> List(coachd.Point) {
+  coachd.history_of(m.coachd, id) |> option.unwrap([])
+}
+
+/// A concept step's title, by its stem; the stem when it isn't known.
+pub fn step_title(stem: String) -> String {
+  case concept_track.ref_for(stem) {
+    Ok(ref) -> ref.title
+    Error(Nil) -> stem
+  }
 }
 
 /// The concept session being played, if one is.
@@ -4134,7 +4174,7 @@ fn end_question(m: Model) -> Model {
             Sitting(
               ..s,
               concept: option.map(s.concept, fn(session) {
-                Session(..session, asking: True)
+                Session(..session, asking: True, pick: pick_start)
               }),
               chat: None,
               editing: None,
@@ -4145,12 +4185,73 @@ fn end_question(m: Model) -> Model {
   }
 }
 
-/// A rating, 0-10, for the question just ended.
+/// A rating, 0-10, for the question just ended. The daemon's state as it
+/// stands is kept, so the change the rating makes can be said once the
+/// daemon tells it (nothing waits for that).
 fn rate_question(m: Model, rating: Int) -> Model {
   case session_of(m) {
-    Some(Session(asking: True, ..)) ->
-      finish_question(m, Some(rating)) |> after_question
+    Some(Session(asking: True, ..) as session) -> {
+      let rated =
+        coachd.state_of(m.coachd, session.id)
+        |> option.map(fn(state) {
+          Rated(
+            at: sys.now_ms(),
+            score: state.score,
+            help: state.help,
+            questions: state.questions,
+          )
+        })
+      with_session(m, fn(session) { Session(..session, rated:) })
+      |> finish_question(Some(rating))
+      |> after_question
+    }
     _ -> m
+  }
+}
+
+/// `←`/`→` on the rating screen: the picker one along, kept to 0-10.
+fn move_pick(m: Model, delta: Int) -> Model {
+  with_session(m, fn(session) {
+    case session.asking {
+      True ->
+        Session(
+          ..session,
+          pick: int.clamp(session.pick + delta, min: 0, max: 10),
+        )
+      False -> session
+    }
+  })
+}
+
+/// `↵` on the rating screen: rated as the picker stands.
+fn confirm_pick(m: Model) -> Model {
+  case session_of(m) {
+    Some(Session(asking: True, pick:, ..)) -> rate_question(m, pick)
+    _ -> m
+  }
+}
+
+/// What a rating changed, once the daemon says: "score 42% → 51% · help 6 →
+/// 5" (a value that didn't move is said once). Error while its state
+/// hasn't counted the rating yet.
+pub fn rating_change(rated: Rated, state: coachd.State) -> Result(String, Nil) {
+  case state.questions > rated.questions {
+    False -> Error(Nil)
+    True ->
+      Ok(
+        "score "
+        <> coachd.percent(rated.score)
+        <> case coachd.percent(state.score) == coachd.percent(rated.score) {
+          True -> ""
+          False -> " → " <> coachd.percent(state.score)
+        }
+        <> " · help "
+        <> int.to_string(rated.help)
+        <> case state.help == rated.help {
+          True -> ""
+          False -> " → " <> int.to_string(state.help)
+        },
+      )
   }
 }
 
@@ -4410,6 +4511,8 @@ fn review_concept(m: Model) -> Model {
               #("fsrs_rating", json.int(fsrs.rating_to_int(rating))),
               #("due_at", json.int(due_at)),
             ])
+          // The concepts screen's sparkline takes in this session's points.
+          let m = Model(..m, coachd: coachd.ask_history(m.coachd, session.id))
           let played = list.reverse(session.played)
           concept.log(session.id, "session", [
             #("session", json.int(session.started)),
@@ -4513,6 +4616,18 @@ fn get_states(m: Model) -> Model {
   )
 }
 
+/// Asks the daemon for every concept's progress (v1.2), for the concepts
+/// screen's sparklines: all of them, as every group may be on screen.
+/// Nothing while it is off, starting or older; once it is ready, again.
+fn get_histories(m: Model) -> Model {
+  Model(
+    ..m,
+    coachd: list.fold(concept.all(), m.coachd, fn(d, c) {
+      coachd.ask_history(d, c.id)
+    }),
+  )
+}
+
 fn coachd_said(m: Model, id: Int, said: coachd.Incoming) -> Model {
   let current = case m.coachd.process {
     coachd.Starting(current, _) | coachd.Ready(current) -> current == id
@@ -4525,6 +4640,10 @@ fn coachd_said(m: Model, id: Int, said: coachd.Incoming) -> Model {
       let m =
         Model(..m, coachd: coachd.readied(m.coachd, id, capabilities))
         |> get_states
+      let m = case m.concepts {
+        Some(_) -> get_histories(m)
+        None -> m
+      }
       // The wait for the state after `session_started` starts now.
       with_session(m, fn(session) {
         case session.awaiting {
@@ -4534,8 +4653,12 @@ fn coachd_said(m: Model, id: Int, said: coachd.Incoming) -> Model {
       })
       |> settle(at)
     }
+    True, coachd.HistoryOf(concept, _, points) ->
+      Model(..m, coachd: coachd.heard_history(m.coachd, concept, points))
     True, coachd.StateOf(concept, _, state) -> {
-      let m = Model(..m, coachd: coachd.heard(m.coachd, concept, state))
+      let m =
+        Model(..m, coachd: coachd.heard(m.coachd, concept, state))
+        |> said_rating(concept, state, at)
       case session_of(m) {
         Some(session) if session.id == concept -> {
           // The state is past this session's last event that moves the
@@ -4574,6 +4697,35 @@ fn coachd_said(m: Model, id: Int, said: coachd.Incoming) -> Model {
         Error(Nil) -> m
       }
     True, _ -> m
+  }
+}
+
+/// The concept's state after a rating: what it changed is said, if it came
+/// in time and the session goes on (its end says it anyway).
+fn said_rating(
+  m: Model,
+  concept: String,
+  state: coachd.State,
+  at: Int,
+) -> Model {
+  case m.sitting {
+    Some(
+      Sitting(concept: Some(Session(rated: Some(rated), ..) as session), ..) as s,
+    )
+      if session.id == concept
+    ->
+      case rating_change(rated, state) {
+        Error(Nil) -> m
+        Ok(text) -> {
+          let m =
+            with_session(m, fn(session) { Session(..session, rated: None) })
+          case at - rated.at <= rated_wait_ms && !s.done {
+            True -> say(m, session.title <> " · " <> text)
+            False -> m
+          }
+        }
+      }
+    _ -> m
   }
 }
 

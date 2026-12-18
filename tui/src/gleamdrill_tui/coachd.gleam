@@ -7,7 +7,8 @@
 ////
 //// The protocol is fixed (coachd protocol v1): one JSON object per line,
 //// `append`, `get` and `quit` from here; `ready`, `state`, `followup` and
-//// `error` back. v1.3 adds the live coach: when the `ready` line lists the
+//// `error` back. v1.2 adds `history` (a concept's score after each rated
+//// question, for the concepts screen's sparkline). v1.3 adds the live coach: when the `ready` line lists the
 //// `coach` capability, `coach.gleam` runs the coach through the daemon
 //// (`coach_open`, `coach_turn`, `coach_close`; `coach_reply` and
 //// `coach_status` back). Here: the client's state and the pure rules (when to
@@ -69,12 +70,20 @@ pub type Recent {
   )
 }
 
+/// v1.2: the concept's score, help level and rated questions after one
+/// rated question, at `at` (unix ms): a point of its progress.
+pub type Point {
+  Point(at: Int, score: Float, help: Int, questions: Int)
+}
+
 /// A line from the daemon.
 pub type Incoming {
   /// `ready`: the protocol, and what the daemon can do beyond v1 (v1.3:
   /// `history`, `coach`; none from an older daemon).
   Said(protocol: Int, capabilities: List(String))
   StateOf(concept: String, req: Option(String), state: State)
+  /// v1.2: the answer to `history`, oldest point first.
+  HistoryOf(concept: String, req: Option(String), points: List(Point))
   Followup(req: String, pick: Option(String), ask: Option(String))
   Complained(req: Option(String), message: String)
   /// v1.3: the coach that `coach_open` `req` started answered a turn: its
@@ -102,6 +111,9 @@ pub type Daemon {
     req: Int,
     /// What the `ready` line said it can do.
     capabilities: List(String),
+    /// The newest `history` of each concept it has told (v1.2), oldest
+    /// point first: kept while the app runs, asked again after a session.
+    histories: Dict(String, List(Point)),
   )
 }
 
@@ -133,6 +145,7 @@ pub fn blank(process: Process, command: #(String, List(String))) -> Daemon {
     states: dict.new(),
     req: 0,
     capabilities: [],
+    histories: dict.new(),
   )
 }
 
@@ -220,6 +233,12 @@ pub fn state_of(d: Daemon, concept: String) -> Option(State) {
   dict.get(d.states, concept) |> option.from_result
 }
 
+/// The concept's progress as last told, oldest first; None when it never
+/// said (it is off, older than v1.2, or hasn't answered yet).
+pub fn history_of(d: Daemon, concept: String) -> Option(List(Point)) {
+  dict.get(d.histories, concept) |> option.from_result
+}
+
 // --- the lines ------------------------------------------------------------------
 
 /// An event: the fields every event has, then its own.
@@ -269,6 +288,16 @@ pub fn get_line(req: String, concept: String) -> String {
   |> json.to_string
 }
 
+/// The `history` request (v1.2): the concept's progress, point by point.
+pub fn history_line(req: String, concept: String) -> String {
+  json.object([
+    #("op", json.string("history")),
+    #("req", json.string(req)),
+    #("concept", json.string(concept)),
+  ])
+  |> json.to_string
+}
+
 /// A line from the daemon. One that doesn't read is `Unknown`, never an
 /// error: the daemon may say more than this client knows.
 pub fn parse(line: String) -> Incoming {
@@ -308,6 +337,20 @@ fn incoming_decoder() -> Decoder(Incoming) {
       )
       use state <- decode.field("state", state_decoder())
       decode.success(StateOf(concept, req, state))
+    }
+    "history" -> {
+      use concept <- decode.field("concept", decode.string)
+      use req <- decode.optional_field(
+        "req",
+        None,
+        decode.optional(decode.string),
+      )
+      use points <- decode.optional_field(
+        "points",
+        [],
+        decode.list(point_decoder()),
+      )
+      decode.success(HistoryOf(concept, req, points))
     }
     "followup" -> {
       use req <- decode.optional_field("req", "", decode.string)
@@ -367,6 +410,14 @@ pub fn state_decoder() -> Decoder(State) {
     session_score_start:,
     recent:,
   ))
+}
+
+fn point_decoder() -> Decoder(Point) {
+  use at <- decode.optional_field("at", 0, decode.int)
+  use score <- decode.optional_field("score", 0.0, number())
+  use help <- decode.optional_field("help", 10, decode.int)
+  use questions <- decode.optional_field("questions", 0, decode.int)
+  decode.success(Point(at:, score:, help:, questions:))
 }
 
 fn recent_decoder() -> Decoder(Recent) {
@@ -574,6 +625,23 @@ pub fn get(d: Daemon, concept: String) -> Daemon {
   }
 }
 
+/// Asks for a concept's progress (v1.2), when the daemon is up and says it
+/// keeps it; the answer comes as a `history` line.
+pub fn ask_history(d: Daemon, concept: String) -> Daemon {
+  case d.process {
+    Ready(id) ->
+      case list.contains(d.capabilities, "history") {
+        True -> {
+          let req = d.req + 1
+          let _ = send(id, history_line("r" <> int.to_string(req), concept))
+          Daemon(..d, req:)
+        }
+        False -> d
+      }
+    _ -> d
+  }
+}
+
 /// A follow-up the daemon may pick from: its id, kind and authored ask.
 pub type Eligible {
   Eligible(id: String, kind: String, ask: String)
@@ -699,6 +767,37 @@ pub fn coach_close_line(
 /// A state came: kept as the concept's newest.
 pub fn heard(d: Daemon, concept: String, state: State) -> Daemon {
   Daemon(..d, states: dict.insert(d.states, concept, state))
+}
+
+/// A history came: kept as the concept's newest.
+pub fn heard_history(
+  d: Daemon,
+  concept: String,
+  points: List(Point),
+) -> Daemon {
+  Daemon(..d, histories: dict.insert(d.histories, concept, points))
+}
+
+/// Up to `width` cells of the scores' sparkline, newest on the right, one
+/// cell per point (the newest `width` of them): `▁` for 0 to `█` for 1, so
+/// a score of 0 still shows. "" with no points.
+pub fn sparkline(points: List(Point), width: Int) -> String {
+  let n = list.length(points)
+  list.drop(points, int.max(0, n - width))
+  |> list.map(fn(p) {
+    let level = float.round(float.clamp(p.score, 0.0, 1.0) *. 7.0)
+    case level {
+      0 -> "▁"
+      1 -> "▂"
+      2 -> "▃"
+      3 -> "▄"
+      4 -> "▅"
+      5 -> "▆"
+      6 -> "▇"
+      _ -> "█"
+    }
+  })
+  |> string.concat
 }
 
 /// On quitting: it is told to quit, with anything still queued sent first

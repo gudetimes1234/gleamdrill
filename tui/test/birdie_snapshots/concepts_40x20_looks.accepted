@@ -2,36 +2,35 @@
 version: 2.0.3
 title: concepts 40x20 looks
 ---
-aaaaaaaaa.b..b..b..b..b....bbbbbbbbbbbb
-ccaaaaaaaaaacccccccccccccccccccccccccccc
-c.ddddddddddddddddddddd..bbb.b.bbbbb.b.c
+.a..a..a..a..a..a..bbbbbbbbbb
+ccbbbbbbbbbbcccccccccccccccccccccccccccc
+c.ddddddddddddddddddddd..aaa.a.aaaaa.a.c
+c...aaaaaaa.............aaaaa..........c
+c.eeffffffffffffffffffffgggggggfgggggg.c
+c.ddhhhhhhhh.hhhhhh.....aaaaaaa.a......c
+c.ddhhhhhhh.hhhh.hhh.hh.aaaaaaa.a......c
+c.ddhhhhhh.hhhh.hhhhhhh.aaaaaaa.a......c
+c.ddhhhhh...............aaaaaaa.a......c
+c.ddhhhhh.hhh.hhhhhh....aaaaaaa.a......c
+c.ddhhhhhhhhh.hhhh.hhhh.aaaaaaa.a......c
 c......................................c
-c.eeffffffffffffffffffffggggghhhffffff.c
-c.ddiiiiiiii.iiiiii.....b....jjj.......c
-c.ddiiiiiii.iiii.iii.ii.b....jjj.......c
-c.ddiiiiii.iiii.iiiiiii.b....jjj.......c
-c.ddiiiii...............b....jjj.......c
-c.ddiiiii.iii.iiiiii....b....jjj.......c
-c.ddiiiiiiiii.iiii.iiii.b....jjj.......c
+c.iii..................................c
+c.aaaaa.a.aaaa.aaaa.aaaaaaa.aaaa.aaaa..c
+c.aaa.aaaaa.aaa.aaaa.aaaaaaa.aaa.aaaaa.c
+c.aa.aaaa.aaaa.........................c
+c.aaaaa.aaaaaa.aaaa.aa.aaaaaa..........c
 c......................................c
-c.bbbbb.b.bbbb.bbbb.bbbbbbb.bbbb.bbbb..c
-c.bbb.bbbbb.bbb.bbbb.bbbbbbb.bbb.bbbbb.c
-c.bb.bbbb.bbbb.........................c
-c.b.bbbbbbbb.bbb.bbbbbb.bbbbbbb.bbbbbb.c
-c.bbbb.bbbbb.bbbb.bb.bb.bbbb...........c
-c.bbbbb.bbbbbb.bbbb.bb.bbbbbb.bbbbbbb..c
 cccccccccccccccccccccccccccccccccccccccc
-ddd.bbbb..d.bbbbb..d.bbbbb..ddd.bbbbb
+ddd.aaaa..d.aaaaa..d.aaaaa..ddd.aaaaa
 
-a  fg #cba6f7 bg default bold reverse
-b  fg #7f849c bg default
+a  fg #7f849c bg default
+b  fg #cba6f7 bg default bold reverse
 c  fg #cba6f7 bg default
 d  fg #cba6f7 bg default bold
 e  fg #cba6f7 bg #313244 bold
 f  fg #cdd6f4 bg #313244
 g  fg #7f849c bg #313244
-h  fg #89b4fa bg #313244
-i  fg #cdd6f4 bg default
-j  fg #89b4fa bg default
+h  fg #cdd6f4 bg default
+i  fg #a6adc8 bg default
 
 cursor: none

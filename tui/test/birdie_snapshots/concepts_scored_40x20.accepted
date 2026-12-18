@@ -1,0 +1,24 @@
+---
+version: 2.0.3
+title: concepts scored 40x20
+---
+ 0  1  2  3  4  5   concepts
+╭─ concepts ───────────────────────────╮
+│ Amplitude Tech Screen  1/2 · next: … │
+│   concept             score          │
+│ ▶ Dictionary encoding ━━━━─── 62%    │
+│   Counting events     ━━───── 35%    │
+│   Dedupe, sort and g… ─────── —      │
+│   Linked list pointe… ─────── —      │
+│   Snake               ─────── 5%     │
+│   Trees and cycles    ─────── —      │
+│   Recursion over val… ─────── —      │
+│                                      │
+│ help 4 · 6 rated · in 2h · practised │
+│ 2d ago                               │
+│ progress ▂▃▄▄▅▅                      │
+│ Split a line into values, give each  │
+│ new value the next number, and write │
+│ it back out.                         │
+╰──────────────────────────────────────╯
+j/k move  ↵ start  s group  esc close

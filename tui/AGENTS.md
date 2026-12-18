@@ -105,6 +105,8 @@ buffer write costs the cells written, not a copy of the whole frame.
 - `test/keymap_test.gleam` checks the table: no duplicate keys, every help
   row resolves, text fields type their keys.
 - `test/render_snapshots_test.gleam` snapshots the main screens (see Checks).
+- `test/concept_home_test.gleam` presses the rating picker's keys and
+  plays a session with the fake daemon for the concepts screen's history.
 - `test/etui_buffer_test.gleam` checks the vendored etui's buffers are still
   values: an old buffer reads as it was after later writes.
 - Tests use the bare `assert` expression.

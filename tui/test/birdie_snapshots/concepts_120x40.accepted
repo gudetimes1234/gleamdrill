@@ -2,43 +2,43 @@
 version: 2.0.3
 title: concepts 120x40
 ---
- 0 study  1 browse  2 queue  3 stats  4 tour  5 settings                                                   neetcode-150
-╭─ study ──────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
-│ 0 due · 5 new  ·  today: 0 reviewed, 0 new seen                                                                      │
-│ 15 queued past today's limit: m studies 10 more                                                                      │
-│                                                                                                                      │
-│ ▶ new      Arrays & Hashing            Contains Duplicate                                                    Easy    │
-│   new      Arrays & Hashing            Valid Anagram                                                         Easy    │
-│   new      Arrays & Hashing            Two Sum                                                               Easy    │
-│   new      Two Pointers                Valid Palindrome                                                      Easy    │
-│   new      Sliding Window              Best Time to Buy and Sell Stock                                       Easy    │
-│                                                                                                                      │
-│                                                                                                                      │
-│           ╭─ concepts ───────────────────────────────────────────────────────────────────────────────────╮           │
-│           │ Amplitude Tech Screen  1/2 · next: Concepts                                                  │           │
-│           │                                                                                              │           │
-│           │ ▶ Dictionary encoding                     · —              6 steps   new                     │           │
-│           │   Counting events                         · —              5 steps   new                     │           │
-│           │   Dedupe, sort and group                  · —              7 steps   new                     │           │
-│           │   Linked list pointers                    · —              8 steps   new                     │           │
-│           │   Snake                                   · —              8 steps   new                     │           │
-│           │   Trees and cycles                        · —              5 steps   new                     │           │
-│           │   Recursion over values                   · —              5 steps   new                     │           │
-│           │                                                                                              │           │
-│           │ Split a line into values, give each new value the next number, and write it back out.        │           │
-│           │ a session: 3-4 steps, weakest first, each rated 0-10 as it ends                              │           │
-│           │ coach daemon off: no scores (events kept for its next start)                                 │           │
-│           │                                                                                              │           │
-│           ╰──────────────────────────────────────────────────────────────────────────────────────────────╯           │
-│                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
-╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+ 0 study  1 browse  2 queue  3 stats  4 tour  5 settings   concepts                                        neetcode-150
+╭─ concepts ──────────────────────────────────────────────────────────────╮╭─ Dictionary encoding ─────────────────────╮
+│ Amplitude Tech Screen                                                   ││ Split a line into values, give each new   │
+│   concept                score          help  rated  progress due       ││ value the next number, and write it back  │
+│ ▶ Dictionary encoding    ──────── —     —     —               new       ││ out.                                      │
+│   Counting events        ──────── —     —     —               new       ││                                           │
+│   Dedupe, sort and group ──────── —     —     —               new       ││ score     ───────────────────────── —     │
+│   Linked list pointers   ──────── —     —     —               new       ││ due       new                             │
+│   Snake                  ──────── —     —     —               new       ││                                           │
+│   Trees and cycles       ──────── —     —     —               new       ││ coach daemon off: no scores (events kept  │
+│   Recursion over values  ──────── —     —     —               new       ││ for its next start)                       │
+│                                                                         ││                                           │
+│ Concepts                                                                ││ a session: 3-4 steps, weakest first, each │
+│   Linked list pointers   ──────── —     —     —               new       ││ rated 0-10 as it ends                     │
+│   Binary search          ──────── —     —     —               new       ││                                           │
+│   Tree traversal         ──────── —     —     —               new       ││                                           │
+│   Snake                  ──────── —     —     —               new       ││                                           │
+│                                                                         ││                                           │
+│                                                                         ││                                           │
+│                                                                         ││                                           │
+│                                                                         ││                                           │
+│                                                                         ││                                           │
+│                                                                         ││                                           │
+│                                                                         ││                                           │
+│                                                                         ││                                           │
+│                                                                         ││                                           │
+│                                                                         ││                                           │
+│                                                                         ││                                           │
+│                                                                         ││                                           │
+│                                                                         ││                                           │
+│                                                                         ││                                           │
+│                                                                         ││                                           │
+│                                                                         ││                                           │
+│                                                                         ││                                           │
+│                                                                         ││                                           │
+│                                                                         ││                                           │
+│                                                                         ││                                           │
+│                                                                         ││                                           │
+╰─────────────────────────────────────────────────────────────────────────╯╰───────────────────────────────────────────╯
 j/k move  ↵ start  s group  esc close  C-a d quit

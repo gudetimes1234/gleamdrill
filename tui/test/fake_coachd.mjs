@@ -13,7 +13,8 @@
 // coach_open starts GLEAMDRILL_COACH_CMD (through `sh -c`, stream-json both
 // ways), coach_turn feeds it, its results come back as coach_reply, and its
 // end as coach_status (an exit of its own is an error). Without it, the
-// ready line is v1.2's and the TUI runs its own coach.
+// ready line is v1.2's (`history` only) and the TUI runs its own coach.
+// history (v1.2): a point after each rated question, as the real daemon.
 
 import { spawn } from "node:child_process";
 import * as fs from "node:fs";
@@ -21,6 +22,7 @@ import * as readline from "node:readline";
 
 const told = process.argv[2] ?? "";
 const concepts = new Map();
+const points = new Map();
 const seen = new Set();
 
 const start = Number(process.env.FAKE_COACHD_SCORE ?? 0) || 0;
@@ -47,6 +49,7 @@ const apply = (event) => {
   if (seen.has(event.id)) return false;
   seen.add(event.id);
   const s = stateOf(event.concept);
+  let rated = false;
   switch (event.type) {
     case "session_started":
       s.sessions += 1;
@@ -62,6 +65,7 @@ const apply = (event) => {
       s.score = s.score + 0.5 * (e - s.score);
       s.questions += 1;
       s.last_e = e;
+      rated = true;
       s.recent = [
         {
           stem: event.stem,
@@ -81,6 +85,10 @@ const apply = (event) => {
       break;
   }
   s.help = Math.round(10 * (1 - s.score));
+  if (rated) {
+    if (!points.has(event.concept)) points.set(event.concept, []);
+    points.get(event.concept).push({ at: event.at, score: s.score, help: s.help, questions: s.questions });
+  }
   return true;
 };
 
@@ -159,7 +167,7 @@ if (process.env.FAKE_COACHD_MUTE !== "1") {
   say(
     coaching
       ? { type: "ready", protocol: 1, version: "1.3", capabilities: ["history", "coach"] }
-      : { type: "ready", protocol: 1 },
+      : { type: "ready", protocol: 1, version: "1.2", capabilities: ["history"] },
   );
 }
 
@@ -178,6 +186,8 @@ input.on("line", (line) => {
     if (apply(message.event)) {
       say({ type: "state", concept: message.event.concept, req: null, state: stateOf(message.event.concept) });
     }
+  } else if (message.op === "history") {
+    say({ type: "history", req: message.req, concept: message.concept, points: points.get(message.concept) ?? [] });
   } else if (message.op === "offer_followup") {
     const ids = (message.eligible ?? []).map((e) => (typeof e === "string" ? e : e.id));
     const wanted = process.env.FAKE_COACHD_PICK ?? "";

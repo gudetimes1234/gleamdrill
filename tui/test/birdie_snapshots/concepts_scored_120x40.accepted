@@ -1,0 +1,44 @@
+---
+version: 2.0.3
+title: concepts scored 120x40
+---
+ 0 study  1 browse  2 queue  3 stats  4 tour  5 settings   concepts                                        neetcode-150
+╭─ concepts ──────────────────────────────────────────────────────────────╮╭─ Dictionary encoding ─────────────────────╮
+│ Amplitude Tech Screen                                                   ││ Split a line into values, give each new   │
+│   concept                score          help  rated  progress due       ││ value the next number, and write it back  │
+│ ▶ Dictionary encoding    ━━━━━─── 62%   4     6      ▂▃▄▄▅▅   in 2h     ││ out.                                      │
+│   Counting events        ━━━───── 35%   7     2      ▂▃       new       ││                                           │
+│   Dedupe, sort and group ──────── —     —     —               new       ││ score     ━━━━━━━━━━━━━━━━───────── 62%   │
+│   Linked list pointers   ──────── —     —     —               new       ││ help      4 of 10                         │
+│   Snake                  ──────── 5%    10    1      ▁        new       ││ rated     6 questions · 2 sessions        │
+│   Trees and cycles       ──────── —     —     —               new       ││ progress  ▂▃▄▄▅▅                          │
+│   Recursion over values  ──────── —     —     —               new       ││ due       in 2h                           │
+│                                                                         ││ practised 2d ago                          │
+│ Concepts                                                                ││                                           │
+│   Linked list pointers   ──────── —     —     —               new       ││ recent questions                          │
+│   Binary search          ━━━━━━━─ 90%   1     4      ▅▆▇▇     new       ││ ✓ map(Number) · strings to numbers        │
+│   Tree traversal         ──────── —     —     —               new       ││   rated 8 · passed on run 1               │
+│   Snake                  ──────── 5%    10    1      ▁        new       ││ ✓ indexOf + slice · split at the first    │
+│                                                                         ││   colon                                   │
+│                                                                         ││   rated 5 · passed on run 3 · 2 hints     │
+│                                                                         ││ ✗ Map · word to index, first seen first   │
+│                                                                         ││   rated 3 · not passed · 1 hint           │
+│                                                                         ││                                           │
+│                                                                         ││ a session: 3-4 steps, weakest first, each │
+│                                                                         ││ rated 0-10 as it ends                     │
+│                                                                         ││                                           │
+│                                                                         ││                                           │
+│                                                                         ││                                           │
+│                                                                         ││                                           │
+│                                                                         ││                                           │
+│                                                                         ││                                           │
+│                                                                         ││                                           │
+│                                                                         ││                                           │
+│                                                                         ││                                           │
+│                                                                         ││                                           │
+│                                                                         ││                                           │
+│                                                                         ││                                           │
+│                                                                         ││                                           │
+│                                                                         ││                                           │
+╰─────────────────────────────────────────────────────────────────────────╯╰───────────────────────────────────────────╯
+j/k move  ↵ start  s group  esc close  C-a d quit
